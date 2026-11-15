@@ -1,0 +1,25 @@
+
+timing_profiles:
+  default: baseline_25fps
+  profiles:
+    baseline_25fps:
+      description: "Frozen 8 ms / 25 fps camera baseline"
+      basic_time_step_ms: 8
+      camera_period_ms: 40
+      imu_period_ms: 8
+      position_sensor_period_ms: 8
+      lrf_period_ms: 40
+      realtime_pacing_step_period_ns: 8000000
+      emitter_latency_steps: 1
+      emitter_min_spacing_ms: 6.0
+
+    camera_50fps:
+      description: "Isolated opt-in 4 ms / 50 fps camera trial"
+      basic_time_step_ms: 4
+      camera_period_ms: 20
+      imu_period_ms: 8
+      position_sensor_period_ms: 8
+      lrf_period_ms: 40
+      realtime_pacing_step_period_ns: 4000000
+      emitter_latency_steps: 1
+      emitter_min_spacing_ms: 3.0

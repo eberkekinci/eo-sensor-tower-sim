@@ -1,0 +1,10 @@
+EO Sensor Tower Simulation
+Copyright 2026 Ekin Berk Ekinci
+
+This software, including udp_rtp, is licensed under Apache-2.0. See LICENSE.
+External Webots assets keep their own terms. They are downloaded or generated
+locally and are not included in this source distribution.
+
+If you use the software in research, please cite CITATION.cff and include the
+version or commit you used. Citation is appreciated, but is not an additional
+license condition.

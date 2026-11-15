@@ -1,0 +1,323 @@
+#VRML_SIM R2025a utf8
+
+PROTO EoSensorTower [
+  field SFVec3f    translation                  0 0 0.28
+  field SFRotation rotation                     0 0 1 0
+  field SFVec3f towerBaseSize                   0.25 0.20 0.04
+  field SFVec3f mastSize                        0.05 0.05 0.28
+
+  field SFVec3f panBodySize                     0.14 0.14 0.05
+  field SFFloat panBodyMassKg                   1.50
+  field MFVec3f panBodyCenterOfMass             [ 0 0 0.025 ]
+  field MFVec3f panBodyInertiaMatrix            [ 0.008 0.008 0.010, 0 0 0 ]
+  field SFVec3f panAnchor                       0 0 0.305
+  field SFVec3f panAxis                         0 0 1
+  field SFFloat panMinStopRad                   -3.141592
+  field SFFloat panMaxStopRad                   3.141592
+  field SFFloat panJointDampingNms              0.50
+  field SFString panMotorName                   "pan_motor"
+  field SFString panPositionSensorName          "pan_position_sensor"
+  field SFFloat panMotorMaxTorqueNm             20.0
+  field SFFloat panMotorMaxVelocityRadS         2.0944
+  field SFFloat panMotorAccelerationRadS2       -1.0
+
+  field SFVec3f tiltBodySize                    0.10 0.10 0.08
+  field SFFloat tiltAssemblyMassKg              2.00
+  field MFVec3f tiltAssemblyCenterOfMass        [ 0.10 0 0 ]
+  field MFVec3f tiltAssemblyInertiaMatrix       [ 0.010 0.015 0.018, 0 0 0 ]
+  field SFVec3f tiltAnchor                      0 0 0.05
+  field SFVec3f tiltAxis                        0 1 0
+  field SFFloat tiltMinStopRad                  -1.047197551196598
+  field SFFloat tiltMaxStopRad                  1.047197551196598
+  field SFFloat tiltJointDampingNms             0.50
+  field SFString tiltMotorName                  "tilt_motor"
+  field SFString tiltPositionSensorName         "tilt_position_sensor"
+  field SFFloat tiltMotorMaxTorqueNm            20.0
+  field SFFloat tiltMotorMaxVelocityRadS        1.5708
+  field SFFloat tiltMotorAccelerationRadS2      -1.0
+
+  field SFVec3f sensorHeadSize                  0.16 0.12 0.10
+  field SFVec3f sensorHeadTranslation           0.10 0 0
+
+  field SFVec3f    cam1MountTranslation         0.105 0 0.03
+  field SFRotation cam1MountRotation            0 0 1 0
+  field SFVec3f    cam2MountTranslation         0.105 0.04 0
+  field SFRotation cam2MountRotation            0 0 1 0
+  field SFVec3f    cam3MountTranslation         0.105 -0.04 0
+  field SFRotation cam3MountRotation            0 0 1 0
+  field SFVec3f    payloadImuMountTranslation   0 0 0.04
+  field SFRotation payloadImuMountRotation      0 0 1 0
+  field SFVec3f    lrfMountTranslation          0.105 0 -0.03
+  field SFRotation lrfMountRotation             0 0 1 0
+
+  field SFString cam1Name                        "cam1_rgb"
+  field SFString cam2Name                        "cam2_mono"
+  field SFString cam3Name                        "cam3_mono"
+  field SFInt32 cameraWidthPx                    640
+  field SFInt32 cameraHeightPx                   512
+  field SFFloat cam1DefaultFovRad                1.2217304763960306
+  field SFFloat cam1MinFovRad                    0.8726646259971648
+  field SFFloat cam1MaxFovRad                    1.5707963267948966
+  field SFFloat cam2DefaultFovRad                0.6981317007977318
+  field SFFloat cam2MinFovRad                    0.4363323129985824
+  field SFFloat cam2MaxFovRad                    0.9599310885968813
+  field SFFloat cam3FixedFovRad                  0.13962634015954636
+  field SFFloat cam3MinFovRad                    0.08726646259971647
+  field SFFloat cam3MaxFovRad                    0.17453292519943295
+  field SFFloat cameraNearM                      0.01
+  field SFFloat cameraFarM                       2000.0
+  field SFBool cameraAntiAliasing                 FALSE
+
+  field SFString payloadInertialName             "payload_imu_inertial"
+  field SFString payloadGyroName                 "payload_imu_gyro"
+  field SFString payloadAccelName                "payload_imu_accel"
+  field SFVec3f vehicleImuMountTranslation       0 0 0.06
+  field SFRotation vehicleImuMountRotation       0 0 1 0
+  field SFString vehicleInertialName             "vehicle_imu_inertial"
+  field SFString vehicleGyroName                 "vehicle_imu_gyro"
+  field SFString vehicleAccelName                "vehicle_imu_accel"
+
+  field SFString lrfName                         "lrf_range"
+  field SFFloat lrfResolutionM                   0.05
+  field SFFloat lrfApertureRad                   0.01
+  field MFVec3f lrfLookupTable                   [ 0 0 0, 2000 2000 0 ]
+
+]
+{
+  Pose {
+    translation IS translation
+    rotation IS rotation
+    children [
+      DEF TOWER_BASE_VISUAL Shape {
+        appearance PBRAppearance {
+          baseColor 0.12 0.15 0.18
+          roughness 0.65
+          metalness 0.3
+        }
+        geometry Box {
+          size IS towerBaseSize
+        }
+      }
+      DEF MAST_VISUAL Pose {
+        translation 0 0 0.165
+        children [
+          Shape {
+            appearance PBRAppearance {
+              baseColor 0.22 0.25 0.28
+              roughness 0.55
+              metalness 0.4
+            }
+            geometry Box {
+              size IS mastSize
+            }
+          }
+        ]
+      }
+      Pose {
+        translation IS vehicleImuMountTranslation
+        rotation IS vehicleImuMountRotation
+        children [
+          InertialUnit { name IS vehicleInertialName }
+          Gyro { name IS vehicleGyroName }
+          Accelerometer { name IS vehicleAccelName }
+        ]
+      }
+      DEF PAN_JOINT HingeJoint {
+        jointParameters HingeJointParameters {
+          axis IS panAxis
+          anchor IS panAnchor
+          minStop IS panMinStopRad
+          maxStop IS panMaxStopRad
+          dampingConstant IS panJointDampingNms
+        }
+        device [
+          RotationalMotor {
+            name IS panMotorName
+            maxTorque IS panMotorMaxTorqueNm
+            maxVelocity IS panMotorMaxVelocityRadS
+            acceleration IS panMotorAccelerationRadS2
+          }
+          PositionSensor {
+            name IS panPositionSensorName
+          }
+        ]
+        endPoint Solid {
+          translation IS panAnchor
+          children [
+            DEF PAN_BODY_VISUAL Pose {
+              translation 0 0 0.025
+              children [
+                Shape {
+                  appearance PBRAppearance {
+                    baseColor 0.34 0.38 0.42
+                    roughness 0.5
+                    metalness 0.45
+                  }
+                  geometry Box {
+                    size IS panBodySize
+                  }
+                }
+              ]
+            }
+            DEF TILT_JOINT HingeJoint {
+              jointParameters HingeJointParameters {
+                axis IS tiltAxis
+                anchor IS tiltAnchor
+                minStop IS tiltMinStopRad
+                maxStop IS tiltMaxStopRad
+                dampingConstant IS tiltJointDampingNms
+              }
+              device [
+                RotationalMotor {
+                  name IS tiltMotorName
+                  maxTorque IS tiltMotorMaxTorqueNm
+                  maxVelocity IS tiltMotorMaxVelocityRadS
+                  acceleration IS tiltMotorAccelerationRadS2
+                }
+                PositionSensor {
+                  name IS tiltPositionSensorName
+                }
+              ]
+              endPoint Solid {
+                translation IS tiltAnchor
+                children [
+                  Pose {
+                    translation 0.05 0 0
+                    children [
+                      Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.30 0.33 0.37
+                          roughness 0.5
+                          metalness 0.4
+                        }
+                        geometry Box {
+                          size IS tiltBodySize
+                        }
+                      }
+                    ]
+                  }
+                  DEF SENSOR_HEAD Pose {
+                    translation IS sensorHeadTranslation
+                    children [
+                      DEF SENSOR_HEAD_VISUAL Shape {
+                        appearance PBRAppearance {
+                          baseColor 0.16 0.20 0.25
+                          roughness 0.45
+                          metalness 0.35
+                        }
+                        geometry Box {
+                          size IS sensorHeadSize
+                        }
+                      }
+                      Pose {
+                        translation 0.0975 0 0
+                        children [
+                          Shape {
+                            appearance PBRAppearance { baseColor 0.95 0.95 0.95 roughness 0.4 }
+                            geometry Box { size 0.035 0.008 0.008 }
+                          }
+                        ]
+                      }
+                      Pose {
+                        translation 0.119 0 0
+                        children [
+                          Shape {
+                            appearance PBRAppearance { baseColor 0.9 0.05 0.05 roughness 0.35 }
+                            geometry Box { size 0.008 0.02 0.02 }
+                          }
+                        ]
+                      }
+                      Camera {
+                        translation IS cam1MountTranslation
+                        rotation IS cam1MountRotation
+                        name IS cam1Name
+                        width IS cameraWidthPx
+                        height IS cameraHeightPx
+                        fieldOfView IS cam1DefaultFovRad
+                        near IS cameraNearM
+                        far IS cameraFarM
+                        antiAliasing IS cameraAntiAliasing
+                        zoom Zoom { minFieldOfView IS cam1MinFovRad maxFieldOfView IS cam1MaxFovRad }
+                      }
+                      Camera {
+                        translation IS cam2MountTranslation
+                        rotation IS cam2MountRotation
+                        name IS cam2Name
+                        width IS cameraWidthPx
+                        height IS cameraHeightPx
+                        fieldOfView IS cam2DefaultFovRad
+                        near IS cameraNearM
+                        far IS cameraFarM
+                        antiAliasing IS cameraAntiAliasing
+                        zoom Zoom { minFieldOfView IS cam2MinFovRad maxFieldOfView IS cam2MaxFovRad }
+                      }
+                      Camera {
+                        translation IS cam3MountTranslation
+                        rotation IS cam3MountRotation
+                        name IS cam3Name
+                        width IS cameraWidthPx
+                        height IS cameraHeightPx
+                        fieldOfView IS cam3FixedFovRad
+                        near IS cameraNearM
+                        far IS cameraFarM
+                        antiAliasing IS cameraAntiAliasing
+                        zoom Zoom { minFieldOfView IS cam3MinFovRad maxFieldOfView IS cam3MaxFovRad }
+                      }
+                      Pose {
+                        translation IS payloadImuMountTranslation
+                        rotation IS payloadImuMountRotation
+                        children [
+                          InertialUnit { name IS payloadInertialName }
+                          Gyro { name IS payloadGyroName }
+                          Accelerometer { name IS payloadAccelName }
+                        ]
+                      }
+                      DistanceSensor {
+                        translation IS lrfMountTranslation
+                        rotation IS lrfMountRotation
+                        name IS lrfName
+                        type "laser"
+                        lookupTable IS lrfLookupTable
+                        numberOfRays 1
+                        aperture IS lrfApertureRad
+                        resolution IS lrfResolutionM
+                      }
+                    ]
+                  }
+                ]
+                boundingObject Group {
+                  children [
+                    Pose {
+                      translation IS sensorHeadTranslation
+                      children [ Box { size IS sensorHeadSize } ]
+                    }
+                  ]
+                }
+                physics Physics {
+                  density -1
+                  mass IS tiltAssemblyMassKg
+                  centerOfMass IS tiltAssemblyCenterOfMass
+                  inertiaMatrix IS tiltAssemblyInertiaMatrix
+                }
+              }
+            }
+          ]
+          boundingObject Pose {
+            translation 0 0 0.025
+            children [
+              Box {
+                size IS panBodySize
+              }
+            ]
+          }
+          physics Physics {
+            density -1
+            mass IS panBodyMassKg
+            centerOfMass IS panBodyCenterOfMass
+            inertiaMatrix IS panBodyInertiaMatrix
+          }
+        }
+      }
+    ]
+  }
+}

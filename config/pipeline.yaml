@@ -1,0 +1,37 @@
+
+pipeline:
+  queues:
+    cam1_rgb:       { capacity: 4,   policy: drop_oldest }
+    cam2_mono:      { capacity: 4,   policy: drop_oldest }
+    cam3_mono:      { capacity: 4,   policy: drop_oldest }
+
+    payload_imu:    { capacity: 256, policy: drop_oldest }
+    vehicle_imu:    { capacity: 256, policy: drop_oldest }
+    pan_tilt_state: { capacity: 256, policy: drop_oldest }
+    gimbal_state:   { capacity: 256, policy: drop_oldest }
+
+    lrf_range:      { capacity: 64,  policy: drop_oldest }
+
+  commands:
+    latest_valid_only: true     # single slot; an unread command is overwritten
+    count_superseded: true      # overwriting an unread command is counted
+
+  workers:
+    poll_timeout_s: 0.05
+    stop_on_consumer_error: false
+
+  shutdown:
+    join_timeout_s: 2.0         # per worker; exceeded joins are reported, not ignored
+
+  diagnostics:
+    capacity: 4096              # bounded, same policy as the acquisition log
+    echo: false                 # pipeline events are counted, not printed per event
+
+  emitter:
+    enabled: true
+    latency_steps: 1
+    min_spacing_ms: 6.0
+    sender_spacing_fraction: 0.875 # 7 ms at 8 ms; 3.5 ms at 4 ms
+    max_pending_batches: 64
+    wait_strategy: "sleep_only"
+    large_overrun_invalidation_ms: 250

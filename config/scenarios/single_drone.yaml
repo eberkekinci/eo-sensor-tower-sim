@@ -1,0 +1,20 @@
+air_targets:
+  schema_version: 1
+
+  defaults:
+    duration_s: 600.0
+    max_bank_deg: 75.0
+    max_pitch_deg: 75.0
+    attitude_min_airspeed_m_s: 2.5
+    attitude_diff_dt_s: 0.001
+
+  fleet:
+    - id: single_target
+      def: DRONE_SINGLE_TARGET
+      description: "One nearby lateral pass for basic tracker integration."
+      motion:
+        mode: linear_pass
+        start_m: [24.0, -10.0, 8.0]
+        end_m: [24.0, 10.0, 8.0]
+        speed_m_s: 3.0
+        dwell_s: 1.0

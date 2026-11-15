@@ -1,0 +1,62 @@
+
+network:
+  enabled: true
+
+  backend: "udp_rtp"
+
+  protocol: "eot1"                    # outbound: values -> your bytes
+  command_protocol: "eot1"            # inbound: your bytes -> commands
+
+  backends:
+    udp_rtp:
+      library_path: "build/eo_net_bridge/libeo_net_bridge.so"
+    pure_python: {}
+
+  transport:
+    video_protocol: "rtp_rfc4175"     # RFC 4175 uncompressed YCbCr-4:2:2 over UDP
+    telemetry_protocol: "udp_eot1"    # project schema, docs/interface_contract.md §6
+    path_mtu_bytes: 1500              # raise only on a genuinely jumbo-capable path
+    send_buffer_bytes: 8388608        # SO_SNDBUF. 8 MiB absorbs one camera frame burst
+    receive_buffer_bytes: 4194304     # SO_RCVBUF on the inbound command socket
+
+  rtp:
+    clock_rate_hz: 90000              # standard RTP video clock
+    epoch_policy: "simulation_zero"   # tick 0 == simulation time 0.000000 s
+    epoch_offset_ticks: 0
+    wrap_handling: "modulo_2_32_unwrap_at_consumer"
+    payload_type: 96                  # dynamic range 96..127
+    ssrc:
+      cam1_rgb:  0x0E051001
+      cam2_mono: 0x0E051002
+      cam3_mono: 0x0E051003
+
+  outbound:
+    host: "127.0.0.1"                 # loopback default; set to the tracker host
+    video:
+      cam1_rgb:  { enabled: true, port: 5600, source_format: "bgra8_color" }
+      cam2_mono: { enabled: true, port: 5602, source_format: "bgra8_mono" }
+      cam3_mono: { enabled: true, port: 5604, source_format: "bgra8_mono" }
+    video_metadata:
+      cam1_rgb:  { enabled: true, port: 5601 }
+      cam2_mono: { enabled: true, port: 5603 }
+      cam3_mono: { enabled: true, port: 5605 }
+    telemetry:
+      payload_imu:    { enabled: true, port: 5710 }
+      vehicle_imu:    { enabled: true, port: 5711 }
+      lrf_range:      { enabled: true, port: 5712 }
+      pan_tilt_state: { enabled: true, port: 5713 }
+      gimbal_state:   { enabled: true, port: 5714 }
+
+  inbound:
+    command_channel:
+      bind_host: "127.0.0.1"
+      port: 5820
+      receive_timeout_ms: 100
+      max_datagram_bytes: 1024
+      queue_capacity: 64
+      validate_crc: true
+
+  diagnostics:
+    capacity: 4096
+    echo: false
+    stats_interval_s: 1.0

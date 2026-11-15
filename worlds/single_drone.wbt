@@ -1,0 +1,76 @@
+#VRML_SIM R2025a utf8
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/Floor.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/SandyGround.proto"
+EXTERNPROTO "../protos/generated/AnimatedMavic.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/adept/pioneer3/protos/Pioneer3at.proto"
+EXTERNPROTO "../protos/EoSensorTower.proto"
+
+WorldInfo {
+  info [ "EO Sensor Tower -- single target integration example." ]
+  title "EO Sensor Tower -- Single Drone"
+  basicTimeStep 8
+  coordinateSystem "ENU"
+  defaultDamping Damping { linear 0.5 angular 0.5 }
+}
+Viewpoint {
+  orientation -0.0455531846 0.1504519482 0.9875672730 0.5949784575
+  position -16.0 -11.0 7.0
+}
+TexturedBackground { }
+TexturedBackgroundLight { }
+Floor { size 300 300 tileSize 5 5 appearance SandyGround { } }
+DEF PIONEER_3AT Pioneer3at {
+  controller "eo_tower_controller"
+  controllerArgs [ "--results-dir=outputs/current/operator" "--example=single_drone" "--timing-profile=baseline_25fps" ]
+  customData "1800"
+  extensionSlot [ DEF EO_SENSOR_TOWER EoSensorTower {
+    panMinStopRad 0
+    panMaxStopRad 0
+    cameraAntiAliasing TRUE
+  } ]
+}
+DEF FOV_RULER Solid {
+  name "eo_fov_ruler"
+  translation 12 0 1.2
+  children [
+    DEF POST_INNER_LEFT Pose {
+      translation 0 0.7 0
+      children [ Shape { appearance PBRAppearance { baseColor 0.95 0.95 0.95 roughness 0.7 metalness 0 } geometry Box { size 0.08 0.12 2.4 } } ]
+    }
+    DEF POST_INNER_RIGHT Pose {
+      translation 0 -0.7 0
+      children [ Shape { appearance PBRAppearance { baseColor 0.95 0.95 0.95 roughness 0.7 metalness 0 } geometry Box { size 0.08 0.12 2.4 } } ]
+    }
+    DEF POST_MID_LEFT Pose {
+      translation 0 4.2 0
+      children [ Shape { appearance PBRAppearance { baseColor 0.95 0.85 0.10 roughness 0.7 metalness 0 } geometry Box { size 0.08 0.12 2.4 } } ]
+    }
+    DEF POST_MID_RIGHT Pose {
+      translation 0 -4.2 0
+      children [ Shape { appearance PBRAppearance { baseColor 0.95 0.85 0.10 roughness 0.7 metalness 0 } geometry Box { size 0.08 0.12 2.4 } } ]
+    }
+    DEF POST_OUTER_LEFT Pose {
+      translation 0 8.3 0
+      children [ Shape { appearance PBRAppearance { baseColor 0.10 0.80 0.25 roughness 0.7 metalness 0 } geometry Box { size 0.08 0.12 2.4 } } ]
+    }
+    DEF POST_OUTER_RIGHT Pose {
+      translation 0 -8.3 0
+      children [ Shape { appearance PBRAppearance { baseColor 0.10 0.80 0.25 roughness 0.7 metalness 0 } geometry Box { size 0.08 0.12 2.4 } } ]
+    }
+  ]
+}
+DEF DRONE_SINGLE_TARGET AnimatedMavic {
+  name "drone_single_target"
+  translation 24 -10 8
+  controller "target_idle"
+}
+DEF SUPERVISOR Robot {
+  name "supervisor"
+  supervisor TRUE
+  synchronization TRUE
+  controller "eo_scene_supervisor"
+  controllerArgs [ "--scenario=single_drone" "--timing-profile=baseline_25fps" ]
+  customData "1800; continue_after_pacing_invalidation=true"
+}

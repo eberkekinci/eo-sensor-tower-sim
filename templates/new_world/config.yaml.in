@@ -1,0 +1,20 @@
+air_targets:
+  schema_version: 1
+
+  defaults:
+    duration_s: 300.0
+    max_bank_deg: 75.0
+    max_pitch_deg: 75.0
+    attitude_min_airspeed_m_s: 2.5
+    attitude_diff_dt_s: 0.001
+
+  fleet:
+    - id: target_placeholder
+      def: __TARGET_DEF__
+      description: "Replace this description and deterministic path."
+      motion:
+        mode: linear_pass
+        start_m: [18.0, -6.0, 5.0]
+        end_m: [18.0, 6.0, 5.0]
+        speed_m_s: 2.0
+        dwell_s: 1.0

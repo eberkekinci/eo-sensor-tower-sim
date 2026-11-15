@@ -1,0 +1,62 @@
+tracker:
+  interface_version: "eo-tracker-session11-v2"
+  native:
+    library_path: "build/eo_net_bridge/libeo_net_bridge.so"
+    receive_buffer_bytes: 4194304
+    receive_timeout_ms: 100
+  video:
+    width_px: 640
+    height_px: 512
+    cam1_rgb:  { host: "127.0.0.1", port: 5600 }
+    cam2_mono: { host: "127.0.0.1", port: 5602 }
+    cam3_mono: { host: "127.0.0.1", port: 5604 }
+  ui:
+    initial_selected_camera: 1
+    acquisition_box_min_px: 16
+    acquisition_box_max_px: 480
+    acquisition_box_initial_px: 96
+    acquisition_box_key_step_px: 8
+    display_scale: 1.0
+    # Prevent OpenCV/CSRT from occupying every host CPU and starving Webots.
+    opencv_threads: 1
+  commands:
+    host: "127.0.0.1"
+    port: 5820
+    heartbeat_hz: 50.0
+    manual_lease_s: 0.12
+    manual_pan_rate_rad_s: 0.10
+    manual_tilt_rate_rad_s: 0.08
+    history_capacity: 4096
+  safety:
+    # Four nominal camera periods. Wall monotonic time is used only because a
+    # stopped external stream no longer supplies simulation timestamps.
+    selected_video_stale_timeout_s: 0.16
+  tracking:
+    algorithm: "csrt"
+    box_min_size_px: 16
+    box_max_fraction: 0.95
+    # Owner-directed fast-response 10.5A profile. Caps remain below the
+    # physically modelled motor maxima in config/gimbal.yaml.
+    kp_pan: 12.0
+    kp_tilt: 12.0
+    deadband_px: 4.0
+    max_pan_rate_rad_s: 1.8
+    max_tilt_rate_rad_s: 1.4
+    pan_slew_rad_s2: 30.0
+    tilt_slew_rad_s2: 24.0
+    smoothing_alpha: 0.9
+  payload_gyro:
+    host: "127.0.0.1"
+    port: 5710
+    initial_enabled: false
+    buffer_capacity: 64
+    max_horizon_s: 0.080
+    max_sample_gap_s: 0.012
+    pan_axis: "z"
+    pan_sign: 1
+    tilt_axis: "y"
+    tilt_sign: -1
+  logging:
+    calibration_log: "outputs/tracker/calibration_frames.csv"
+    event_log: "outputs/tracker/tracker_events.csv"
+    queue_capacity: 4096

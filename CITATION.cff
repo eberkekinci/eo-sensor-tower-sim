@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software in research, please cite it and identify the version or commit used."
+type: software
+title: "EO Sensor Tower Simulation"
+authors:
+  - family-names: "Ekinci"
+    given-names: "Ekin Berk"
+license: Apache-2.0
+abstract: "A Webots test environment for developing and evaluating external multi-camera tracker systems."

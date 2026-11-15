@@ -1,0 +1,155 @@
+"""Minimum-commit compatibility, installed identity and offline setup receipts."""
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import urllib.error
+
+ROOT = Path(__file__).resolve().parents[1]
+from eo_runtime.paths import set_project_root
+set_project_root(ROOT)
+from eo_cli import configure  # noqa: E402
+from eo_runtime.build_policy import BuildPolicy, ancestry_receipt, compatible_run  # noqa: E402
+
+POLICY = configure.configured_build()
+MINIMUM = POLICY.minimum_commit
+LATER = "f51cb7e4a624a5950289931ae917580488bdeac7"
+
+
+class BuildIdentityTests(unittest.TestCase):
+    def test_policy_has_a_floor_and_separate_validated_reference(self) -> None:
+        self.assertEqual(POLICY.release_family, "R2025a")
+        self.assertEqual(len(MINIMUM), 40)
+        self.assertEqual(len(POLICY.validated_commit), 40)
+
+    def test_installed_identity_is_actual_commit_not_the_minimum(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            (home / "resources").mkdir()
+            (home / "webots").touch()
+            for commit, version_text in ((MINIMUM, f"Webots version: R2025a Nightly Build 29/9/2026 {MINIMUM}"),
+                                         (LATER, f"Webots version: R2025a Nightly Build 10/11/2026 {LATER}"),
+                                         (LATER, "Webots version: R2025a")):
+                with self.subTest(version=version_text):
+                    (home / "resources/commit.txt").write_text(commit + "\n")
+                    version = subprocess.CompletedProcess(["webots", "--version"], 0, version_text, "")
+                    with patch.object(configure.shutil, "which", return_value=str(home / "webots")), \
+                            patch.object(configure.subprocess, "run", return_value=version):
+                        actual = configure.verify_webots(home)
+                    self.assertEqual(actual["commit"], commit)
+                    self.assertEqual(actual["release_family"], "R2025a")
+
+    def test_wrong_family_version_commit_and_system_command_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            (home / "resources").mkdir()
+            (home / "webots").touch()
+            (home / "resources/commit.txt").write_text(MINIMUM)
+            for version_text in (f"Webots version: R2025a Nightly Build 10/11/2026 {LATER}",
+                                 f"Webots version: R2025b Nightly Build 10/11/2026 {MINIMUM}"):
+                with patch.object(configure.shutil, "which", return_value=str(home / "webots")), \
+                        patch.object(configure.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, version_text, "")), \
+                        self.assertRaises(ValueError):
+                    configure.verify_webots(home)
+            with patch.object(configure.shutil, "which", return_value="/other/webots"), \
+                    self.assertRaisesRegex(ValueError, "system webots command"):
+                configure.verify_webots(home)
+
+    def test_minimum_is_accepted_without_network_or_git(self) -> None:
+        with patch.object(configure.urllib.request, "urlopen", side_effect=AssertionError("network")):
+            proof = configure.verify_ancestry(MINIMUM, POLICY)
+        self.assertEqual(proof["status"], "identical")
+        self.assertEqual(proof["method"], "identity")
+
+    def test_upstream_descendant_is_accepted_and_receipt_records_both_commits(self) -> None:
+        payload = {"status": "ahead", "base_commit": {"sha": MINIMUM},
+                   "merge_base_commit": {"sha": MINIMUM}}
+        with patch.object(configure.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(payload).encode())) as request:
+            receipt = configure.verify_ancestry(LATER, POLICY)
+        self.assertIn(MINIMUM + "..." + LATER, request.call_args.args[0].full_url)
+        self.assertEqual(receipt["commit"], LATER)
+        self.assertEqual(receipt["minimum_commit"], MINIMUM)
+        self.assertEqual(receipt["status"], "ahead")
+
+    def test_earlier_diverged_or_malformed_upstream_comparisons_are_refused(self) -> None:
+        for payload in ({"status": "behind"}, {"status": "diverged"}, [],
+                        {"status": "ahead", "base_commit": None},
+                        {"status": "ahead", "base_commit": {"sha": MINIMUM}, "merge_base_commit": {"sha": "0"*40}}):
+            with self.subTest(payload=payload), \
+                    patch.object(configure.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(payload).encode())), \
+                    self.assertRaises(ValueError):
+                configure.verify_ancestry(LATER, POLICY)
+        with patch.object(configure.urllib.request, "urlopen", side_effect=urllib.error.URLError("offline")), \
+                self.assertRaisesRegex(ValueError, "--webots-source"):
+            configure.verify_ancestry(LATER, POLICY)
+
+    def test_cached_future_build_checks_offline_and_changed_installation_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            local = Path(temporary) / "runtime.json"
+            actual = {"webots_home": temporary, "commit": LATER, "release_family": "R2025a",
+                      "webots_command": temporary + "/webots", "version": "Webots version: R2025a"}
+            local.write_text(json.dumps({**actual, "compatibility": ancestry_receipt(POLICY, LATER, "github_compare")}))
+            with patch.object(configure, "LOCAL", local), \
+                    patch.object(configure, "verify_webots", return_value=actual), \
+                    patch.object(configure.urllib.request, "urlopen", side_effect=AssertionError("network")):
+                self.assertEqual(configure.read_local()["commit"], LATER)
+                local.write_text(json.dumps({**actual, "commit": MINIMUM}))
+                with self.assertRaisesRegex(ValueError, "changed since setup"):
+                    configure.read_local()
+                local.write_text(json.dumps(actual))
+                with self.assertRaisesRegex(ValueError, "missing or stale"):
+                    configure.read_local()
+
+    def test_changed_installation_files_require_fresh_setup_even_at_same_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            local = Path(directory) / "runtime.json"
+            actual = {"webots_home":directory, "commit":MINIMUM, "release_family":"R2025a",
+                      "installation_sha256":{"webots":"new"}}
+            local.write_text(json.dumps({**actual,"installation_sha256":{"webots":"old"}}))
+            with patch.object(configure, "LOCAL", local), patch.object(configure, "verify_webots", return_value=actual):
+                with self.assertRaisesRegex(ValueError, "files changed.*fingerprints"):
+                    configure.read_local()
+
+    def test_historical_minimum_record_remains_readable_but_later_record_needs_matching_proof(self) -> None:
+        self.assertTrue(compatible_run({"webots_commit": MINIMUM}, POLICY))
+        identity = {"webots_commit": LATER, "webots_release_family": "R2025a",
+                    "webots_compatibility": ancestry_receipt(POLICY, LATER, "local_git")}
+        self.assertTrue(compatible_run(identity, POLICY))
+        self.assertFalse(compatible_run({"webots_commit": LATER}, POLICY))
+        self.assertFalse(compatible_run({**identity, "webots_release_family": "R2025b"}, POLICY))
+        identity["webots_compatibility"]["minimum_commit"] = "0"*40
+        self.assertFalse(compatible_run(identity, POLICY))
+
+    def test_real_local_git_checks_ancestry_instead_of_dates_or_hash_order(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            def git(*args):
+                return subprocess.check_output(["git", "-c", "user.name=Build Test", "-c", "user.email=build-test@localhost", *args], cwd=repo, text=True).strip()
+            git("init", "--quiet")
+            path = repo / "identity"
+            def commit(text):
+                path.write_text(text)
+                git("add", "identity")
+                git("commit", "--quiet", "-m", text)
+                return git("rev-parse", "HEAD")
+            old = commit("before minimum")
+            minimum = commit("minimum")
+            later = commit("descendant")
+            policy = BuildPolicy("R2025a", minimum, minimum, POLICY.repository)
+            self.assertEqual(configure.verify_ancestry(later, policy, repo)["status"], "ahead")
+            with self.assertRaises(ValueError):
+                configure.verify_ancestry(old, policy, repo)
+            git("checkout", "--quiet", "-b", "diverged", old)
+            unrelated = commit("other branch")
+            with self.assertRaises(ValueError):
+                configure.verify_ancestry(unrelated, policy, repo)
+
+
+if __name__ == "__main__":
+    unittest.main()

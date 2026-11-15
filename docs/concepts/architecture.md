@@ -1,0 +1,51 @@
+# Architecture and source navigation
+
+Shared Python code lives in `src/`. Webots starts the small entry points under
+`controllers/`, which load the checkout's editable `.venv`, set the project path
+and start `eo_runtime.controllers.{tower,network,scene}`. You do not need to set
+PYTHONPATH. Keeping the implementation under eo_runtime also avoids name clashes
+with Webots controller files. Existing `eo_*` imports, codec module strings and
+Webots controller names and arguments still work.
+
+| Home | Responsibility |
+|---|---|
+| `src/eo_acquisition` | Fixed device names, discovery, samples, timestamping, adapters |
+| `src/eo_gimbal_control` | Command validation, freshness, timeout/decay, motor limit protection |
+| `src/eo_pipeline` | Bounded queues, workers, paced output emitter and sender spacing |
+| `src/eo_network` | Neutral records, codecs, RTP clocks, native/Python transport backends |
+| `src/eo_operator` | OP1 manual requests/status, authority and safety integration |
+| `src/eo_tracking` | Shared measurement projection, gyro/feedforward, PID and persistent offsets |
+| `src/eo_runtime` | Explicit root/resource context, immutable-epoch pacing, logging, build policy and controller composition |
+| `src/eo_scenarios` | Deterministic target motion, scenario paths, graphics asset transform and scene helpers |
+| `src/eo_cli` | Public configure/build/run/monitor/command/scaffold implementations |
+| `example_apps/manual_control` | External console, key decoder and terminal status display |
+| `example_apps/tracker` | Optional OpenCV appearance client and native receivers |
+| `scripts` | Stable public command paths and compatibility forwarding entries |
+| `tools` | Maintainer asset/world/native builders, probes, scorers and source exporter |
+
+Acquisition crosses bounded queues before conversion/encoding/network work.
+`eo_network` codecs convert neutral records; frame-level native calls through
+`native/eo_net_bridge` release the GIL and delegate RFC 4175 to `external/udp_rtp`.
+Camera queues drop oldest; movement requests use latest-valid-command-wins.
+The default paced emitter owns scheduled releases, not acquisition timestamps.
+See [time and delivery](../paced_output.md).
+
+Both [example apps](../../example_apps/README.md) are separate external clients.
+The appearance tracker sends captured-frame EOM2 measurements to shared tower
+control; optional direct EOT1 rates retain authority and downstream safety.
+The console sends OP1 requests. Neither app accesses Webots devices or truth.
+The tower composes core modules; the scene Supervisor owns scripted target poses
+and graphics animation. New scenes share these implementations.
+
+Worlds, PROTOs, templates, native sources and common configuration each have a
+directory at the repository root. Scenarios live under `config/scenarios/NAME.yaml`; an explicit
+`config/NAME.yaml` fallback supports existing customization only when the grouped
+copy is absent. Having both is an error. Entry points supply the checkout root;
+assets/config/native libraries do not depend on caller CWD or package location.
+Default codecs retain their module paths. Legacy custom modules under
+`controllers/` remain importable through the entry bootstrap; new extensions
+should be installed packages under `src/` with `__init__.py`.
+
+See [shared tracking contract](../reference/tracking-control.md),
+[configuration](../configuration.md), [packet interfaces](../interface_contract.md)
+and [runtime compatibility](../runtime.md). Use the [integration tutorials](../tutorials/build-a-control-client.md) for complete live workflows.

@@ -1,0 +1,61 @@
+# Replaceable non-video codecs
+
+RTP/RFC 4175 video packetization is fixed. Non-video records cross these seams:
+
+| Configuration / selection | Required interface | Default / exact class |
+|---|---|---|
+| network.yaml network.protocol | encode(TelemetryRecord) → iterable of Datagram | eot1 / eo_network.protocols.eot1:Eot1TelemetryProtocol |
+| network.yaml network.command_protocol | decode(bytes) → CommandRequest or None | eot1 / eo_network.protocols.eot1:Eot1CommandProtocol |
+| tracking_control.json measurement_codec | encode(TrackingMeasurement) → bytes; decode(bytes) → TrackingMeasurement | eom2 / eo_tracking.measurement:Eom2Codec |
+| operator.json codec | encode_request/decode_request; encode_status/decode_status | op1 / eo_operator.protocol:Op1Codec |
+
+An installed `module:ClassName` is constructed without arguments. Refresh this
+checkout's editable install when adding an installed `src/eo_*` package with
+`__init__.py`. Do not export PYTHONPATH. Existing custom modules in controllers/
+retain the bootstrap compatibility path. Both peers must agree on layout/units.
+Selection occurs at startup; restart relevant processes after editing.
+
+TelemetryRecord has kind, stream, seq (int), sim_time_ns (int), rtp_timestamp
+(int) and a neutral values record. Kinds/values: imu/ImuValues (rpy,gyro,accel),
+encoder/EncoderValues (pan,tilt), lrf/LrfValues (range,flag),
+gimbal_state/GimbalStateValues, camera_metadata/CameraMetadataValues. Field names
+and SI units match the [protocol reference](protocols.md). Missing optional state
+values are None; preserve absence deliberately. `Datagram(payload:bytes,channel=None)`
+uses the record stream's endpoint unless channel is named. Optional
+`extra_channels()->iterable[str]` declares extra entries which must also exist
+under network.outbound.telemetry; unknown channels fail. `describe()` is optional.
+
+An encoder can return `()` to intentionally omit a stream, or multiple messages.
+Returning None is an error, counted by the consumer with diagnostic context.
+`TelemetryProtocolBase.encode(record)` explicitly delegates to default EOT1;
+there is **no implicit fallback** for a partially implemented custom encoder.
+One encoder instance is shared by independent stream workers: be stateless or
+protect state. Keep conversion/encoding/socket work off the simulation loop and
+release the GIL for heavy work. A codec must not touch motors, devices, timing,
+queues or authority. Disabled metadata does not disable required video.
+
+CommandRequest fields: kind (`move`, `stop`, `center`, `fov`), original sender
+seq, pan_rate_rad_s/tilt_rate_rad_s (MOVE), camera_id/fov_rad (FOV). There is no
+trusted sender timestamp: the loop stamps receive simulation time. Return None
+for recognized/ignored data. Raise `ProtocolError(reason,detail)` for structural
+failure; receiver counts its reason. Unexpected custom exceptions become
+`protocol_exception` refusals with diagnostic context and the receiver continues.
+Do not renumber a stale sender sequence or clamp an unsafe semantic value in
+the codec; authority/safety must see and refuse it. Decode success only places
+input on the bounded queue; it is not motor acceptance.
+
+Measurement codecs retain capture timestamp/frame identity/FOV and return the
+neutral measurement with local received_s stamped later. ValueError becomes
+`bad_measurement`; core also re-encodes the built-in record for semantic schema
+validation. The measurement adapter recognizes EOT1-prefix FOV separately and
+rejects its motion opcodes; using a custom command codec must not be assumed to
+change this routing. OP1 replacements implement both pairs and remain loopback;
+the console and rig load the selected operator codec. Oversized manual packets
+or ValueError requests count as malformed. Operator codec failures/status-send
+errors are surfaced by its worker; custom codecs must meet its interface.
+
+`example_compact` remains a deliberately lossy demonstration (float32/degrees,
+16-bit sequence/checksum, omitted timing/metadata); it is unsuitable for source
+cadence. The worked timestamp-preserving ELRF/ERAT pair and live peers are in
+[custom-codec walkthrough](../how-to/custom-codecs.md). Unchanged streams delegate
+byte-for-byte to EOT1, OP1 safety remains independent, and restoration is verified.

@@ -1,0 +1,285 @@
+'EO airborne-target Supervisor: fly a configured fleet, paced to real time.'
+
+from __future__ import annotations
+
+import csv
+import math
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Final
+
+from controller import Supervisor
+
+from eo_runtime.paths import project_root
+PROJECT_ROOT: Final = project_root()
+
+from eo_scenarios.propeller_animation import PropellerAnimation, load_propeller_animation
+from eo_scenarios.targets import (  # noqa: E402
+    Fleet,
+    load_fleet,
+    scenario_name_from_argv,
+)
+from eo_scenarios.validation import ScenarioConfigError  # noqa: E402
+from eo_acquisition.timing_profiles import (  # noqa: E402
+    TimingProfileError,
+    load_timing_profile,
+    timing_profile_name_from_argv,
+)
+from eo_runtime.world_settings import world_run_settings  # noqa: E402
+from eo_runtime.wall_pacer import (  # noqa: E402
+    NS_PER_MS,
+    AbsoluteDeadlinePacer,
+    PacerConfigError,
+    RunInvalidated,
+    load_pacer_config,
+)
+
+RESULTS_DIR: Final = PROJECT_ROOT / os.environ.get("EO_SCENE_RESULTS_DIR", "outputs/current")
+
+
+class SceneSupervisor(Supervisor):
+    def __init__(self) -> None:
+        super().__init__()
+        try:
+            selected_profile = timing_profile_name_from_argv(sys.argv[1:])
+            self.timing_profile = load_timing_profile(PROJECT_ROOT, selected_profile)
+        except TimingProfileError as error:
+            raise RuntimeError(f"EO timing profile is invalid: {error}") from error
+        try:
+            self.scenario_name = scenario_name_from_argv(sys.argv[1:])
+        except ScenarioConfigError as error:
+            raise RuntimeError(f"EO scenario selection is invalid: {error}") from error
+        self.time_step_ms = int(self.getBasicTimeStep())
+        if self.time_step_ms != self.timing_profile.basic_time_step_ms:
+            raise RuntimeError(
+                f"EO timing profile {self.timing_profile.name!r} expects a "
+                f"{self.timing_profile.basic_time_step_ms} ms step; the world declares "
+                f"{self.time_step_ms} ms. Launch through scripts/run_example.py.")
+        try:
+            self.fleet: Fleet = load_fleet(PROJECT_ROOT, self.scenario_name)
+        except ScenarioConfigError as error:
+            raise RuntimeError(f"EO fleet configuration is invalid: {error}") from error
+
+        self.duration_s = self.fleet.duration_s
+        raw_duration = os.environ.get("EO_SCENE_DURATION_S")
+        if raw_duration is None:
+            # Fall back to the world's own customData, parsed by the same code
+            # used by the public launcher.
+            world_duration, self.continue_after_pacing_invalidation = (
+                world_run_settings(self.getCustomData()))
+            raw_duration = world_duration or None
+        else:
+            self.continue_after_pacing_invalidation = os.environ.get("EO_VALIDATION_RUN", "0") != "1"
+        if raw_duration:
+            try:
+                self.duration_s = float(raw_duration)
+            except ValueError as error:
+                raise RuntimeError("EO duration must be numeric.") from error
+        if not math.isfinite(self.duration_s) or self.duration_s <= 0.0:
+            raise RuntimeError("EO duration must be finite and positive.")
+
+        # Resolve every DEF up front. A fleet entry naming a node this world does
+        # not contain would otherwise be a silent no-op: the aircraft simply
+        # would not move.
+        self.nodes = []
+        for member in self.fleet.members:
+            node = self.getFromDef(member.def_name)
+            if node is None:
+                raise RuntimeError(
+                    f"Fleet member {member.member_id!r} names DEF {member.def_name}, which is "
+                    f"absent from this world. Add the node or remove the entry from "
+                    f"config/scenarios/{self.scenario_name}.yaml (or its explicit legacy fallback).")
+            translation, rotation = node.getField("translation"), node.getField("rotation")
+            if translation is None or rotation is None:
+                raise RuntimeError(
+                    f"DEF {member.def_name} must expose translation and rotation fields.")
+            self.nodes.append((member, node, translation, rotation))
+
+        self.propeller_animation = (
+            PropellerAnimation(load_propeller_animation(PROJECT_ROOT),
+                [(member.member_id, node) for member, node, *_ in self.nodes])
+            if self.fleet.target_type == "aircraft" else None
+        )
+
+        # Ground truth covers "drone, vehicle, and sensor-head poses"
+        # whenever those nodes exist in the example world.
+        self.vehicle = self.getFromDef("PIONEER_3AT")
+        tower = self.getFromDef("EO_SENSOR_TOWER")
+        self.sensor_head = tower.getFromProtoDef("SENSOR_HEAD") if tower is not None else None
+        # The first five fixed SUMO slots are the model-diversity acceptance set.
+        # Other examples have no such DEFs and retain their truth layout.
+        self.traffic_nodes = []
+        for index in range(5):
+            node = self.getFromDef(f"SUMO_VEHICLE{index}")
+            if node is None:
+                break
+            self.traffic_nodes.append((index, node))
+        self.pedestrian_nodes = []
+        for index in range(6):
+            node = self.getFromDef(f"EO_PEDESTRIAN{index}")
+            if node is None:
+                break
+            self.pedestrian_nodes.append((index, node))
+
+        self.paced = os.environ.get("EO_SCENE_PACED", "1").strip() != "0"
+        self.pacer: AbsoluteDeadlinePacer | None = None
+        if self.paced:
+            try:
+                config = load_pacer_config(
+                    PROJECT_ROOT,
+                    step_period_ns=self.timing_profile.realtime_pacing_step_period_ns,
+                )
+            except PacerConfigError as error:
+                raise RuntimeError(f"EO pacing configuration is invalid: {error}") from error
+            if config.step_period_ns != self.time_step_ms * NS_PER_MS:
+                raise RuntimeError(
+                    "Configured pacing step period does not match the selected world step.")
+            self.pacer = AbsoluteDeadlinePacer(config)
+        self.pacing_active = self.pacer is not None
+
+        self.truth_writer = None
+        self.truth_file = None
+        if os.environ.get("EO_SCENE_TRUTH", "0").strip() == "1":
+            self._open_truth_log()
+
+    def _open_truth_log(self) -> None:
+        RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        fields = ["sim_time_s"]
+        for label, node in (("vehicle", self.vehicle), ("sensor_head", self.sensor_head)):
+            if node is not None:
+                fields += [f"{label}_{axis}_m" for axis in ("x", "y", "z")]
+                fields += [f"{label}_r{row}c{column}" for row in range(3) for column in range(3)]
+        for member in self.fleet.members:
+            fields += [f"{member.member_id}_{axis}_m" for axis in ("x", "y", "z")]
+            fields += [f"{member.member_id}_{name}_deg" for name in ("yaw", "pitch", "bank")]
+            fields.append(f"{member.member_id}_speed_m_s")
+            fields.append(f"{member.member_id}_slant_range_m")
+        for index, _ in self.traffic_nodes:
+            fields += [f"sumo_vehicle{index}_{axis}_m" for axis in ("x", "y", "z")]
+            fields.append(f"sumo_vehicle{index}_yaw_deg")
+        for index, _ in self.pedestrian_nodes:
+            fields += [f"pedestrian{index}_{axis}_m" for axis in ("x", "y", "z")]
+            fields.append(f"pedestrian{index}_yaw_deg")
+        from eo_runtime.csv_log import CsvLog
+        self.truth_file = CsvLog(RESULTS_DIR / "ground_truth.csv", fields, PROJECT_ROOT)
+        self.truth_writer = self.truth_file
+
+    def _fly(self, now: float) -> None:
+        """Place every fleet member at its closed-form pose for simulation time ``now``."""
+        if self.propeller_animation is not None:
+            self.propeller_animation.apply(now)
+        row: dict[str, str] = {"sim_time_s": f"{now:.6f}"} if self.truth_writer else {}
+        if self.truth_writer:
+            for label, node in (("vehicle", self.vehicle), ("sensor_head", self.sensor_head)):
+                if node is None:
+                    continue
+                for axis, value in zip(("x", "y", "z"), node.getPosition()):
+                    row[f"{label}_{axis}_m"] = f"{value:.9f}"
+                for index, value in enumerate(node.getOrientation()):
+                    row[f"{label}_r{index//3}c{index%3}"] = f"{value:.12f}"
+        for member, node, translation, rotation in self.nodes:
+            state = member.state_at(now)
+            translation.setSFVec3f(list(state.position_m))
+            rotation.setSFRotation(list(state.axis_angle()))
+            # Supervisor-owned target motion is the project's frozen policy: no
+            # flight controller may fight the deterministic pose. Without this,
+            # residual dynamics from the previous placement
+            # fight the next one and the airframe visibly shakes.
+            node.resetPhysics()
+            if self.truth_writer:
+                for axis, value in zip(("x", "y", "z"), state.position_m):
+                    row[f"{member.member_id}_{axis}_m"] = f"{value:.6f}"
+                row[f"{member.member_id}_yaw_deg"] = f"{math.degrees(state.yaw_rad):.4f}"
+                row[f"{member.member_id}_pitch_deg"] = f"{math.degrees(state.pitch_rad):.4f}"
+                row[f"{member.member_id}_bank_deg"] = f"{math.degrees(state.bank_rad):.4f}"
+                row[f"{member.member_id}_speed_m_s"] = f"{state.speed_m_s:.4f}"
+                row[f"{member.member_id}_slant_range_m"] = (
+                    f"{math.sqrt(sum(value*value for value in state.position_m)):.4f}")
+        if self.truth_writer:
+            for index, node in self.traffic_nodes:
+                for axis, value in zip(("x", "y", "z"), node.getPosition()):
+                    row[f"sumo_vehicle{index}_{axis}_m"] = f"{value:.6f}"
+                orientation = node.getOrientation()
+                row[f"sumo_vehicle{index}_yaw_deg"] = (
+                    f"{math.degrees(math.atan2(orientation[3], orientation[0])):.4f}")
+            for index, node in self.pedestrian_nodes:
+                for axis, value in zip(("x", "y", "z"), node.getPosition()):
+                    row[f"pedestrian{index}_{axis}_m"] = f"{value:.6f}"
+                orientation = node.getOrientation()
+                row[f"pedestrian{index}_yaw_deg"] = (
+                    f"{math.degrees(math.atan2(orientation[3], orientation[0])):.4f}")
+            self.truth_writer.writerow(row)
+
+    def run(self) -> None:
+        mode = ("paced to real time" if self.paced
+                else "UNPACED -- configured speeds do not correspond to wall time")
+        print(f"[scene] {len(self.nodes)} {self.fleet.target_type} target(s), "
+              f"{self.duration_s:g} s, {mode}, profile {self.timing_profile.name}")
+        for member, *_ in self.nodes:
+            print(f"[scene]   {member.member_id}: {member.description}")
+        # Place the fleet before the first step so the opening frame already
+        # shows the configured start pose rather than the world file's.
+        self.run_start_ns = time.monotonic_ns()
+        self._fly(0.0)
+        step_index = 0
+        invalidated: RunInvalidated | None = None
+        while self.step(self.time_step_ms) != -1:
+            self._fly(self.getTime())
+            if self.pacing_active and self.pacer is not None:
+                step_index += 1
+                if step_index == 1:
+                    self.pacer.start()
+                try:
+                    self.pacer.wait_for(step_index)
+                except RunInvalidated as error:
+                    invalidated = error
+                    print(f"[scene] RUN INVALIDATED: {error}")
+                    if not self.continue_after_pacing_invalidation:
+                        break
+                    print("[scene] visual scene: continuing unpaced.")
+                    self.pacing_active = False
+            if self.getTime() >= self.duration_s:
+                break
+        self.run_end_ns = time.monotonic_ns()
+        self._report(invalidated)
+
+    def _report(self, invalidated: RunInvalidated | None) -> None:
+        if self.truth_file is not None:
+            self.truth_file.close()
+        lines = [f"EO example: {self.scenario_name}",
+                 f"pacing: {'paced' if self.paced else 'unpaced'}",
+                 f"timing_profile: {self.timing_profile.name}",
+                 f"simulation_step_ms: {self.time_step_ms}",
+                 f"target_type: {self.fleet.target_type}",
+                 f"targets: {len(self.nodes)}",
+                 f"duration_s: {self.duration_s:g}",
+                 f"completed_sim_time_s: {self.getTime():.6f}",
+                 f"wall_elapsed_s: {(self.run_end_ns - self.run_start_ns) / 1e9:.6f}",
+                 f"observed_realtime_factor: "
+                 f"{self.getTime() / ((self.run_end_ns - self.run_start_ns) / 1e9):.6f}"]
+        if self.pacer is not None:
+            summary = self.pacer.summary()
+            lines += [f"{key}: {value}" for key, value in sorted(summary.items())]
+        if invalidated is not None:
+            lines.append(f"INVALIDATED: {invalidated}")
+        # This scene is NOT a scored run. Say so in the artifact itself so a
+        # short smoke check cannot be mistaken for an acceptance result.
+        lines.append("scored_acceptance_run: false")
+        lines.append("note: example run; not a scored timing or tracking acceptance result")
+        RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        if self.pacer is not None:
+            self.pacer.write_csv(RESULTS_DIR / "pacing.csv")
+        (RESULTS_DIR / "scene_summary.txt").write_text(
+            "\n".join(lines) + "\n", encoding="utf-8")
+        print("[scene] complete")
+        if os.environ.get("EO_SCENE_QUIT_ON_COMPLETE", "0").strip() == "1":
+            self.simulationQuit(0)
+        else:
+            # Once the Supervisor stops writing poses the unpowered Mavics fall.
+            self.simulationSetMode(self.SIMULATION_MODE_PAUSE)
+
+
+if __name__ == "__main__":
+    SceneSupervisor().run()

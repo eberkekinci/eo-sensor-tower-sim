@@ -1,0 +1,59 @@
+
+simulation:
+  simulator: "Webots R2025a"          # frozen baseline
+  simulator_build:
+    policy: "minimum_commit"
+    channel: "official"
+    release_family: "R2025a"
+    repository: "cyberbotics/webots"
+    minimum_commit: "177f893596c338bec88095ecf6c513e3847b19f1"
+    validated_commit: "177f893596c338bec88095ecf6c513e3847b19f1"
+  coordinate_system: "ENU"            # X-East, Y-North, Z-Up; gravity -Z (Webots default)
+  robot_frame: "FLU"                  # X-Forward, Y-Left, Z-Up (vehicle body)
+
+  basic_time_step_ms: 8
+
+  random_seed: 12345
+
+  capacity_realtime_factor_min: 1.0
+
+  realtime_pacing_target_factor: 1.0
+  realtime_pacing:
+    implementation_status: "implemented"
+    webots_mode: "fast"
+    clock: "monotonic_ns"
+    deadline_model: "absolute_epoch_plus_step_index"
+    step_period_ns: 8000000
+    inhibit_desktop_idle_and_suspend: true
+    restore_desktop_state_on_exit: true
+    invalidate_large_overrun: true
+    wait_strategy: "sleep_then_spin"
+    spin_guard_ns: 1000000
+    max_catch_up_per_step_ns: 0
+    full_catch_up_threshold_ms: 20
+    large_overrun_invalidation_ms: 250
+    startup_guard_band_s: 5.0
+
+    acceptance_limits_approved: true
+    acceptance_limits:
+      max_abs_cumulative_drift_ms: 100.0        # approved; measured 6.9-11.6
+      max_abs_drift_slope_ms_per_min: 10.0      # approved; measured 0.003-0.095
+      paced_realtime_factor_range: [0.999, 1.001]
+      step_p99_jitter_ms: 16.0                  # APPROVED 2026-08-29; measured 12.2
+      step_max_jitter_ms: 40.0                  # approved; measured 35.5 with guard band
+      sample_p99_jitter_ms: 16.0                # APPROVED 2026-08-29; measured 12.2
+      sample_max_jitter_ms: 40.0
+      max_lateness_ms: 40.0
+      max_missed_deadlines: 0
+
+    arrival_spacing:
+      enforced: true                            # paced emitter + final sender floor, gated by kernel UDP arrivals
+      min_arrival_interval_ms: 4.0              # 30-min kernel UDP minimum: 7.018 ms on 125 Hz streams
+      max_stacked_pair_fraction: 0.01           # 30-min kernel UDP observed: 0.0000
+
+timing_grid:
+  base_rate_hz: 125                   # 1000 / 8
+  imu_period_ms: 8                    # every 1 step  => 125 Hz
+  position_sensor_period_ms: 8        # every 1 step  => 125 Hz
+  camera_period_ms: 40               # every 5 steps => 25 fps
+  lrf_period_ms: 40                  # every 5 steps => 25 Hz

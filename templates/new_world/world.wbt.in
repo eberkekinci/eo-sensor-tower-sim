@@ -1,0 +1,46 @@
+#VRML_SIM R2025a utf8
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/Floor.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/SandyGround.proto"
+EXTERNPROTO "../protos/generated/AnimatedMavic.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/adept/pioneer3/protos/Pioneer3at.proto"
+EXTERNPROTO "../protos/EoSensorTower.proto"
+
+WorldInfo {
+  info [ "EO Sensor Tower -- __EXAMPLE__ authoring template." ]
+  title "EO Sensor Tower -- __EXAMPLE__"
+  basicTimeStep 8
+  coordinateSystem "ENU"
+  defaultDamping Damping { linear 0.5 angular 0.5 }
+}
+Viewpoint {
+  orientation -0.0455531846 0.1504519482 0.9875672730 0.5949784575
+  position -16.0 -11.0 7.0
+}
+TexturedBackground { }
+TexturedBackgroundLight { }
+Floor { size 120 120 tileSize 5 5 appearance SandyGround { } }
+DEF PIONEER_3AT Pioneer3at {
+  controller "eo_tower_controller"
+  controllerArgs [ "--results-dir=outputs/current/operator" "--example=__EXAMPLE__" "--timing-profile=baseline_25fps" ]
+  customData "300"
+  extensionSlot [ DEF EO_SENSOR_TOWER EoSensorTower {
+    panMinStopRad 0
+    panMaxStopRad 0
+    cameraAntiAliasing TRUE
+  } ]
+}
+DEF __TARGET_DEF__ AnimatedMavic {
+  name "__EXAMPLE___target_placeholder"
+  translation 18 -6 5
+  controller "__TARGET_CONTROLLER__"
+}
+DEF SUPERVISOR Robot {
+  name "supervisor"
+  supervisor TRUE
+  synchronization TRUE
+  controller "eo_scene_supervisor"
+  controllerArgs [ "--scenario=__EXAMPLE__" "--timing-profile=baseline_25fps" ]
+  customData "300; continue_after_pacing_invalidation=true"
+}

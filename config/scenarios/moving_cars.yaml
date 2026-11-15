@@ -1,0 +1,68 @@
+air_targets:
+  schema_version: 1
+
+  defaults:
+    duration_s: 1800.0
+    max_bank_deg: 75.0
+    max_pitch_deg: 75.0
+    attitude_min_airspeed_m_s: 2.5
+    attitude_diff_dt_s: 0.001
+
+  fleet:
+    - id: city_target
+      def: DRONE_CITY_TARGET
+      description: "Stationary airborne tracking reference above the road."
+      motion:
+        mode: hover
+        position_m: [-80.0, 45.88, 8.0]
+        bob_amplitude_m: 0.0
+        bob_period_s: 8.0
+
+
+# Applied to the Webots SumoInterface in the public launcher's temporary world.
+traffic:
+  seed: 12345
+  step_ms: 200
+  max_vehicles: 10
+  traci_port: 8873
+
+# Six stock animated Pedestrians. The first two use the existing painted
+# crossings; the others stay just outside the adjacent 21.5 m roads.
+# Webots' stock controller loops the waypoint path at the configured speed.
+pedestrians:
+  - name: crossing_north
+    route: crossing
+    speed_m_s: 1.2
+    waypoints_xy_m: [[-61.4608, 56.5], [-61.4608, 33.5]]
+    shirt_rgb: [0.8, 0.14, 0.12]
+    pants_rgb: [0.12, 0.15, 0.3]
+  - name: crossing_south
+    route: crossing
+    speed_m_s: 1.1
+    waypoints_xy_m: [[33.5, -26.0], [56.5, -26.0]]
+    shirt_rgb: [0.95, 0.7, 0.08]
+    pants_rgb: [0.2, 0.2, 0.22]
+  - name: north_sidewalk
+    route: sidewalk
+    speed_m_s: 1.15
+    waypoints_xy_m: [[-75.0, 58.5], [-25.0, 58.5]]
+    shirt_rgb: [0.13, 0.45, 0.82]
+    pants_rgb: [0.18, 0.2, 0.25]
+  - name: south_sidewalk
+    route: sidewalk
+    speed_m_s: 1.0
+    waypoints_xy_m: [[-30.0, 31.5], [20.0, 31.5]]
+    shirt_rgb: [0.62, 0.3, 0.7]
+    pants_rgb: [0.12, 0.12, 0.18]
+  - name: west_sidewalk
+    route: sidewalk
+    speed_m_s: 1.05
+    waypoints_xy_m: [[31.5, -50.0], [31.5, -5.0]]
+    shirt_rgb: [0.1, 0.68, 0.35]
+    pants_rgb: [0.22, 0.2, 0.16]
+  - name: east_sidewalk
+    route: sidewalk
+    speed_m_s: 0.95
+    waypoints_xy_m: [[58.5, -45.0], [58.5, 0.0]]
+    shirt_rgb: [0.82, 0.33, 0.16]
+    pants_rgb: [0.16, 0.2, 0.28]

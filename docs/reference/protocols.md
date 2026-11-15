@@ -1,0 +1,336 @@
+# Network protocol reference
+
+This page defines the network formats. [Frames and units](frames-and-units.md)
+defines spatial meaning; [tracking control](tracking-control.md) defines EOM2
+validation/control. All samples use **Webots simulation time**. Wall arrival is
+delivery evidence, never the sampling clock. Truth/diagnostics are local files,
+with no UDP truth/diagnostic protocol. All three cameras always stream.
+
+## Endpoints and clocks
+
+Defaults are IPv4 UDP on 127.0.0.1. `config/network.yaml` owns video/telemetry and
+tracker input; `config/operator.json` owns OP1. Each receiver must exclusively
+own its endpoints. UDP sends have no acknowledgement of motor application.
+
+| Direction from rig | Stream | Port | Baseline cadence / format |
+|---|---|---:|---|
+| out | cam1_rgb video / metadata | 5600 / 5601 | 25 Hz / RTP and EOT1 type 6 |
+| out | cam2_mono video / metadata | 5602 / 5603 | 25 Hz / RTP and EOT1 type 6 |
+| out | cam3_mono video / metadata | 5604 / 5605 | 25 Hz / RTP and EOT1 type 6 |
+| out | payload_imu | 5710 | 125 Hz / EOT1 type 1 |
+| out | vehicle_imu | 5711 | 125 Hz / EOT1 type 2 |
+| out | lrf_range | 5712 | 25 Hz / EOT1 type 3 |
+| out | pan_tilt_state | 5713 | 125 Hz / EOT1 type 4 |
+| out | gimbal_state | 5714 | 125 Hz / EOT1 type 5 |
+| in | tracker input | 5820 | EOM2 by default; EOT1 in rate mode |
+| request/reply | manual | 5800 | OP1 requests and JSON status, loopback only |
+
+Samples start at 8 ms (125 Hz) or 40 ms (25 Hz). Acquisition/metadata streams
+start at sequence 0; gimbal_state starts at 1. Each output stream
+has its own uint64 sequence; the camera metadata sequence counts source frames,
+not RTP packets. Dropped samples leave gaps. Measure cadence with differences of
+`sim_time_ns`; do not divide received count by wall duration. A new simulation
+run restarts time/sequences: discard old joins/history and start a new session.
+
+All RTP timestamps, including telemetry's header field, use
+`(epoch_offset_ticks + floor((sim_time_ns * clock_rate_hz + 500000000) / 1000000000)) mod 2^32`.
+Defaults are 90,000 Hz, epoch offset 0; 40 ms = 3,600 ticks and 8 ms = 720 ticks.
+`eo_network.rtp_clock.RtpClock.ticks_for_ns` implements this exact integer rule.
+Timestamp wrap occurs about every 13.26 hours. `unwrap(previous, wrapped)` extends
+the timestamp to the nearest cycle (unambiguous forward progress below 2^31
+ticks, about 6.63 hours). Reordering can yield an earlier unwrapped value; do
+not treat that as new data. Retain simulation nanoseconds for long-lived identity.
+
+## Video and matched frame metadata
+
+The fixed transport is RTP v2 / RFC 4175 uncompressed YCbCr 4:2:2, 8 bits/component,
+90 kHz, dynamic payload type 96, progressive 640 × 512. Default SSRCs:
+Camera 1 `0x0E051001`, Camera 2 `0x0E051002`, Camera 3 `0x0E051003`.
+The generated per-camera SDP files live in a run's `operator/` directory.
+
+Webots acquisition is BGRA8; the worker/native bridge converts it. Reconstructed
+memory is tightly packed **Y0 Cb Y1 Cr**, four bytes per two horizontal pixels,
+640 × 512 × 2 = 655,360 bytes/frame, row-major, top-left origin. This is YUYV,
+not RGB or BGRA. Camera 1 preserves color; Cameras 2/3 have grayscale luma and
+all chroma bytes 128. Luma is full-range BT.601 Q8:
+`Y=(77R+150G+29B)>>8`. Cb/Cr use clamped Q8 rows (-43,-85,128) and
+(128,-107,-21), bias 128, with chroma averaged across the pixel pair. SDP says
+`bt601_5`; consumers must also honor the implementation's full 0–255 range.
+`yuyv[:, :, 0]` for a uint8 `(512,640,2)` array is the monochrome plane.
+The optional tracker UI uses OpenCV's existing YUYV conversion for display;
+do not infer a new color calibration from that display.
+
+Each frame has one RTP timestamp across its packets. RTP packet sequence is
+16 bits plus RFC 4175's extended high sequence field; it counts packets and
+wraps independently of frame sequence. The final packet sets RTP marker. Parse
+RTP plus RFC 4175 extended sequence and scan-line length/line/offset/continuation
+headers; place pixel groups at their declared row/offset. Marker alone does
+not prove completeness: require every pixel group exactly once. Reuse the
+existing native reassembler rather than concatenating UDP payloads.
+
+Join a complete native frame to its EOT1 metadata by **session, configured
+camera/SSRC, and exact wrapped RTP timestamp**; validate payload type, dimensions
+and pixel code. The native example receiver checks SSRC/PT before exposing a
+frame, so its camera identity supplies the verified SSRC. Never pair a frame
+with the newest metadata just because it arrived nearby. Sidecars follow the
+successful video send, but worker/socket ordering is asynchronous. Keep bounded
+pending frames and metadata, wait for either arrival order, expire unmatched
+items, count losses, and do not fabricate metadata or reuse another FOV.
+Within a short bounded join, raw timestamp equality works across wrap; across
+many hours include capture time/session and purge old entries.
+
+Metadata `seq`/`sim_time_ns` become EOM2 `frame_seq`/`sim_time_ns`. Horizontal
+FOV is the active actuator-registry value read by the video sender worker after
+sending that frame, including intermediate zoom values, rather than the requested
+preset. It is **not a capture-time FOV snapshot** in RawFrame: during slew or
+backlog it may be newer than the capture stamp. Use the matched sidecar value
+and account for this timing difference when interpreting the optics.
+Cameras 1/2 slew at 10°/s; Camera 3 stays fixed.
+Metadata/video loss can be independent; drop a frame that cannot be matched.
+The native receiver bounds reordering/in-progress frames and counts malformed,
+duplicate, reordered, lost, expired, incomplete and evicted data. A live client
+can also replace old complete frames in a capacity-one display slot; count this
+separately from packet loss. Idle UDP receive timeouts are not packet loss.
+
+## EOT1 framing
+
+All EOT1 numbers are big-endian, tightly packed; floats are IEEE-754 float64.
+One datagram is one message. The 32-byte header is `!4sBBHQQII`:
+
+| Offset | Type | Meaning |
+|---:|---|---|
+| 0 | bytes[4] | ASCII EOT1 |
+| 4 | uint8 | version 1 |
+| 5 | uint8 | message type below |
+| 6 | uint16 | payload bytes, excludes header |
+| 8 | uint64 | source stream sequence |
+| 16 | uint64 | source simulation nanoseconds |
+| 24 | uint32 | same instant on RTP clock |
+| 28 | uint32 | zlib/IEEE CRC32 of header with these four bytes zero + payload |
+
+Reject wrong magic/version/type, bad CRC, truncated/trailing data and wrong
+payload size. `wire.decode` validates framing; the type-specific decoder validates
+size. Neither generic decoder establishes semantic plausibility or freshness.
+Stream identity and control validation are additional checks.
+
+| Type | Payload struct | Bytes payload / total |
+|---|---|---:|
+| 1 payload IMU, 2 vehicle IMU | `!9d` | 72 / 104 |
+| 3 LRF | `!dB` | 9 / 41 |
+| 4 pan/tilt feedback | `!2d` | 16 / 48 |
+| 5 gimbal state | `!9d4BqII` | 92 / 124 |
+| 6 camera metadata | `!BBHHdIB` | 19 / 51 |
+| 16 command | `!BBH3d` | 28 / 60 |
+
+### IMUs, LRF and feedback
+
+IMU float order: roll, pitch, yaw (rad); angular rate x,y,z (rad/s);
+acceleration x,y,z (m/s²). Orientation comes from Webots InertialUnit in the
+world ENU convention; gyro/accelerometer vectors are in their local device
+frames. Acceleration includes gravity as reported by the device. The payload
+frame follows both joints; the vehicle frame does not. These are measurements,
+with no validity bits or artificial range clamp on the wire. Reject nonfinite
+IMU/feedback values in consumers that require finite data; do not reinterpret
+zeros as missing. Vehicle and payload values are never interchangeable.
+
+LRF order: float64 `range_m`, uint8 `in_configured_range` (sender emits 0/1).
+Configured range is [0,2000] m, resolution 0.05 m, noise off. False means the
+device return was outside its configured range; infinity can be represented.
+Retain the flag and value together. Generic EOT1 decoding converts the flag to
+bool; it does not reject other nonzero flag bytes or clamp a return.
+
+Feedback order: float64 `pan_rad`, `tilt_rad`. Pan is continuous/unwrapped in
+current operator worlds; tilt limits are ±π/3. Use embedded time differences
+for derived rates, preserving joint signs. No modulo pan normalization is applied.
+
+### Camera metadata fields, in order
+
+| Type | Field | Meaning / sender range |
+|---|---|---|
+| uint8 | camera_id | 1, 2, 3 |
+| uint8 | pixel_code | 1 color YUYV422, 2 monochrome YUYV422 |
+| uint16 each | width_px, height_px | 640, 512 |
+| float64 | active_fov_rad | actual horizontal FOV, 0 < FOV < π |
+| uint32 | ssrc | configured RTP stream identity |
+| uint8 | payload_type | configured dynamic RTP PT, 96 by default |
+
+Source sequence and capture time live in the header. Camera 1 node FOV envelope
+is 50°–90° with presets 60/70/80°; Camera 2 is 25°–55° with 30/40/50° presets;
+Camera 3 is configurable 5°–10°, default 8°. Metadata is geometry, not a target.
+
+### Gimbal state fields, in order
+
+| Payload offset | Type | Field / units |
+|---:|---|---|
+| 0, 8 | float64 | pan_position_rad, tilt_position_rad |
+| 16, 24 | float64 | pan_rate_cmd_rad_s, tilt_rate_cmd_rad_s |
+| 32, 40 | float64 | pan_rate_meas_rad_s, tilt_rate_meas_rad_s |
+| 48 | float64 | command_age_s, since last accepted movement reception |
+| 56, 64 | float64 | active_fov_cam1_rad, active_fov_cam2_rad |
+| 72, 73 | uint8 | pan_limit_state, tilt_limit_state |
+| 74 | uint8 | safety_state |
+| 75 | uint8 mask | bit 0 pan measured rate present, bit 1 tilt rate present, bit 2 age present |
+| 76 | int64 | last_accepted_seq; -1 means absent |
+| 84, 88 | uint32 | accepted_commands, rejected_commands |
+
+Absent optional doubles occupy zero bytes interpreted as numeric 0.0; consult
+the mask to distinguish absence from a measured zero. Python decoder returns
+None for absent values. Limit codes: 0 ok, 1 approach_min, 2 at_min,
+3 approach_max, 4 at_max. Safety: 0 startup_zero, 1 active, 2 timeout_decay,
+3 timed_out, 4 stopped, 5 centering. Encoder fallback 255 means unknown enum.
+Rates are physical joint senses; commanded rates stay inside motor envelopes.
+Measured rates are finite differences and can differ due to dynamics.
+
+These counters/sequence describe the **internal safety stream**, renumbered
+after authority arbitration. They are not EOM2/EOT1 sender acknowledgements.
+Upstream refusals appear in operator/network diagnostics, not necessarily in
+`rejected_commands` here. Preserve each sequence namespace separately.
+
+### Direct commands
+
+Payload order: uint8 opcode, uint8 camera_id, uint16 reserved (encoder writes
+zero; decoder ignores it), float64 pan_rate_rad_s, tilt_rate_rad_s, fov_rad.
+Unused fields are zero when encoded normally. Opcodes: 1 MOVE (both rates),
+2 STOP (tower rates zero), 3 CENTER (local controlled centering), 4 FOV (camera
+1/2 configured preset only). STOP is not a position hold or a vehicle stop.
+OP1 STOP independently stops tower and wheels and returns Manual.
+
+MOVE must be finite and within pan [-2.0944,2.0944] rad/s and tilt
+[-1.5708,1.5708] rad/s. Out-of-range values are refused, never clamped at input.
+FOV must match an eligible preset within 1e-6 rad; Camera 3 requests are refused.
+All tracker command kinds share a monotonic sequence space. Invalid commands
+do not consume it; valid-but-ignored Manual commands do. Prefer sequences below
+2^63 to remain representable in signed diagnostic fields. Coordinate one writer
+per stream; restarting at 1 during a run is a replay. The CLI persists sequence
+state; its `--reset-sequence` is appropriate only after restarting the rig.
+
+EOT1 sender timestamp/rtp_timestamp do **not** determine command freshness.
+The simulation loop stamps queue drainage with receive simulation time. A packet
+delayed in a network cannot be recognized as old from EOT1 source time. Retain
+bounded sender leases and avoid replay/backlogs. MOVE loss triggers the default
+0.2 s timeout then 0.1 s linear decay. STOP/CENTER/FOV do not renew MOVE freshness.
+Use explicit Tracker authority with `--tracker-input rates`; selecting rate mode
+alone grants none. In measurement mode EOT1 FOV can be decoded (still subject to
+authority); EOT1 MOVE/STOP/CENTER are refused as `wrong_profile`.
+
+## EOM2 captured-frame measurements
+
+One JSON object per datagram, protocol string EOM2. The encoder uses compact
+ASCII JSON; decoder rejects missing/unknown keys (including `received_s`).
+Integers cannot be JSON booleans; numeric quantities must be finite JSON numbers.
+
+| Field | Type / range | Unit and source |
+|---|---|---|
+| protocol | string EOM2 | interface identity |
+| seq | integer [0,2^63) | sender packet order, restart-safe, strictly newer |
+| frame_seq | integer [0,2^63) | matched metadata header seq; newer per camera for valid tracks |
+| sim_time_ns | integer [0,2^63) | matched frame capture simulation ns |
+| camera_id | integer 1..3 | matched camera |
+| horizontal_fov_rad | number (0,π) | matched actual horizontal FOV, radians |
+| tracking_valid | boolean | target available; false explicitly clears/loses |
+| feedforward_valid | boolean | whether the two angular velocity estimates exist |
+| gyro_enabled | boolean | request core gyro age/vehicle-rotation compensation |
+| position_error_x/y | number, abs < 89 | angular bearing from optical center; degrees, right/down positive |
+| speed_feedforward_x/y | number, abs ≤ 180 default | target LOS angular motion with measured camera rotation removed, deg/s |
+
+When feedforward is unavailable set its flag false **and both values to zero**.
+This is not a valid zero-motion estimate. Tracking false still needs fresh,
+well-formed fields and a valid camera/FOV. An invalidation may reuse the last
+capture/frame with a newer packet seq if still fresh; once old, send false
+against newly matched metadata. Do not fabricate capture time to refresh old data.
+
+The codec checks schema, numeric bounds, camera/FOV and unavailable-feedforward
+zeros. Control additionally checks replay, capture age [0,0.16] s, reception age
+[0,0.2] s, bearings and feedforward bounds, even for invalidations. Capture time
+cannot go backwards globally; valid tracking must strictly advance it. Valid
+frame sequences strictly increase per camera. Rejected packets do not refresh
+motion. The rig does not independently join EOM2 back to outbound frames or
+cross-check its FOV against a stored capture: the client owns truthful metadata.
+
+See [projection and gyro semantics](tracking-control.md),
+[authority ordering](../concepts/authority-and-safety.md) and the separate
+[measurement](../tutorials/measurement-control.md) / [rate](../tutorials/rate-control.md)
+walkthroughs. EOM2 is not a motor-rate request.
+
+## OP1 manual requests and status
+
+ASCII whitespace-delimited `OP1 <seq> <VERB> [args]`; seq uint64, strictly newer
+than last accepted manual sequence. This sequence is independent of tracker and
+safety sequences. Default maximum request size is 256 bytes. Malformed requests
+are counted and receive no status reply. Fresh requests, including PING, update
+the manual connection lease (0.3 s). The console sends PING at 20 Hz.
+
+| Verb | Exact args | Meaning |
+|---|---|---|
+| PING | none | request current status; no motion renewal |
+| MODE | MANUAL or TRACKER | explicit authority; mode change stops tower and barriers current tracker batch |
+| STOP | none | zero tower/wheels, Manual, acquisition barrier |
+| FREEZE | none | zero tower, Manual, acquisition barrier; wheels independent |
+| HALT | none | zero wheels only |
+| CENTER | none | Manual only, controlled shortest forward heading / tilt zero |
+| NUDGE | pan or tilt; -1 or 1; fine or fast | Manual finite joint nudge; Tracker persistent image offset |
+| OFFSET_RESET | none | reset image offsets in measurement mode, either authority |
+| DRIVE | throttle or turn; -1 or 1; fine or fast | renew bounded vehicle pulse from reception time |
+| ZOOM | 1 or 2; -1 or 1 | previous/wider (-1) or next/narrower (+1) configured FOV preset |
+
+NUDGE signs are joint signs (pan + left; tilt + down). In Tracker mode pan +
+moves desired image x left. DRIVE throttle + is forward, turn + is left.
+State replies are compact ASCII JSON to the request's source address. A reply
+is the last **published** status; it may precede application of that request.
+Wait for advancing simulation time and the desired condition. There is no
+transaction ACK. PING replies can be observed without renewing tracker movement.
+
+Core OP1 fields (numbers are finite; nullable fields use JSON null):
+
+| Field | Type / meaning |
+|---|---|
+| protocol, sim_time_s | OP1 string; simulation seconds |
+| mode, manual_seq, tracker_age_s | MANUAL/TRACKER; uint64 or null; tracker reception age seconds or null |
+| pan_deg, tilt_deg | measured angles in degrees; pan unwrapped |
+| target_deg | two numbers or null; temporary Manual nudge destination, not tracking truth/error |
+| wheel_rates_rad_s | left/right commanded wheel rates |
+| message, notice | string; object {seq integer, level info/warning, text string} |
+| manual_age_s | seconds or null |
+| active_camera_id | selected measurement context camera or null (rate mode has none) |
+| actual_fov_deg, requested_fov_deg | objects keyed "1","2","3", number degrees |
+| commanded_rate_deg_s | two numbers, pan/tilt, safety report |
+| centering, safety_state | boolean; enum string matching safety codes |
+| identity | object {world, build, profile, run}, all strings, actual runtime/output identity |
+| endpoints | object {manual, tracker}, host:port strings |
+| health | object described below |
+
+Measurement-mode extension fields:
+
+| Field | Type / meaning |
+|---|---|
+| tracking_valid | boolean: active fresh measurement under Tracker authority |
+| authority_policy, authority_reason | AUTOMATIC/EXPLICIT string; reason string |
+| auto_tracker_armed, tracker_signal_valid | booleans; acquisition policy state / last accepted validity |
+| tracker_packet_age_s | seconds or null, since last accepted measurement reception |
+| offset_px, offset_bounds_px | two numbers; desired image displacement / positive bounds |
+| offset_deg | two angular numbers or null without context |
+| camera_id, horizontal_fov_rad | context camera integer or null; actual FOV number or null |
+| metadata_capture_ns, metadata_age_s, metadata_fresh | integer ns or null; seconds or null; boolean |
+| tracking_error_deg | two numbers, current PID residual; not Supervisor tracking error |
+| pid_saturated | boolean, any raw-to-downstream constraint |
+| tracking_frame_seq | source metadata sequence or null |
+| gyro_enabled, feedforward_valid | context booleans or null |
+
+Health is a roughly 1 Hz snapshot: integer streams_active/streams_expected,
+queue_drops, consumer_errors, max_queue_depth/max_queue_capacity,
+malformed_inputs (includes overflow), video_frames_sent,
+telemetry_datagrams_sent, and warning string. It is not an ACK or per-stream
+loss metric. Without measurements some extension fields are absent; clients
+must handle absence, null and zero distinctly. OP1 decoding checks only protocol
+and numeric sim_time_s at the codec boundary; applications validate what they use.
+
+## Loss and validation policy
+
+No retransmission is provided. Track per-stream sequence gaps, duplicates and
+reorder separately. Discard stale/replayed input; do not renumber received data.
+Camera queues drop oldest, command queues are bounded and latest valid input
+wins downstream. A successful decode or UDP send does not prove authority or
+application. Use status, diagnostics, PID history and actual feedback.
+The worked [receiver](../tutorials/receive-streams.md) verifies complete video,
+metadata identity, every non-video decoder and exact embedded cadence on sockets.
+The [codec API](codec-api.md) describes replacement boundaries and error counters.

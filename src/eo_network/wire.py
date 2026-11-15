@@ -1,0 +1,284 @@
+"EOT1: the project's on-the-wire schema for everything that is not video."
+
+from __future__ import annotations
+
+import struct
+import zlib
+from dataclasses import dataclass
+from enum import IntEnum
+from typing import Any, Final
+
+MAGIC: Final = b"EOT1"
+VERSION: Final = 1
+HEADER_BYTES: Final = 32
+
+#: `!` is big-endian with no padding: 4s magic, B version, B type, H length,
+#: Q seq, Q sim_time_ns, I rtp_timestamp, I crc32.
+_HEADER_STRUCT: Final = struct.Struct("!4sBBHQQII")
+assert _HEADER_STRUCT.size == HEADER_BYTES
+
+#: Offset of the CRC field, which is zeroed while the CRC is computed.
+_CRC_OFFSET: Final = 28
+
+
+class MessageType(IntEnum):
+    """Message types. Values are frozen: a receiver keys routing off them."""
+
+    PAYLOAD_IMU = 1
+    VEHICLE_IMU = 2
+    LRF_RANGE = 3
+    PAN_TILT_STATE = 4
+    GIMBAL_STATE = 5
+    CAMERA_METADATA = 6
+    COMMAND = 0x10
+
+
+class CommandKind(IntEnum):
+    'Inbound command opcodes.'
+
+    MOVE = 1
+    STOP = 2
+    CENTER = 3
+    FOV = 4
+
+
+class WireError(ValueError):
+    'A datagram that is not a well-formed EOT1 message.'
+
+    def __init__(self, reason: str, detail: str) -> None:
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
+        self.detail = detail
+
+
+@dataclass(frozen=True)
+class Header:
+    """The fixed 32-byte prefix of every EOT1 datagram."""
+
+    message_type: MessageType
+    seq: int
+    sim_time_ns: int
+    rtp_timestamp: int
+    payload_bytes: int
+    version: int = VERSION
+
+
+def encode(message_type: MessageType, seq: int, sim_time_ns: int,
+           rtp_timestamp: int, payload: bytes) -> bytes:
+    """Frame one payload as a complete, CRC-covered EOT1 datagram."""
+    if len(payload) > 0xFFFF:
+        raise WireError("payload_too_large",
+                        f"{len(payload)} bytes exceeds the 65535-byte length field.")
+    # The sequence field is 64-bit; mask rather than fail, since a sample counter
+    # that ran past 2**64 has bigger problems than this encoder.
+    header = _HEADER_STRUCT.pack(
+        MAGIC, VERSION, int(message_type), len(payload),
+        seq & 0xFFFF_FFFF_FFFF_FFFF, sim_time_ns & 0xFFFF_FFFF_FFFF_FFFF,
+        rtp_timestamp & 0xFFFF_FFFF, 0,
+    )
+    datagram = bytearray(header)
+    datagram += payload
+    crc = zlib.crc32(bytes(datagram)) & 0xFFFF_FFFF
+    struct.pack_into("!I", datagram, _CRC_OFFSET, crc)
+    return bytes(datagram)
+
+
+def decode(datagram: bytes, *, verify_crc: bool = True) -> tuple[Header, bytes]:
+    'Validate and split one datagram. Raises `WireError` with a counted reason.'
+    if len(datagram) < HEADER_BYTES:
+        raise WireError("short_datagram",
+                        f"{len(datagram)} bytes cannot hold a {HEADER_BYTES}-byte header.")
+    magic, version, raw_type, payload_bytes, seq, sim_time_ns, rtp_timestamp, crc =\
+        _HEADER_STRUCT.unpack_from(datagram)
+    if magic != MAGIC:
+        raise WireError("bad_magic", f"expected {MAGIC!r}, got {magic!r}.")
+    if version != VERSION:
+        raise WireError("bad_version", f"expected version {VERSION}, got {version}.")
+    try:
+        message_type = MessageType(raw_type)
+    except ValueError:
+        raise WireError("unknown_message_type", f"type {raw_type} is not defined.") from None
+    expected = HEADER_BYTES + payload_bytes
+    if len(datagram) != expected:
+        # Both truncation and trailing garbage land here. Neither is tolerated:
+        # a length that disagrees with the datagram means the framing is wrong.
+        raise WireError("length_mismatch",
+                        f"header declares {payload_bytes} payload bytes ({expected} total) "
+                        f"but the datagram is {len(datagram)} bytes.")
+    if verify_crc:
+        zeroed = bytearray(datagram)
+        struct.pack_into("!I", zeroed, _CRC_OFFSET, 0)
+        actual = zlib.crc32(bytes(zeroed)) & 0xFFFF_FFFF
+        if actual != crc:
+            raise WireError("bad_crc", f"declared 0x{crc:08x}, computed 0x{actual:08x}.")
+    header = Header(message_type, seq, sim_time_ns, rtp_timestamp, payload_bytes, version)
+    return header, datagram[HEADER_BYTES:]
+
+
+# --------------------------------------------------------------------------
+# Payload layouts
+# --------------------------------------------------------------------------
+# float64 throughout for physical quantities. These are small, low-rate streams
+# (125 Hz IMU at 104 bytes is 13 kB/s), so nothing is bought by narrowing to
+# float32 and a tracker differentiating an angle benefits from the full mantissa.
+
+#: roll/pitch/yaw, angular rate xyz, linear acceleration xyz.
+_IMU_STRUCT: Final = struct.Struct("!9d")
+#: range in metres, then a flag byte for the device-level in-range observation.
+_LRF_STRUCT: Final = struct.Struct("!dB")
+#: pan and tilt joint angles in radians.
+_PAN_TILT_STRUCT: Final = struct.Struct("!2d")
+#: camera_id, pixel format code, width, height, active horizontal FOV, RTP ssrc,
+#: payload type. `frame_seq` lives in the header's seq field.
+_CAMERA_META_STRUCT: Final = struct.Struct("!BBHHdIB")
+#: 9 doubles, 3 enum bytes, a presence bitmask, last accepted seq, and the
+#: accepted/rejected counters.
+_GIMBAL_STATE_STRUCT: Final = struct.Struct("!9d4BqII")
+#: kind, camera id, then the three float fields. Unused fields are zero.
+_COMMAND_STRUCT: Final = struct.Struct("!BBH3d")
+
+#: Wire codes for the pixel format a camera stream carries.
+PIXEL_CODE_YUYV422: Final = 1
+PIXEL_CODE_YUYV422_MONO: Final = 2   # neutral chroma; luma plane is the image
+
+#: `command_age_s`, `pan_rate_meas` and `tilt_rate_meas` are optional in
+#: `GimbalStateReport`. A NaN would be ambiguous with a genuine computation
+#: failure, so presence is carried explicitly in a bitmask.
+GIMBAL_PRESENT_PAN_RATE_MEAS: Final = 1 << 0
+GIMBAL_PRESENT_TILT_RATE_MEAS: Final = 1 << 1
+GIMBAL_PRESENT_COMMAND_AGE: Final = 1 << 2
+
+
+def encode_imu(rpy: tuple[float, float, float],
+               angular_rate: tuple[float, float, float],
+               acceleration: tuple[float, float, float]) -> bytes:
+    return _IMU_STRUCT.pack(*rpy, *angular_rate, *acceleration)
+
+
+def decode_imu(payload: bytes) -> dict[str, tuple[float, float, float]]:
+    values = _unpack(_IMU_STRUCT, payload, "imu")
+    return {
+        "roll_pitch_yaw_rad": values[0:3],
+        "angular_rate_rad_s": values[3:6],
+        "linear_acceleration_m_s2": values[6:9],
+    }
+
+
+def encode_lrf(range_m: float, in_configured_range: bool) -> bytes:
+    return _LRF_STRUCT.pack(range_m, 1 if in_configured_range else 0)
+
+
+def decode_lrf(payload: bytes) -> dict[str, Any]:
+    range_m, in_range = _unpack(_LRF_STRUCT, payload, "lrf")
+    return {"range_m": range_m, "in_configured_range": bool(in_range)}
+
+
+def encode_pan_tilt(pan_rad: float, tilt_rad: float) -> bytes:
+    return _PAN_TILT_STRUCT.pack(pan_rad, tilt_rad)
+
+
+def decode_pan_tilt(payload: bytes) -> dict[str, float]:
+    pan_rad, tilt_rad = _unpack(_PAN_TILT_STRUCT, payload, "pan_tilt")
+    return {"pan_rad": pan_rad, "tilt_rad": tilt_rad}
+
+
+def encode_camera_metadata(camera_id: int, pixel_code: int, width_px: int, height_px: int,
+                           active_fov_rad: float, ssrc: int, payload_type: int) -> bytes:
+    return _CAMERA_META_STRUCT.pack(camera_id, pixel_code, width_px, height_px,
+                                    active_fov_rad, ssrc, payload_type)
+
+
+def decode_camera_metadata(payload: bytes) -> dict[str, Any]:
+    camera_id, pixel_code, width, height, fov, ssrc, payload_type = _unpack(
+        _CAMERA_META_STRUCT, payload, "camera_metadata")
+    return {
+        "camera_id": camera_id, "pixel_code": pixel_code,
+        "width_px": width, "height_px": height,
+        "active_fov_rad": fov, "ssrc": ssrc, "payload_type": payload_type,
+    }
+
+
+def encode_gimbal_state(pan_position_rad: float, tilt_position_rad: float,
+                        pan_rate_cmd_rad_s: float, tilt_rate_cmd_rad_s: float,
+                        pan_rate_meas_rad_s: float | None,
+                        tilt_rate_meas_rad_s: float | None,
+                        command_age_s: float | None,
+                        active_fov_cam1_rad: float, active_fov_cam2_rad: float,
+                        pan_limit_state: int, tilt_limit_state: int, safety_state: int,
+                        last_accepted_seq: int | None,
+                        accepted_commands: int, rejected_commands: int) -> bytes:
+    present = 0
+    if pan_rate_meas_rad_s is not None:
+        present |= GIMBAL_PRESENT_PAN_RATE_MEAS
+    if tilt_rate_meas_rad_s is not None:
+        present |= GIMBAL_PRESENT_TILT_RATE_MEAS
+    if command_age_s is not None:
+        present |= GIMBAL_PRESENT_COMMAND_AGE
+    return _GIMBAL_STATE_STRUCT.pack(
+        pan_position_rad, tilt_position_rad, pan_rate_cmd_rad_s, tilt_rate_cmd_rad_s,
+        pan_rate_meas_rad_s or 0.0, tilt_rate_meas_rad_s or 0.0, command_age_s or 0.0,
+        active_fov_cam1_rad, active_fov_cam2_rad,
+        pan_limit_state, tilt_limit_state, safety_state, present,
+        # -1 is a sentinel only in the presence of "no command accepted yet";
+        # the field is signed so it cannot collide with a real sequence number.
+        -1 if last_accepted_seq is None else last_accepted_seq,
+        accepted_commands, rejected_commands,
+    )
+
+
+def decode_gimbal_state(payload: bytes) -> dict[str, Any]:
+    values = _unpack(_GIMBAL_STATE_STRUCT, payload, "gimbal_state")
+    present = values[12]
+    return {
+        "pan_position_rad": values[0], "tilt_position_rad": values[1],
+        "pan_rate_cmd_rad_s": values[2], "tilt_rate_cmd_rad_s": values[3],
+        "pan_rate_meas_rad_s": values[4] if present & GIMBAL_PRESENT_PAN_RATE_MEAS else None,
+        "tilt_rate_meas_rad_s": values[5] if present & GIMBAL_PRESENT_TILT_RATE_MEAS else None,
+        "command_age_s": values[6] if present & GIMBAL_PRESENT_COMMAND_AGE else None,
+        "active_fov_cam1_rad": values[7], "active_fov_cam2_rad": values[8],
+        "pan_limit_state": values[9], "tilt_limit_state": values[10],
+        "safety_state": values[11],
+        "last_accepted_seq": None if values[13] < 0 else values[13],
+        "accepted_commands": values[14], "rejected_commands": values[15],
+    }
+
+
+def encode_command(kind: CommandKind, *, pan_rate_rad_s: float = 0.0,
+                   tilt_rate_rad_s: float = 0.0, camera_id: int = 0,
+                   fov_rad: float = 0.0) -> bytes:
+    return _COMMAND_STRUCT.pack(int(kind), camera_id, 0,
+                                pan_rate_rad_s, tilt_rate_rad_s, fov_rad)
+
+
+def decode_command(payload: bytes) -> dict[str, Any]:
+    "Structural decode only. Whether the *values* are acceptable is EO's."
+    raw_kind, camera_id, _reserved, pan_rate, tilt_rate, fov_rad = _unpack(
+        _COMMAND_STRUCT, payload, "command")
+    try:
+        kind = CommandKind(raw_kind)
+    except ValueError:
+        raise WireError("unknown_command_kind", f"opcode {raw_kind} is not defined.") from None
+    return {
+        "kind": kind, "camera_id": camera_id,
+        "pan_rate_rad_s": pan_rate, "tilt_rate_rad_s": tilt_rate, "fov_rad": fov_rad,
+    }
+
+
+def _unpack(layout: struct.Struct, payload: bytes, label: str) -> tuple[Any, ...]:
+    if len(payload) != layout.size:
+        raise WireError("bad_payload_length",
+                        f"{label} payload is {len(payload)} bytes, expected {layout.size}.")
+    return layout.unpack(payload)
+
+
+#: Payload size for each message type, for a receiver that wants to validate
+#: length before dispatching. Derived from the structs so it cannot drift.
+PAYLOAD_BYTES: Final = {
+    MessageType.PAYLOAD_IMU: _IMU_STRUCT.size,
+    MessageType.VEHICLE_IMU: _IMU_STRUCT.size,
+    MessageType.LRF_RANGE: _LRF_STRUCT.size,
+    MessageType.PAN_TILT_STATE: _PAN_TILT_STRUCT.size,
+    MessageType.GIMBAL_STATE: _GIMBAL_STATE_STRUCT.size,
+    MessageType.CAMERA_METADATA: _CAMERA_META_STRUCT.size,
+    MessageType.COMMAND: _COMMAND_STRUCT.size,
+}

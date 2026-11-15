@@ -1,0 +1,70 @@
+# Build your own client
+
+Start with the [receive-streams](receive-streams.md) walkthrough, then choose
+[measurements](measurement-control.md) or [rates](rate-control.md). Those pages
+explain setup, terminals, endpoints, expected responses, outputs and safe shutdown.
+They use the base editable installation and native transport, so no appearance
+library is needed for the synthetic examples.
+
+The copyable sources are [receive_streams.py](../../examples/receive_streams.py),
+[control_client.py](../../examples/control_client.py) and their small
+[client_common.py](../../examples/client_common.py) helpers. Run from the source
+root with its `.venv/bin/python`; edit a private copy and coordinate endpoints,
+never start two consumers/writers on the same stream.
+
+To build a client, work through these interfaces in order:
+
+1. Open the receive endpoints using the configured SSRC, payload type and image
+   dimensions. Keep reassembly buffers bounded, reconstruct every row of each
+   RFC 4175 frame and retain its RTP timestamp. Validate metadata CRC/type before
+   placing it in a bounded frame-metadata join.
+2. Match frames and metadata by session, camera, SSRC and RTP timestamp. Keep
+   the metadata sequence, capture simulation time in ns and actual FOV. Drop
+   unmatched or incomplete frames and count gaps. Decode the two IMUs, LRF,
+   joint feedback and gimbal state using each stream's own sequence.
+3. Obtain a manual or appearance-selected pixel location in the matched image.
+   For measurement mode project it using actual FOV, send EOM2 once per new
+   source frame; no new capture time on repeats. For rate mode compute your own
+   bounded joint-rate demand with a short sender lease, then encode EOT1.
+4. Request authority and wait for status to confirm it. Measurements can acquire
+   Tracker automatically only while that policy is armed; rates need OP1 MODE
+   TRACKER. Check status and measured feedback to see whether motion was applied.
+   Keep OP1 status polling separate from movement renewal.
+5. On target loss/clear send fresh false EOM2, on shutdown request OP1 STOP,
+   and ensure stale imagery cannot renew movement. Test hard input loss as well:
+   timeout/decay must reach zero. Preserve STOP/Manual barriers and packet order.
+
+Python clients can reuse the pure projection helper. With `meta` obtained from
+a matched frame, `root` the checkout Path, `center_px` an actual selected location
+and `seq` a coordinated monotonically increasing packet counter:
+
+```python
+from eo_tracking.config import load_tracking_config
+from eo_tracking.producer import MeasurementProducer
+from eo_tracking.measurement import encode
+
+producer = MeasurementProducer(load_tracking_config(root), width=640, height=512)
+measurement = producer.measure(seq, meta, center_px, gyro_samples, gyro_enabled=True)
+socket_handle.sendto(encode(measurement), tracker_endpoint)
+```
+
+Keep the producer between frames; reset on selection/context changes. Do not
+call `measure` with an invented target and describe it as appearance tracking.
+Without fully covered gyro, FF is unavailable; gyro-enabled core propagation
+also requires its own local coverage. For a manually specified demonstration
+use gyro_enabled=False as in the finite example. Other-language clients need no
+Python/Webots imports: implement [packets](../reference/protocols.md) and
+[frames/projection](../reference/frames-and-units.md) with matching units.
+
+Extend the client at its transport/metadata/appearance adapter. Keep devices,
+authority, physics, PID/offset state and scheduling in shared core. Changing the
+optional appearance algorithm is outside this walkthrough. The example app's
+existing code seams are documented in its [README](../../example_apps/tracker/README.md).
+
+Before using a new client, repeat the two finite demonstrations and inspect
+actual refusal messages/counters: valid-but-Manual input, malformed data,
+out-of-range/nonfinite rates, capture future/staleness, packet/frame replay,
+clear, silence/decay, STOP barrier, explicit resume and final Manual/zero wheels.
+Use simulation timestamps/sequences for sensor timing. Use monotonic wall time
+only for watchdogs, leases, pacing/latency and local sequence seeding. An
+eight-second socket test is not network, tracking accuracy or long-run certification.

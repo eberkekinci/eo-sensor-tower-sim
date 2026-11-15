@@ -1,0 +1,7 @@
+udp_rtp
+Copyright 2026 Ekin Berk Ekinci
+Licensed under the Apache License, Version 2.0; see ../../LICENSE.
+
+This implementation was developed with LLM assistance. No third-party source
+is known to have been incorporated. RTP and RFC 4175 are the wire standards
+it implements; the standards documents are not bundled here.

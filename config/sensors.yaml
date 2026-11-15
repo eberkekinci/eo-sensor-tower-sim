@@ -1,0 +1,99 @@
+
+cameras:
+  cam1_rgb:
+    node_type: "Camera"
+    frame: "sensor_head"
+    resolution: [640, 512]            # width x height, pixels
+    output: "rgb"                     # native RGB
+    sampling_period_ms: 40            # 25 fps
+    fov_horizontal_deg:
+      presets: [60, 70, 80]           # 1.0472 / 1.2217 / 1.3963 rad
+      default: 70
+      min: 50                         # min/maxFieldOfView must bracket all presets (0.8727 rad)
+      max: 90                         # 1.5708 rad
+    fov_commandable: true             # runtime FOV presets allowed (Cameras 1 & 2 only)
+    mount:
+      translation_m: [0.105, 0.0, 0.03]  # owner GUI-reviewed
+      rotation_axis_angle: [0, 0, 1, 0.0]  # HUMAN-REVIEW: boresight along sensor_head +X
+
+  cam2_mono:
+    node_type: "Camera"
+    frame: "sensor_head"
+    resolution: [640, 512]
+    output: "grayscale_app_level"     # color source -> application-level grayscale conversion
+    sampling_period_ms: 40            # 25 fps
+    fov_horizontal_deg:
+      presets: [30, 40, 50]           # 0.5236 / 0.6981 / 0.8727 rad
+      default: 40
+      min: 25                         # 0.4363 rad
+      max: 55                         # 0.9599 rad
+    fov_commandable: true
+    mount:
+      translation_m: [0.105, 0.04, 0.0]  # owner GUI-reviewed
+      rotation_axis_angle: [0, 0, 1, 0.0]
+
+  cam3_mono:
+    node_type: "Camera"
+    frame: "sensor_head"
+    resolution: [640, 512]
+    output: "grayscale_app_level"     # color source -> application-level grayscale conversion
+    sampling_period_ms: 40            # 25 fps
+    fov_horizontal_deg:
+      fixed: 8                        # fixed during a run (0.1396 rad)
+      min: 5                          # approved configurable range 5-10 deg (0.0873 rad)
+      max: 10                         # 0.1745 rad
+    fov_commandable: false            # fixed during a run; NOT commandable at runtime
+    mount:
+      translation_m: [0.105, -0.04, 0.0]  # owner GUI-reviewed
+      rotation_axis_angle: [0, 0, 1, 0.0]
+
+imus:
+  payload_imu:
+    frame: "sensor_head"              # follows BOTH pan and tilt
+    sampling_period_ms: 8             # 125 Hz
+    components:
+      payload_imu_inertial: { node_type: "InertialUnit",  units: "rad"   }
+      payload_imu_gyro:     { node_type: "Gyro",          units: "rad/s" }
+      payload_imu_accel:    { node_type: "Accelerometer", units: "m/s^2" }
+    mount:
+      translation_m: [0.0, 0.0, 0.04]  # owner GUI-reviewed
+      rotation_axis_angle: [0, 0, 1, 0.0]
+
+  vehicle_imu:
+    frame: "vehicle"                  # rigid to vehicle (tower_base is rigid to vehicle)
+    sampling_period_ms: 8             # 125 Hz
+    components:
+      vehicle_imu_inertial: { node_type: "InertialUnit",  units: "rad"   }
+      vehicle_imu_gyro:     { node_type: "Gyro",          units: "rad/s" }
+      vehicle_imu_accel:    { node_type: "Accelerometer", units: "m/s^2" }
+    mount:
+      translation_m: [0.0, 0.0, 0.34]  # owner GUI-reviewed; rigid vehicle-frame mount
+      rotation_axis_angle: [0, 0, 1, 0.0]
+
+lrf:
+  lrf_range:
+    node_type: "DistanceSensor"
+    sensor_type: "laser"
+    frame: "sensor_head"
+    sampling_period_ms: 40            # 25 Hz
+    units: "m"
+    range_m: [0.0, 2000.0]            # validated min/max detectable range
+    resolution_m: 0.05                # PROVISIONAL
+    noise:
+      enabled: false                  # off by default until approved & characterized
+      gaussian_std_m: 0.0             # PROVISIONAL placeholder
+    mount:
+      translation_m: [0.105, 0.0, -0.03]  # owner GUI-reviewed: boresight sensor_head +X
+      rotation_axis_angle: [0, 0, 1, 0.0]  # Webots laser boresight is sensor_head +X at identity
+
+position_sensors:
+  pan_position_sensor:
+    node_type: "PositionSensor"
+    frame: "pan"
+    sampling_period_ms: 8             # 125 Hz
+    units: "rad"
+  tilt_position_sensor:
+    node_type: "PositionSensor"
+    frame: "tilt"
+    sampling_period_ms: 8             # 125 Hz
+    units: "rad"

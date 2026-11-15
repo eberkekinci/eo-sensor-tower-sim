@@ -1,0 +1,51 @@
+# EO Sensor Tower Simulation
+
+A Webots test rig for external multi-camera trackers. A drivable ground vehicle
+carries a physical pan/tilt tower, three simultaneous cameras, separate payload
+and vehicle IMUs, a scalar laser rangefinder, and joint feedback. Connect an external
+tracker to send target measurements or joint-rate commands. An optional OpenCV
+client shows how that interface works.
+
+The supported default is **8 ms physics / 25 fps**, with all three cameras at
+640 × 512. The opt-in 4 ms / 50 fps profile remains **EXPERIMENTAL** after its
+failed 30-minute pacing gate. See [compatibility and limits](docs/known_issues.md).
+
+## Start here
+
+1. [Install a clone or Git-free source archive](docs/getting-started/installation.md).
+   Use one checkout-local editable `.venv`; the tracker extra is optional.
+   Tested platform: Ubuntu 24.04 x86-64 / Python 3.12. Official Webots R2025a
+   must meet the [inclusive minimum-commit policy](docs/runtime.md).
+2. [Run, operate and safely stop an example](docs/getting-started/first-run.md).
+   After installation/configuration/build, use two terminals at the source root:
+
+   ```bash
+   # Terminal 1
+   .venv/bin/python scripts/run_example.py single_drone --duration 60 --quit
+   # Terminal 2
+   .venv/bin/python scripts/manual_console.py
+   ```
+
+   Wait for connected status. Arrow keys nudge, C centers, Space stops, Q stops
+   and exits the console. The simulator closes separately at 60 simulation seconds.
+3. Try [multi_drone or the SUMO city](docs/examples.md), or
+   [receive complete frames and telemetry](docs/tutorials/receive-streams.md).
+   Run one simulator at a time; no manual environment exports are needed.
+
+## Next tasks
+
+- [Send measurements](docs/tutorials/measurement-control.md),
+  [send rates](docs/tutorials/rate-control.md), or [build a client](docs/tutorials/build-a-control-client.md).
+- [Use the example apps](example_apps/README.md), [change configuration](docs/how-to/change-configuration.md),
+  or [create a world](docs/tutorials/create-a-world.md).
+- [Record/check a run](docs/how-to/validate-and-record-a-run.md),
+  [find commands](docs/reference/commands.md), or [troubleshoot](docs/troubleshooting.md).
+- [Documentation index](docs/README.md), [contributing](CONTRIBUTING.md),
+  [Unreleased changes](CHANGELOG.md), [local source review](docs/release_manifest.md).
+
+Source code written for this project, including udp_rtp, is licensed under
+Apache-2.0. External assets retain
+their [own notices](docs/asset_provenance.md) and are acquired separately. Please
+cite Ekin Berk Ekinci, *EO Sensor Tower Simulation*, and identify the source
+commit or source archive SHA-256; [CITATION.cff](CITATION.cff) supplies metadata.
+Citation is requested, not an extra [license condition](docs/licensing.md).

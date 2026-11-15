@@ -1,0 +1,48 @@
+
+air_targets:
+  schema_version: 1
+
+  defaults:
+    duration_s: 600.0
+    max_bank_deg: 75.0
+    max_pitch_deg: 75.0
+    attitude_min_airspeed_m_s: 2.5
+    attitude_diff_dt_s: 0.001
+
+  fleet:
+
+    - id: loiter_slow
+      def: DRONE_LOITER_SLOW
+      description: "Slow close circuit. Easy target and control case."
+      motion:
+        mode: orbit
+        center_m: [0.0, 0.0, 0.0]
+        radius_m: 22.0
+        altitude_m: 7.0
+        speed_m_s: 3.5
+        direction: ccw
+        phase_deg: 0.0
+
+    - id: orbit_fast
+      def: DRONE_ORBIT_FAST
+      description: "Fast banked circuit, counter-rotating against the slow one."
+      motion:
+        mode: orbit
+        center_m: [0.0, 0.0, 0.0]
+        radius_m: 38.0
+        altitude_m: 14.0
+        speed_m_s: 16.0
+        direction: cw
+        phase_deg: 120.0
+
+    - id: diver
+      def: DRONE_DIVER
+      description: "Repeated fast dive at the tower and climb-out. Range 69 m -> 11 m."
+      motion:
+        mode: dive_run
+        perch_m: [55.0, -12.0, 42.0]
+        pullout_m: [10.0, -3.0, 3.0]
+        dive_speed_m_s: 25.0
+        egress_speed_m_s: 16.0
+        hold_perch_s: 2.5
+        hold_pullout_s: 1.0

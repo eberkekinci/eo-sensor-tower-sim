@@ -1,0 +1,24 @@
+/.venv/
+/build/
+/outputs/
+/.local/
+/protos/generated/
+/worlds/.*.wbt
+/worlds/.*.wbproj
+/worlds/*.wbproj
+/worlds/local_*.wbt
+/config/local_*.yaml
+/controllers/local_*_target/
+__pycache__/
+*.pyc
+.DS_Store
+/.vscode/
+
+*.egg-info/
+/config/scenarios/local_*.yaml
+
+# Local results and environment files.
+/results/
+.env
+.env.*
+!.env.example
