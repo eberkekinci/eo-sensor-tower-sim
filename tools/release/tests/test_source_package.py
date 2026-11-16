@@ -90,7 +90,10 @@ class SourcePackageTests(unittest.TestCase):
 
     def test_rejects_symlinks_in_allowed_source_paths(self) -> None:
         (self.root / "docs").mkdir()
-        (self.root / "docs/linked.md").symlink_to(self.root / "README.md")
+        try:
+            (self.root / "docs/linked.md").symlink_to(self.root / "README.md")
+        except OSError as error:  # Windows without Developer Mode/privilege
+            self.skipTest(f"cannot create a symlink here: {error}")
         with self.assertRaisesRegex(ValueError, "regular file"):
             source_paths(self.root)
 

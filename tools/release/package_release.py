@@ -72,6 +72,23 @@ def source_paths(root: Path) -> list[Path]:
     return paths
 
 
+def index_modes(root: Path) -> dict[str, int]:
+    """Archive modes from the Git index, so Windows and Linux exports match.
+
+    Windows has no executable bit; the index records the reviewed 100644/100755
+    mode on every OS. Untracked (new) files are absent and fall back to the
+    filesystem bit, which is always 0644 on Windows.
+    """
+    result = subprocess.run(["git", "ls-files", "--stage", "-z"], cwd=root,
+                            check=True, capture_output=True, text=True)
+    modes = {}
+    for record in result.stdout.split("\0"):
+        if record:
+            meta, name = record.split("\t", 1)
+            modes[name] = 0o755 if meta.split()[0] == "100755" else 0o644
+    return modes
+
+
 def write_archive(root: Path, output: Path, prefix: str = "eo-sensor-tower-sim") -> dict:
     """Write sorted, normalized tar/gzip data and its SHA-256 inventory."""
     if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", prefix) is None:
@@ -83,6 +100,7 @@ def write_archive(root: Path, output: Path, prefix: str = "eo-sensor-tower-sim")
     if any(output == path.resolve() for path in paths):
         raise ValueError("Archive output cannot replace a source file.")
     output.parent.mkdir(parents=True, exist_ok=True)
+    modes = index_modes(root)
     inventory = []
     with output.open("xb") as raw:
         with gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as compressed:
@@ -90,7 +108,7 @@ def write_archive(root: Path, output: Path, prefix: str = "eo-sensor-tower-sim")
                 for path in paths:
                     data = path.read_bytes()
                     name = path.relative_to(root).as_posix()
-                    mode = 0o755 if path.stat().st_mode & 0o111 else 0o644
+                    mode = modes.get(name, 0o755 if path.stat().st_mode & 0o111 else 0o644)
                     info = tarfile.TarInfo(f"{prefix}/{name}")
                     info.size, info.mode, info.mtime = len(data), mode, 0
                     info.uid = info.gid = 0

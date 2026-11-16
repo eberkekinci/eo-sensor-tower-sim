@@ -1,0 +1,11 @@
+# Store and check out every text file with LF on every OS, so Ubuntu and
+# Windows checkouts are byte-identical (release archives and hashes match) even
+# where Git defaults to core.autocrlf=true, as on GitHub's Windows runners.
+* text=auto eol=lf
+
+# Binary formats that must never be converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gz binary
+*.zip binary

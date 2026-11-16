@@ -47,6 +47,7 @@ from eo_network.command_source import (  # noqa: E402
     encode_command_datagram,
 )
 from eo_network.config import NetworkConfigError, build_network_config  # noqa: E402
+from eo_runtime.host import bridge_library_filename, default_bridge_library_path  # noqa: E402
 from eo_network.rtp_clock import (  # noqa: E402
     RTP_TIMESTAMP_MODULUS,
     RtpClock,
@@ -62,9 +63,9 @@ from eo_network.senders import (  # noqa: E402
     verify_enum_coverage,
 )
 
-BRIDGE_PATH = ROOT / "build" / "eo_net_bridge" / "libeo_net_bridge.so"
+BRIDGE_PATH = default_bridge_library_path(ROOT)  # .so / .dll / .dylib for this OS
 BRIDGE_REASON = (
-    f"{BRIDGE_PATH} not built; run scripts/build_network.sh to exercise the "
+    f"{BRIDGE_PATH} not built; run python scripts/build.py to exercise the "
     f"native udp_rtp backend"
 )
 
@@ -465,9 +466,16 @@ class NativeBackendTests(unittest.TestCase):
         self.assertIn("expected", str(raised.exception))
 
     def test_a_missing_library_is_reported_actionably(self) -> None:
+        missing = "build/does_not_exist" + Path(bridge_library_filename()).suffix
         with self.assertRaises(BackendError) as raised:
-            build_backend("udp_rtp", {"library_path": "build/does_not_exist.so"})
-        self.assertIn("build_network.sh", str(raised.exception))
+            build_backend("udp_rtp", {"library_path": missing})
+        self.assertIn("scripts/build.py", str(raised.exception))
+
+    def test_another_platforms_library_format_is_refused_with_the_expected_name(self) -> None:
+        foreign = ".so" if Path(bridge_library_filename()).suffix != ".so" else ".dll"
+        with self.assertRaises(BackendError) as raised:
+            build_backend("udp_rtp", {"library_path": "build/eo_net_bridge/libeo_net_bridge" + foreign})
+        self.assertIn(bridge_library_filename(), str(raised.exception))
 
 
 # ---------------------------------------------------------------------------

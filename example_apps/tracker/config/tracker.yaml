@@ -1,7 +1,7 @@
 tracker:
   interface_version: "eo-tracker-session11-v2"
   native:
-    library_path: "build/eo_net_bridge/libeo_net_bridge.so"
+    # library_path omitted: this OS's build/eo_net_bridge library (.so/.dll/.dylib).
     receive_buffer_bytes: 4194304
     receive_timeout_ms: 100
   video:

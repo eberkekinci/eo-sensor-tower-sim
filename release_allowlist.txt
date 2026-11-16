@@ -100,3 +100,7 @@ docs/contributing/release-validation.md
 docs/reference/engineering-lessons.md
 docs/how-to/check-world-assets.md
 docs/agent_guides/current_state.md
+
+# Cross-platform support: line-ending policy and the Windows CI workflow.
+.gitattributes
+.github/workflows/windows.yml

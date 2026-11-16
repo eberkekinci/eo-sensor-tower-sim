@@ -11,6 +11,8 @@ from ctypes import (
 from pathlib import Path
 from typing import Any, Final
 
+from eo_runtime.host import default_bridge_library_path, wrong_platform_library
+
 from . import (
     SOURCE_BGRA8_COLOR,
     SOURCE_BGRA8_MONO,
@@ -36,11 +38,13 @@ _EO_NET_ERR_TIMEOUT: Final = -8
 #: few hundred bytes. A too-small buffer is reported, never truncated.
 _SDP_BUFFER_BYTES: Final = 4096
 
-DEFAULT_LIBRARY_PATH: Final = "build/eo_net_bridge/libeo_net_bridge.so"
+#: Checkout-relative bridge for this OS: libeo_net_bridge.so (Linux),
+#: eo_net_bridge.dll (Windows) or libeo_net_bridge.dylib (macOS).
+DEFAULT_LIBRARY_PATH: Final = default_bridge_library_path().as_posix()
 
-#: Built by scripts/build_network.sh.
+#: Built by scripts/build.py.
 _BUILD_HINT: Final = (
-    "Build it with `scripts/build_network.sh`, or set "
+    "Build it with `python scripts/build.py`, or set "
     "network.backends.udp_rtp.library_path in config/network.yaml, or select "
     "`backend: pure_python` for a telemetry-only run."
 )
@@ -90,6 +94,9 @@ def _load_library(library_path: str | Path) -> ctypes.CDLL:
     if not path.is_absolute():
         from eo_runtime.paths import resolve_resource
         path = resolve_resource(path)
+    mismatch = wrong_platform_library(path)
+    if mismatch:
+        raise BackendError(f"{mismatch} {_BUILD_HINT}")
     if not path.exists():
         raise BackendError(
             f"the udp_rtp backend needs the compiled bridge at {path}, which does not "
