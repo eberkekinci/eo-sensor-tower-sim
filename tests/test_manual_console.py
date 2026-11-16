@@ -197,14 +197,14 @@ class ProtocolTest(unittest.TestCase):
                 decode(data)
 
     def test_config_rejects_bad_values(self):
-        data = json.loads((ROOT / 'config/operator.json').read_text())
+        data = json.loads((ROOT / 'config/operator.json').read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'config').mkdir()
             for key, value in [('port', True), ('wheel_pulse_s', 50), ('nudge_deg', 0),
                                ('bind_host', '0.0.0.0'), ('queue_capacity', 5000),
                                ('automatic_tracker_authority', 1)]:
-                (root / 'config/operator.json').write_text(json.dumps({**data, key: value}))
+                (root / 'config/operator.json').write_text(json.dumps({**data, key: value}), encoding="utf-8")
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     load_operator_config(root)
 
@@ -232,6 +232,7 @@ class ProtocolTest(unittest.TestCase):
             console.socket.close()
             source.close()
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via msvcrt")
     def test_real_pty_arrows_and_shift_not_vehicle_or_center(self):
         import pty
         master, slave = pty.openpty()
@@ -259,6 +260,7 @@ class ProtocolTest(unittest.TestCase):
         finally:
             console.socket.close()
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via msvcrt")
     def test_i_variants_through_real_terminal_to_upward_command(self):
         import pty
         master, slave = pty.openpty()
@@ -274,6 +276,33 @@ class ProtocolTest(unittest.TestCase):
         finally:
             terminal.close()
             os.close(master)
+
+
+class WindowsKeyTest(unittest.TestCase):
+    """The msvcrt branch, driven by a fake module so it runs on every OS."""
+
+    def read_keys(self, characters: str) -> list:
+        pending = list(characters)
+        fake = type("FakeMsvcrt", (), {"kbhit": staticmethod(lambda: bool(pending)),
+                                       "getwch": staticmethod(lambda: pending.pop(0))})
+        terminal = type("Tty", (), {"isatty": lambda self: True})()
+        keys = []
+        with patch.dict(sys.modules, {"msvcrt": fake}), patch.object(sys, "platform", "win32"), \
+                patch("sys.stdin", terminal):
+            reader = mc.KeyReader()
+            while pending:
+                keys.append(reader.read(0.0))
+        return keys
+
+    def test_arrows_escape_and_letters(self):
+        self.assertEqual(self.read_keys("\xe0H\xe0K\x1bJq"),
+                         [mc.Key("UP"), mc.Key("LEFT"), mc.Key("ESC"), mc.Key("j", shift=True), mc.Key("q")])
+
+    def test_non_interactive_stdin_is_refused(self):
+        terminal = type("Pipe", (), {"isatty": lambda self: False})()
+        with patch.object(sys, "platform", "win32"), patch("sys.stdin", terminal):
+            with self.assertRaises(SystemExit):
+                mc.KeyReader()
 
 
 class _Output(io.StringIO):

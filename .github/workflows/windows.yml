@@ -55,13 +55,13 @@ jobs:
           if ($so) { throw "Unexpected .so files on Windows: $($so.FullName -join ', ')" }
           Get-Item build\eo_net_bridge\eo_net_bridge.dll | Format-List FullName, Length
 
-      # warn_default_encoding plus error::EncodingWarning fails any project
-      # read/write that relies on the Windows cp1252 default encoding.
+      # tests/test_portability.py fails any project text I/O that would use
+      # the Windows cp1252 default instead of an explicit UTF-8 encoding.
       - name: Python unit tests
-        run: .venv\Scripts\python -X warn_default_encoding -W error::EncodingWarning -m unittest discover -s tests -v
+        run: .venv\Scripts\python -m unittest discover -s tests -v
 
       - name: Release tooling tests
-        run: .venv\Scripts\python -X warn_default_encoding -W error::EncodingWarning -m unittest discover -s tools/release/tests -v
+        run: .venv\Scripts\python -m unittest discover -s tools/release/tests -v
 
       - name: Reviewed release-source check
         run: .venv\Scripts\python tools/release/package_release.py --check

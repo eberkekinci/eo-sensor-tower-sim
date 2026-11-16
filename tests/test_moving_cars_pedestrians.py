@@ -27,7 +27,7 @@ class MovingCarsPedestrianTests(unittest.TestCase):
         self.assertEqual(len(specs), 6)
         self.assertEqual([entry["route"] for entry in specs],
                          ["crossing", "crossing", "sidewalk", "sidewalk", "sidewalk", "sidewalk"])
-        text = self.world.read_text()
+        text = self.world.read_text(encoding="utf-8")
         block = re.search(re.escape(BEGIN) + r".*?" + re.escape(END), text, re.DOTALL)
         self.assertIsNotNone(block)
         self.assertEqual(block.group(), render_pedestrians(specs))
@@ -48,21 +48,21 @@ class MovingCarsPedestrianTests(unittest.TestCase):
         specs = load_pedestrians(self.config)
         with tempfile.TemporaryDirectory() as directory:
             world = Path(directory) / "scene.wbt"
-            original = self.world.read_text()
-            world.write_text(original)
+            original = self.world.read_text(encoding="utf-8")
+            world.write_text(original, encoding="utf-8")
             revised = [dict(entry) for entry in specs]
             revised[0]["speed_m_s"] = 1.5
             apply_pedestrians(world, revised)
-            self.assertEqual(world.read_text(), original.replace(
+            self.assertEqual(world.read_text(encoding="utf-8"), original.replace(
                 render_pedestrians(specs), render_pedestrians(revised), 1))
-            self.assertEqual(self.world.read_text(), original)
+            self.assertEqual(self.world.read_text(encoding="utf-8"), original)
 
     def test_bad_speed_is_rejected(self) -> None:
-        document = yaml.safe_load(self.config.read_text())
+        document = yaml.safe_load(self.config.read_text(encoding="utf-8"))
         document["pedestrians"][0]["speed_m_s"] = -1
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "moving_cars.yaml"
-            path.write_text(yaml.safe_dump(document))
+            path.write_text(yaml.safe_dump(document), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "speed_m_s"):
                 load_pedestrians(path)
 

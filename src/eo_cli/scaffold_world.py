@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 import re
 
+from eo_runtime.host import venv_python_hint
 from eo_runtime.paths import project_root
 ROOT = project_root()
 TEMPLATE = ROOT / "templates" / "new_world"
@@ -67,8 +68,8 @@ def main() -> int:
         parser.exit(2, f"{error}\n")
     for path in paths:
         print(path.relative_to(ROOT))
-    print(f"Check: .venv/bin/python scripts/preflight.py run {args.name}")
-    print(f"Run: .venv/bin/python scripts/run_example.py {args.name} --truth")
+    print(f"Check: {venv_python_hint()} scripts/preflight.py run {args.name}")
+    print(f"Run: {venv_python_hint()} scripts/run_example.py {args.name} --truth")
     print("Guide: docs/tutorials/create-a-world.md; local validation does not approve export.")
     return 0
 

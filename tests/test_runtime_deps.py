@@ -23,7 +23,7 @@ class RuntimeDependencyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / ".venv").mkdir()
-            (root / ".venv/pyvenv.cfg").write_text("version = 2.7.18\n")
+            (root / ".venv/pyvenv.cfg").write_text("version = 2.7.18\n", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "compatible project .venv"):
                 add_project_venv_site_packages(root)
 

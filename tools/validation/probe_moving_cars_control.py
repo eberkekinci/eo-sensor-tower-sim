@@ -24,6 +24,7 @@ ROOT = project_root()
 from eo_network import wire  # noqa: E402
 from eo_network.command_source import encode_command_datagram  # noqa: E402
 from eo_operator.protocol import OperatorRequest, decode_status, encode  # noqa: E402
+from eo_runtime.host import ignore_udp_connreset  # noqa: E402
 
 
 def probe(output: Path, timeout_s: float) -> dict:
@@ -31,6 +32,7 @@ def probe(output: Path, timeout_s: float) -> dict:
     telemetry = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     telemetry.bind(("127.0.0.1", 5714))
     operator = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    ignore_udp_connreset(operator)
     command = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sockets = (telemetry, operator)
     # Match the shipped manual console sequence identity; seq=1 is stale if it is running.
@@ -102,7 +104,7 @@ def probe(output: Path, timeout_s: float) -> dict:
             sock.close()
 
     if rows:
-        with (output / "gimbal_state.csv").open("w", newline="") as file:
+        with (output / "gimbal_state.csv").open("w", newline="", encoding="utf-8") as file:
             writer = csv.DictWriter(file, fieldnames=rows[0].keys())
             writer.writeheader()
             writer.writerows(rows)
@@ -127,7 +129,7 @@ def probe(output: Path, timeout_s: float) -> dict:
         "rejected_commands_in_motor_safety": rows[-1]["rejected_commands"] if rows else None,
         "note": "Score the injected invalid rate through operator_summary.json; the operator refuses it before the motor safety report.",
     }
-    (output / "control_probe.json").write_text(json.dumps(result, indent=2) + "\n")
+    (output / "control_probe.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
 
 

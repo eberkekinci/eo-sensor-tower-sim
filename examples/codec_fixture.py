@@ -37,7 +37,7 @@ def main():
         backup.mkdir(parents=True)
         config = destination / "config/network.yaml"
         shutil.copy2(config, backup / "network.yaml")
-        data = config.read_text()
+        data = config.read_text(encoding="utf-8")
         old = 'protocol: "eot1"'
         new = 'protocol: "eo_network.protocols.example_timestamped:TimestampedLrfProtocol"'
         old_command = 'command_protocol: "eot1"'
@@ -47,12 +47,12 @@ def main():
             raise ValueError("expected the default EOT1 codec settings; no config was changed")
         lines = data.splitlines(keepends=True)
         config.write_text("".join(line.replace(old_command, new_command) if line.lstrip().startswith(old_command)
-                                  else line.replace(old, new) if line.lstrip().startswith(old) else line for line in lines))
-        (backup / "manifest.json").write_text(json.dumps({"source": str(ROOT), "network_sha256": hashlib.sha256((backup / "network.yaml").read_bytes()).hexdigest()}, indent=2) + "\n")
+                                  else line.replace(old, new) if line.lstrip().startswith(old) else line for line in lines), encoding="utf-8")
+        (backup / "manifest.json").write_text(json.dumps({"source": str(ROOT), "network_sha256": hashlib.sha256((backup / "network.yaml").read_bytes()).hexdigest()}, indent=2) + "\n", encoding="utf-8")
         print(f"Prepared {destination}; create its own .venv, configure and build. Original source untouched.")
     else:
         backup = destination / ".local/codec_tutorial/network.yaml"
-        manifest = json.loads((backup.parent / "manifest.json").read_text())
+        manifest = json.loads((backup.parent / "manifest.json").read_text(encoding="utf-8"))
         if hashlib.sha256(backup.read_bytes()).hexdigest() != manifest["network_sha256"]:
             raise ValueError("backup checksum differs; preserve and inspect it")
         shutil.copy2(backup, destination / "config/network.yaml")

@@ -31,7 +31,7 @@ FORBIDDEN = re.compile(
 
 def source_paths(root: Path) -> list[Path]:
     """Validate tracked and non-ignored new source files without staging them."""
-    entries = [line.strip() for line in (root / "release_allowlist.txt").read_text().splitlines()
+    entries = [line.strip() for line in (root / "release_allowlist.txt").read_text(encoding="utf-8").splitlines()
                if line.strip() and not line.lstrip().startswith("#")]
     for entry in entries:
         path = PurePosixPath(entry)
@@ -119,7 +119,7 @@ def write_archive(root: Path, output: Path, prefix: str = "eo-sensor-tower-sim")
     report = {"archive": output.name, "prefix": prefix, "file_count": len(inventory),
               "archive_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
               "files": inventory}
-    output.with_suffix(output.suffix + ".json").write_text(json.dumps(report, indent=2) + "\n")
+    output.with_suffix(output.suffix + ".json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 
 

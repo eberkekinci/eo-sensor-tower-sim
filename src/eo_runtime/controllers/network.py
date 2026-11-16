@@ -6,12 +6,12 @@ import csv
 import math
 import os
 import sys
-import time
 from pathlib import Path
 from typing import Any, Final
 
 from controller import Robot
 
+from eo_runtime.host import enable_high_resolution_timer, monotonic_ns as host_monotonic_ns
 from eo_runtime.paths import project_root
 PROJECT_ROOT: Final = project_root()
 
@@ -317,6 +317,7 @@ class SensorNetworkController(Robot):
             self.outputs.fov.set(selection.camera_name, applied)
 
     def run(self) -> None:
+        enable_high_resolution_timer()  # 1 ms Windows timer for paced workers; no-op elsewhere
         print(f"[network] {self.duration_s:g} s, backend {self.backend.name!r}, "
               f"{len(self.network.video)} video + {len(self.network.telemetry)} telemetry "
               f"streams, commands on {self.network.command_channel.bind_host}:"
@@ -329,7 +330,7 @@ class SensorNetworkController(Robot):
         step_index = 0
         try:
             while self.step(self.time_step_ms) != -1:
-                arrival_ns = time.monotonic_ns()
+                arrival_ns = host_monotonic_ns()
                 if self.emitter is not None and step_index == 0:
                     self.emitter.start(arrival_ns, epoch_step_index=step_index)
                 now = self.getTime()
@@ -360,7 +361,7 @@ class SensorNetworkController(Robot):
                         self.pipeline.publish(stream, sample)
                 step_index += 1
 
-                work_ms = (time.monotonic_ns() - arrival_ns) / 1_000_000.0
+                work_ms = (host_monotonic_ns() - arrival_ns) / 1_000_000.0
                 self.step_writer.writerow({
                     "sim_time_s": f"{now:.6f}",
                     "controller_work_ms": f"{work_ms:.6f}",

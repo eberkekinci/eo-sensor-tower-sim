@@ -19,13 +19,14 @@ bootstrap_project(_ROOT)
 from eo_runtime.paths import project_root
 ROOT = project_root()
 from eo_runtime.build_policy import compatible_run, load_build_policy
+from eo_runtime.host import is_webots_command
 
 
 def score(run_dir: Path, probe_dir: Path) -> dict:
-    identity = json.loads((run_dir / "run.json").read_text())
-    probe = json.loads((probe_dir / "control_probe.json").read_text())
-    operator = json.loads((run_dir / "operator/operator_summary.json").read_text())
-    network = (run_dir / "operator/network_summary.txt").read_text()
+    identity = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    probe = json.loads((probe_dir / "control_probe.json").read_text(encoding="utf-8"))
+    operator = json.loads((run_dir / "operator/operator_summary.json").read_text(encoding="utf-8"))
+    network = (run_dir / "operator/network_summary.txt").read_text(encoding="utf-8")
     policy = load_build_policy(ROOT)
 
     def count(name: str) -> int:
@@ -38,7 +39,7 @@ def score(run_dir: Path, probe_dir: Path) -> dict:
     applied = count("commands_accepted_by_safety_layer")
     stats = operator["operator"]
     checks = {
-        "compatible_system_webots": identity["command"][0] == "webots"
+        "compatible_system_webots": is_webots_command(identity["command"][0])
                                     and compatible_run(identity, policy),
         "rate_command_profile": identity["example"] == "moving_cars"
                                 and identity["tracker_input"] == "rates",
@@ -86,7 +87,7 @@ def main() -> int:
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(2, f"Cannot score control probe: {error}\n")
     output = args.run_dir / "control_score.json"
-    output.write_text(json.dumps(result, indent=2) + "\n")
+    output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"{result['status']}: {output}")
     for name, passed in result["checks"].items():
         print(f"  {name}: {'PASS' if passed else 'FAIL'}")

@@ -26,7 +26,7 @@ class PropellerAnimationConfig:
 
 def load_propeller_animation(root: Path) -> PropellerAnimationConfig:
     path = root / 'config/propeller_animation.json'
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or set(data) != {'enabled', 'visual_speed_rad_s'}:
         raise ValueError(f'{path}: expected enabled and visual_speed_rad_s')
     if type(data['enabled']) is not bool:

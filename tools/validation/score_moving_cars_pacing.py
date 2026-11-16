@@ -23,6 +23,7 @@ from eo_scenarios.paths import scenario_path
 from eo_runtime.paths import project_root
 ROOT = project_root()
 from eo_runtime.build_policy import compatible_run, load_build_policy
+from eo_runtime.host import is_webots_command
 
 
 def _key_values(path: Path) -> dict[str, str]:
@@ -35,17 +36,17 @@ def _key_values(path: Path) -> dict[str, str]:
 
 
 def score(directory: Path) -> dict:
-    limits = yaml.safe_load((ROOT / "config/simulation.yaml").read_text())["simulation"]
+    limits = yaml.safe_load((ROOT / "config/simulation.yaml").read_text(encoding="utf-8"))["simulation"]
     approved = limits["realtime_pacing"]["acceptance_limits"]
-    traffic = yaml.safe_load(scenario_path(ROOT, "moving_cars").read_text())["traffic"]
-    identity = json.loads((directory / "run.json").read_text())
+    traffic = yaml.safe_load(scenario_path(ROOT, "moving_cars").read_text(encoding="utf-8"))["traffic"]
+    identity = json.loads((directory / "run.json").read_text(encoding="utf-8"))
     scene = _key_values(directory / "scene_summary.txt")
     network_summary_path = directory / "operator/network_summary.txt"
     network_summary = network_summary_path.read_text(encoding="utf-8")
     network_status = _key_values(network_summary_path)
-    with (directory / "operator/queue_stats.csv").open(newline="") as file:
+    with (directory / "operator/queue_stats.csv").open(newline="", encoding="utf-8") as file:
         queues = {row["stream"]: row for row in csv.DictReader(file)}
-    with (directory / "pacing.csv").open(newline="") as file:
+    with (directory / "pacing.csv").open(newline="", encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
     release = np.array([float(row["release_rel_s"]) for row in rows])
     deadline = np.array([float(row["deadline_rel_s"]) for row in rows])
@@ -97,14 +98,15 @@ def score(directory: Path) -> dict:
                 "wire arrival score lacks kernel timestamps")
     else:
         arrival = None
-        require(False, "kernel wire arrival score is missing")
+        require(False, "kernel wire arrival score is missing (kernel timestamps need Linux; "
+                       "runs on other systems are non-certifying)")
     require(duration in (120.0, 600.0, 1800.0),
             "duration is not a 120-second, 10-minute, or 30-minute acceptance gate")
     require(identity.get("example") == "moving_cars", "wrong example")
     require(identity.get("timing_profile") == "baseline_25fps", "wrong timing profile")
     require(identity.get("paced") is True, "run was not paced")
     require(compatible_run(identity, policy), "Webots build is below or unverified against the minimum commit")
-    require(identity.get("command", [None])[0] == "webots", "system webots command was not used")
+    require(is_webots_command(identity.get("command", [None])[0]), "system webots command was not used")
     require(len(identity.get("pedestrians", [])) == 6, "six pedestrians were not configured")
     require(identity.get("sumo", {}).get("settings") == traffic,
             "SUMO traffic settings differ from the candidate configuration")
@@ -176,7 +178,7 @@ def score(directory: Path) -> dict:
             "pipeline did not shut down cleanly")
     require(not re.search(r"\berrors=[1-9]\d*", network_summary),
             "network sender or consumer error")
-    require(not re.search(r"(?im)\b(?:warning|error):", (directory / "webots.log").read_text()),
+    require(not re.search(r"(?im)\b(?:warning|error):", (directory / "webots.log").read_text(encoding="utf-8", errors="replace")),
             "Webots warning or error")
     return {"status": "PASS" if not failures else "FAIL", "directory": str(directory),
             "webots_commit": identity.get("webots_commit"), "duration_s": duration,
@@ -193,7 +195,7 @@ def main() -> int:
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(2, f"Cannot score run: {error}\n")
     path = args.directory / "pacing_score.json"
-    path.write_text(json.dumps(result, indent=2) + "\n")
+    path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"{result['status']}: {path}")
     for name, value in result["metrics"].items():
         print(f"  {name}: {value}")

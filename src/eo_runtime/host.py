@@ -208,6 +208,16 @@ def webots_executable(home: Path, platform: str | None = None) -> Path:
     return Path(home) / "webots"
 
 
+def is_webots_command(command: object) -> bool:
+    """True for a recorded launch command naming the system Webots executable.
+
+    Accepts the bare ``webots`` of older runs, a POSIX path, or a Windows
+    ``...\\webots.exe`` path, whichever OS recorded it.
+    """
+    from pathlib import PureWindowsPath
+    return isinstance(command, str) and PureWindowsPath(command).stem.lower() == "webots"
+
+
 def webots_fingerprint_files(home: Path, platform: str | None = None) -> tuple[Path, ...]:
     """Installed binaries whose digests detect a changed installation."""
     if is_windows(platform):
@@ -268,7 +278,7 @@ def webots_python_command(platform: str | None = None,
     settings = (Path(environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
                 / "Cyberbotics/Webots-R2025a.conf")
     config = configparser.ConfigParser(interpolation=None)
-    config.read(settings)
+    config.read(settings, encoding="utf-8")
     command = config.get("%General", "pythonCommand", fallback="python3")
     return command, shlex.split(command)
 

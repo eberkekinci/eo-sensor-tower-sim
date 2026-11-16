@@ -5,6 +5,8 @@ import socket
 import threading
 from collections import Counter, deque
 
+from eo_runtime.host import ignore_udp_connreset
+
 from .config import OperatorConfig
 from .protocol import OperatorCodec, OperatorRequest, load_operator_codec
 
@@ -14,6 +16,9 @@ class OperatorSource:
         self.config = config
         self.codec = codec or load_operator_codec(config.codec)
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # Replies go to consoles that may close; on Windows that would otherwise
+        # surface as ConnectionResetError on the next recvfrom and stop this worker.
+        ignore_udp_connreset(self.socket)
         try:
             self.socket.bind((config.bind_host, config.port))
             self.socket.settimeout(config.receive_timeout_s)

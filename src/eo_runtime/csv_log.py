@@ -7,7 +7,7 @@ from pathlib import Path
 
 class CsvLog:
     def __init__(self,path,fieldnames,root):
-        cfg=json.loads((Path(root)/'config/runtime.json').read_text())
+        cfg=json.loads((Path(root)/'config/runtime.json').read_text(encoding="utf-8"))
         capacity=cfg['logging_queue_capacity'];self.join_timeout=cfg['logging_join_timeout_s']
         if type(capacity) is not int or capacity<1 or not 0<self.join_timeout<=30:raise ValueError('Invalid runtime logging bounds')
         self.path=path;self.fieldnames=fieldnames;self.queue=queue.Queue(capacity)

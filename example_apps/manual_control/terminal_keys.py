@@ -47,14 +47,14 @@ class KeyReader:
         self._restore = None
         self._pending = bytearray()
         self._fd = -1
+        if not sys.stdin.isatty():
+            raise SystemExit(
+                "manual_console needs an interactive terminal (stdin is not a TTY)."
+            )
         if not self.windows:
             import termios
             import tty
             self._termios, self._tty = termios, tty
-            if not sys.stdin.isatty():
-                raise SystemExit(
-                    "manual_console needs an interactive terminal (stdin is not a TTY)."
-                )
             self._fd = sys.stdin.fileno()
 
     def __enter__(self) -> "KeyReader":
@@ -91,6 +91,8 @@ class KeyReader:
                     name = {"H": "UP", "P": "DOWN", "K": "LEFT", "M": "RIGHT"}.get(
                         msvcrt.getwch())
                     return Key(name) if name else None
+                if char == "\x1b":                      # Esc: same STOP key as POSIX
+                    return Key("ESC")
                 return Key.from_char(char)
             if time.monotonic() >= deadline:
                 return None

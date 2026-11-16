@@ -5,6 +5,8 @@ from __future__ import annotations
 import time
 from typing import Any, Callable
 
+from eo_runtime.host import monotonic_ns as host_monotonic_ns
+
 from .consumers import Consumer
 
 
@@ -17,7 +19,7 @@ class PacedConsumer:
     """
 
     def __init__(self, delegate: Consumer, min_spacing_ns: int,
-                 clock: Callable[[], int] = time.monotonic_ns,
+                 clock: Callable[[], int] = host_monotonic_ns,
                  sleep: Callable[[float], None] = time.sleep) -> None:
         if min_spacing_ns <= 0:
             raise ValueError("paced consumer spacing must be positive.")

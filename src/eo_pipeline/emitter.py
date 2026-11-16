@@ -141,7 +141,9 @@ class PacedEmitter:
 
         self.config = config
         self._emit = emit
-        self._clock = clock or time.monotonic_ns
+        from eo_runtime.host import monotonic_ns as host_monotonic_ns
+
+        self._clock = clock or host_monotonic_ns
         self._sleep = sleep or time.sleep
         self._pacer = AbsoluteDeadlinePacer(
             config.pacer_config(), clock=self._clock, sleep=self._sleep

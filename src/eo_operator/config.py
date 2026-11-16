@@ -83,7 +83,7 @@ def validate_pan_world(root: Path, config: OperatorConfig,
     if not re.fullmatch(r"[a-z][a-z0-9_]*", example_name):
         raise ValueError(f"invalid example name {example_name!r}")
     world = root / "worlds" / f"{example_name}.wbt"
-    text = world.read_text()
+    text = world.read_text(encoding="utf-8")
     values = []
     for name, default in (('panMinStopRad', -3.141592), ('panMaxStopRad', 3.141592)):
         match = re.search(r'\b' + name + r'\s+([-+0-9.eE]+)', text)

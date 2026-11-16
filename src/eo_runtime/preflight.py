@@ -19,14 +19,14 @@ from eo_runtime.assets import require_world_assets
 def require_free_endpoints(endpoints: list[tuple[str, int]], kind: int = socket.SOCK_DGRAM) -> None:
     probes = []
     try:
-        for host, port in endpoints:
+        for address, port in endpoints:
             probe = socket.socket(socket.AF_INET, kind)
             probes.append(probe)
             try:
-                probe.bind((host, port))
+                probe.bind((address, port))
             except OSError as error:
                 raise ValueError(f"Cannot bind required {'UDP' if kind == socket.SOCK_DGRAM else 'TCP'} "
-                                 f"port {host}:{port}: {error}. Preserve its owner; close only your own "
+                                 f"port {address}:{port}: {error}. Preserve its owner; close only your own "
                                  "conflicting client/scene or change both endpoint configurations.") from error
     finally:
         for probe in probes:

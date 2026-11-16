@@ -30,7 +30,7 @@ def main():
     cfg = load_config(ROOT / "example_apps/tracker/config/tracker.yaml", ROOT)
     if cfg.camera_fps_numerator / cfg.camera_fps_denominator != 25:
         parser.error("this baseline example expects 25 fps")
-    network = yaml.safe_load((ROOT / "config/network.yaml").read_text())["network"]
+    network = yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))["network"]
     host = network["outbound"]["host"]
     endpoints = {name: (host, value["port"]) for name, value in network["outbound"]["telemetry"].items()}
     endpoints.update({name + "_metadata": (host, value["port"]) for name, value in network["outbound"]["video_metadata"].items()})
@@ -41,7 +41,7 @@ def main():
     join = FrameJoin(cfg.cameras, cfg.payload_type)
     clock = RtpClock(network["rtp"]["clock_rate_hz"], network["rtp"]["epoch_offset_ticks"])
     expected = {name: args.expected_sim_duration * (25 if name.endswith("_metadata") or name == "lrf_range" else 125) for name in endpoints}
-    csv_file = (output / "samples.csv").open("x", newline="")
+    csv_file = (output / "samples.csv").open("x", newline="", encoding="utf-8")
     rows = csv.DictWriter(csv_file, fieldnames=("stream", "seq", "sim_time_ns", "rtp_timestamp", "values"))
     rows.writeheader()
     try:
@@ -94,7 +94,7 @@ def main():
                     errors["nonneutral_mono_chroma"] += 1
                 if matched[camera] == 1:
                     frame.yuyv.tofile(output / f"camera{camera}.yuyv")
-                    (output / f"camera{camera}.json").write_text(json.dumps({"seq": header.seq, "sim_time_ns": header.sim_time_ns, "rtp_timestamp": header.rtp_timestamp, **values}, indent=2) + "\n")
+                    (output / f"camera{camera}.json").write_text(json.dumps({"seq": header.seq, "sim_time_ns": header.sim_time_ns, "rtp_timestamp": header.rtp_timestamp, **values}, indent=2) + "\n", encoding="utf-8")
             if all(counts[n] >= v for n, v in expected.items()) and all(matched[i] >= args.expected_sim_duration * 25 for i in (1, 2, 3)):
                 break
     finally:
@@ -113,7 +113,7 @@ def main():
         "clean_complete_native_video": len(native) == 3 and all(s["frames_complete"] == args.expected_sim_duration * 25 and not s["fatal_error"] and all(s[n] == 0 for n in bad_native) for s in native.values()),
     }
     report = dict(checks=checks, counts=counts, matched_frames=matched, errors=errors, native=native, lrf_codec=args.lrf_codec, scored_acceptance_run=False)
-    (output / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
+    (output / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     return 0 if all(checks.values()) else 1
 

@@ -8,7 +8,6 @@ import math
 import os
 from pathlib import Path
 import re
-import shutil
 import signal
 import socket
 import subprocess
@@ -18,13 +17,14 @@ import time
 import uuid
 import yaml
 from eo_cli.configure import ROOT
+from eo_runtime import host
 from eo_runtime.world_generation import generate_world
 from eo_scenarios.paths import scenario_path
 from eo_scenarios.moving_cars import apply_pedestrians, load_pedestrians
 
 def require_free_ports():
-    network=yaml.safe_load((ROOT/'config/network.yaml').read_text())['network']
-    op=json.loads((ROOT/'config/operator.json').read_text())
+    network=yaml.safe_load((ROOT/'config/network.yaml').read_text(encoding='utf-8'))['network']
+    op=json.loads((ROOT/'config/operator.json').read_text(encoding='utf-8'))
     endpoints=[(op['bind_host'],op['port'])]
     command=network['inbound']['command_channel']
     endpoints.append((command['bind_host'],command['port']))
@@ -87,14 +87,14 @@ def wait_for_traffic_port(port: int, timeout_s: float = 5.0) -> bool:
 
 def check_sumo_runtime(webots_home: Path, port: int) -> dict[str, str]:
     """Validate the installed stock city network and SUMO runtime for traffic."""
-    executable = shutil.which('sumo')
-    netconvert = shutil.which('netconvert')
-    if executable is None or netconvert is None:
-        raise ValueError('moving_cars requires sumo and netconvert; on Ubuntu run sudo apt install sumo sumo-tools.')
-    binary = Path(executable).resolve()
-    sumo_home = binary.parents[1] / 'share/sumo'
-    if not (sumo_home / 'bin/sumo').is_file() or not (sumo_home / 'tools/traci').is_dir():
-        raise ValueError(f'Cannot derive SUMO_HOME from {binary}; expected {sumo_home}/bin and tools/traci.')
+    tools = host.find_sumo_tools()
+    if tools is None:
+        raise ValueError(f'moving_cars requires sumo and netconvert; {host.sumo_install_hint()}.')
+    binary = tools[0].resolve()
+    sumo_home = host.sumo_home_for(binary)
+    if sumo_home is None:
+        raise ValueError(f'Cannot derive SUMO_HOME from {binary}; expected {binary.parents[1] / "share/sumo"} '
+                         f'or {binary.parents[1]} with bin/ and tools/traci.')
     network = webots_home / 'projects/vehicles/worlds/city_net'
     files = ('sumo.net.xml', 'sumo.rou.xml', 'sumo.sumocfg')
     if any(not (network / name).is_file() for name in files):
@@ -111,6 +111,24 @@ def check_sumo_runtime(webots_home: Path, port: int) -> dict[str, str]:
         'city_network_sha256': hashlib.sha256((network / 'sumo.net.xml').read_bytes()).hexdigest(),
         'city_routes_sha256': hashlib.sha256((network / 'sumo.rou.xml').read_bytes()).hexdigest(),
     }
+
+
+def wait_for_simulator(process: subprocess.Popen, stop_requested: list, grace_s: float = 15.0) -> int:
+    """Wait for the owned simulator; on Windows, escalate a stop that hangs.
+
+    POSIX keeps the reference behaviour: one SIGTERM to the session group, then
+    an unbounded wait. Windows polls so Ctrl+C reaches the handler, and ends the
+    whole process tree if Webots ignores CTRL_BREAK for ``grace_s`` seconds, so
+    its controllers are not orphaned.
+    """
+    if not host.is_windows():
+        return process.wait()
+    while True:
+        try:
+            return process.wait(timeout=0.2)
+        except subprocess.TimeoutExpired:
+            if stop_requested and time.monotonic() - stop_requested[0] >= grace_s:
+                host.force_process_tree_stop(process)
 
 
 def main():
@@ -155,7 +173,9 @@ def main():
         if traffic is not None:
             apply_traffic_settings(world, traffic)
             apply_pedestrians(world, pedestrians)
-        command=['webots','--mode=fast','--stdout','--stderr']
+        # The executable verified by configure: PATH webots on Linux, the
+        # absolute webots.exe on Windows (the installer does not set PATH).
+        command=[local['webots_command'],'--mode=fast','--stdout','--stderr']
         if a.headless:command+=['--batch','--no-rendering']
         command.append(str(world))
         identity={'example':a.example,'timing_profile':a.timing_profile,
@@ -170,14 +190,17 @@ def main():
         if sumo is not None:
             identity['sumo'] = {**sumo, 'settings': traffic}
             identity['pedestrians'] = pedestrians
-        (out/'run.json').write_text(json.dumps(identity,indent=2)+'\n')
-        print(f'Outputs: {out}\nConsole: .venv/bin/python scripts/manual_console.py',flush=True)
-        with (out/'webots.log').open('w') as log:
-            process=subprocess.Popen(command,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+        (out/'run.json').write_text(json.dumps(identity,indent=2)+'\n',encoding='utf-8')
+        print(f'Outputs: {out}\nConsole: {host.venv_python_hint()} scripts/manual_console.py',flush=True)
+        with (out/'webots.log').open('wb') as log:
+            process=subprocess.Popen(command,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,
+                                     **host.process_group_popen_kwargs())
+            stop_requested=[]
             def stop(signum,frame):
-                if process.poll() is None:os.killpg(process.pid,signal.SIGTERM)
+                if not stop_requested:stop_requested.append(time.monotonic())
+                host.request_process_group_stop(process)
             previous={sig:signal.signal(sig,stop) for sig in (signal.SIGINT,signal.SIGTERM)}
-            try:code=process.wait()
+            try:code=wait_for_simulator(process,stop_requested)
             finally:
                 for sig,handler in previous.items():signal.signal(sig,handler)
         if sumo is not None and not wait_for_traffic_port(traffic['traci_port']):
@@ -186,7 +209,10 @@ def main():
         if code:print(f'Webots exited {code}; inspect {out}/webots.log',file=sys.stderr)
         return code
     finally:
-        world.unlink(missing_ok=True)
-        world.with_name('.'+world.stem+'.wbproj').unlink(missing_ok=True)
+        for path in (world, world.with_name('.'+world.stem+'.wbproj')):
+            try:path.unlink(missing_ok=True)
+            except PermissionError:
+                # Windows refuses while a straggling process still holds it.
+                print(f'Could not remove temporary {path}; delete it once Webots has exited.',file=sys.stderr)
 
 if __name__=='__main__':raise SystemExit(main())

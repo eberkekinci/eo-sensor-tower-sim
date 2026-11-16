@@ -45,11 +45,11 @@ class ProjectLayoutTests(unittest.TestCase):
             root = Path(temporary)
             (root / "config").mkdir()
             legacy = root / "config/custom.yaml"
-            legacy.write_text("preserved customization")
+            legacy.write_text("preserved customization", encoding="utf-8")
             with patch.object(scaffold_world, "ROOT", root):
                 with self.assertRaisesRegex(FileExistsError, "legacy config"):
                     scaffold_world.scaffold("custom")
-            self.assertEqual(legacy.read_text(), "preserved customization")
+            self.assertEqual(legacy.read_text(encoding="utf-8"), "preserved customization")
             self.assertFalse((root / "config/scenarios/custom.yaml").exists())
 
     def test_network_resolves_native_library_against_supplied_checkout(self):

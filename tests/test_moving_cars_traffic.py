@@ -19,7 +19,7 @@ from eo_cli.run_example import apply_traffic_settings, load_traffic_settings, wa
 
 class MovingCarsTrafficTests(unittest.TestCase):
     def test_fixed_pool_covers_five_distinct_stock_models(self) -> None:
-        world = (ROOT / "worlds/moving_cars.wbt").read_text()
+        world = (ROOT / "worlds/moving_cars.wbt").read_text(encoding="utf-8")
         slots = re.findall(
             r"(?s)DEF SUMO_VEHICLE(\d+) Solid \{.*?children \[\s*(\w+) \{", world)
         self.assertEqual([int(index) for index, _ in slots], list(range(30)))
@@ -40,10 +40,10 @@ class MovingCarsTrafficTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "traffic.wbt"
             generate_world(ROOT / "worlds/moving_cars.wbt", output, "baseline_25fps")
-            original = output.read_text()
+            original = output.read_text(encoding="utf-8")
             revised = dict(settings, seed=7, step_ms=40, max_vehicles=5, traci_port=8874)
             apply_traffic_settings(output, revised)
-            changed = output.read_text()
+            changed = output.read_text(encoding="utf-8")
             expected = original
             for old, new in (("seed 12345", "seed 7"), ("step 200", "step 40"),
                              ("maxVehicles 10", "maxVehicles 5"), ("port 8873", "port 8874")):
@@ -51,7 +51,7 @@ class MovingCarsTrafficTests(unittest.TestCase):
                 expected = expected.replace(old, new, 1)
             self.assertEqual(changed, expected)
             self.assertEqual(changed.count("DEF SUMO_VEHICLE"), 30)
-            self.assertEqual((ROOT / "worlds/moving_cars.wbt").read_text().count("seed 12345"), 1)
+            self.assertEqual((ROOT / "worlds/moving_cars.wbt").read_text(encoding="utf-8").count("seed 12345"), 1)
 
     def test_traffic_port_wait_detects_live_listener(self) -> None:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
@@ -62,10 +62,10 @@ class MovingCarsTrafficTests(unittest.TestCase):
         self.assertTrue(wait_for_traffic_port(port, timeout_s=0.01))
 
     def test_non_grid_sumo_step_is_refused(self) -> None:
-        original = (ROOT / "config/scenarios/moving_cars.yaml").read_text()
+        original = (ROOT / "config/scenarios/moving_cars.yaml").read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory() as directory:
             scenario = Path(directory) / "moving_cars.yaml"
-            scenario.write_text(original.replace("step_ms: 200", "step_ms: 201"))
+            scenario.write_text(original.replace("step_ms: 200", "step_ms: 201"), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "multiple"):
                 load_traffic_settings(scenario, ROOT / "worlds/moving_cars.wbt", 8)
 

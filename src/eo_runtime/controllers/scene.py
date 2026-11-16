@@ -6,12 +6,12 @@ import csv
 import math
 import os
 import sys
-import time
 from pathlib import Path
 from typing import Final
 
 from controller import Supervisor
 
+from eo_runtime.host import enable_high_resolution_timer, monotonic_ns as host_monotonic_ns
 from eo_runtime.paths import project_root
 PROJECT_ROOT: Final = project_root()
 
@@ -213,6 +213,7 @@ class SceneSupervisor(Supervisor):
             self.truth_writer.writerow(row)
 
     def run(self) -> None:
+        enable_high_resolution_timer()  # 1 ms Windows timer for the wall pacer; no-op elsewhere
         mode = ("paced to real time" if self.paced
                 else "UNPACED -- configured speeds do not correspond to wall time")
         print(f"[scene] {len(self.nodes)} {self.fleet.target_type} target(s), "
@@ -221,7 +222,7 @@ class SceneSupervisor(Supervisor):
             print(f"[scene]   {member.member_id}: {member.description}")
         # Place the fleet before the first step so the opening frame already
         # shows the configured start pose rather than the world file's.
-        self.run_start_ns = time.monotonic_ns()
+        self.run_start_ns = host_monotonic_ns()
         self._fly(0.0)
         step_index = 0
         invalidated: RunInvalidated | None = None
@@ -242,7 +243,7 @@ class SceneSupervisor(Supervisor):
                     self.pacing_active = False
             if self.getTime() >= self.duration_s:
                 break
-        self.run_end_ns = time.monotonic_ns()
+        self.run_end_ns = host_monotonic_ns()
         self._report(invalidated)
 
     def _report(self, invalidated: RunInvalidated | None) -> None:

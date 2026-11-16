@@ -13,6 +13,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+from eo_runtime import host as os_host
 from eo_runtime.paths import project_root
 PROJECT_ROOT = project_root()
 
@@ -75,7 +76,7 @@ class StreamStats:
         self, header: wire.Header, payload_bytes: int, decoded: dict,
         arrival_ns: int | None = None,
     ) -> int:
-        arrival_ns = time.monotonic_ns() if arrival_ns is None else arrival_ns
+        arrival_ns = os_host.monotonic_ns() if arrival_ns is None else arrival_ns
         now = arrival_ns / NS_PER_S
         self.datagrams += 1
         self.bytes += payload_bytes
@@ -115,7 +116,7 @@ class StreamStats:
 
 
 def load_endpoints() -> tuple[dict[str, tuple[str, int]], RtpClock]:
-    document = yaml.safe_load((PROJECT_ROOT / "config" / "network.yaml").read_text())
+    document = yaml.safe_load((PROJECT_ROOT / "config" / "network.yaml").read_text(encoding="utf-8"))
     network = document["network"]
     host = network["outbound"]["host"]
     endpoints: dict[str, tuple[str, int]] = {}
@@ -139,7 +140,7 @@ def main() -> int:
                         help="write every received sample's header here")
     parser.add_argument("--quiet", action="store_true", help="suppress periodic output")
     parser.add_argument("--kernel-timestamps", action="store_true",
-                        help="capture Linux SO_TIMESTAMPNS UDP arrival times")
+                        help="capture Linux SO_TIMESTAMPNS UDP arrival times (Linux only)")
     parser.add_argument("--arrival-score-json", type=Path,
                         help="score kernel arrival spacing for every delivered EOT1 stream")
     parser.add_argument("--expected-sim-duration", type=float,
@@ -147,8 +148,13 @@ def main() -> int:
     parser.add_argument("--interval", type=float, default=5.0,
                         help="seconds between progress lines (default 5)")
     arguments = parser.parse_args()
+    if arguments.kernel_timestamps and not sys.platform.startswith("linux"):
+        parser.error("--kernel-timestamps needs Linux SO_TIMESTAMPNS. On this system the monitor "
+                     "records user-space arrival times, which are non-certifying for the "
+                     "wire-arrival acceptance gate; certify timing on Ubuntu.")
     if arguments.arrival_score_json is not None and not arguments.kernel_timestamps:
         parser.error("--arrival-score-json requires --kernel-timestamps")
+    os_host.enable_high_resolution_timer()
 
     endpoints, clock = load_endpoints()
     selector = selectors.DefaultSelector()
@@ -165,7 +171,8 @@ def main() -> int:
         selector.register(handle, selectors.EVENT_READ, stream)
         sockets.append(handle)
         stats[stream] = StreamStats(stream)
-    print(f"listening on {len(endpoints)} streams for {arguments.duration:.0f} s")
+    print(f"listening on {len(endpoints)} streams for {arguments.duration:.0f} s; arrival times: "
+          + ("kernel SO_TIMESTAMPNS" if arguments.kernel_timestamps else "user-space host clock (non-certifying)"))
     for stream, (host, port) in sorted(endpoints.items()):
         print(f"  {stream:24s} {host}:{port}")
 
@@ -257,7 +264,7 @@ def main() -> int:
                   f"pixel_code={payload['pixel_code']}")
 
     if arguments.arrival_score_json is not None:
-        arrival_limits = yaml.safe_load((PROJECT_ROOT / "config/simulation.yaml").read_text())[
+        arrival_limits = yaml.safe_load((PROJECT_ROOT / "config/simulation.yaml").read_text(encoding="utf-8"))[
             "simulation"]["realtime_pacing"]["arrival_spacing"]
         failures = []
         stream_scores = {}
@@ -291,7 +298,7 @@ def main() -> int:
                   "timestamp_source": "Linux SO_TIMESTAMPNS",
                   "streams": stream_scores, "failures": failures}
         arguments.arrival_score_json.parent.mkdir(parents=True, exist_ok=True)
-        arguments.arrival_score_json.write_text(json.dumps(result, indent=2) + "\n")
+        arguments.arrival_score_json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"arrival score: {result['status']} -> {arguments.arrival_score_json}")
         for failure in failures:
             print(f"  FAIL: {failure}")

@@ -15,7 +15,7 @@ def leaves(value,path=""):
 
 class ConfigurationReferenceTests(unittest.TestCase):
     def test_shipped_settings_have_exact_default_and_ownership_row(self):
-        doc=(ROOT/"docs/reference/configuration.md").read_text()
+        doc=(ROOT/"docs/reference/configuration.md").read_text(encoding="utf-8")
         # Deliberately named shipped configs: independent local scenes remain valid.
         names=("assets.json", "gimbal.yaml","network.yaml","operator.json","pipeline.yaml",
             "propeller_animation.json","runtime.json","sensors.yaml","simulation.yaml",
@@ -25,7 +25,7 @@ class ConfigurationReferenceTests(unittest.TestCase):
             title="### "+str(path.relative_to(ROOT))+"\n"
             self.assertIn(title,doc)
             section=doc.split(title,1)[1].split("\n##",1)[0]
-            for key,value in leaves(yaml.safe_load(path.read_text())):
+            for key,value in leaves(yaml.safe_load(path.read_text(encoding="utf-8"))):
                 with self.subTest(file=str(path.relative_to(ROOT)),key=key):
                     default=json.dumps(value,ensure_ascii=False,separators=(",",":"))
                     row=next((line for line in section.splitlines() if line.startswith(f"| `{key}` |")),"")

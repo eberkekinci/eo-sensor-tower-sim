@@ -16,7 +16,7 @@ def commit_hash(value: Any, field: str) -> str:
 
 
 def installed_commit(home: Path) -> str:
-    return commit_hash((home / "resources/commit.txt").read_text().strip(), "Installed Webots commit")
+    return commit_hash((home / "resources/commit.txt").read_text(encoding="utf-8").strip(), "Installed Webots commit")
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ class BuildPolicy:
 
 
 def load_build_policy(root: Path) -> BuildPolicy:
-    build = yaml.safe_load((root / "config/simulation.yaml").read_text())["simulation"]["simulator_build"]
+    build = yaml.safe_load((root / "config/simulation.yaml").read_text(encoding="utf-8"))["simulation"]["simulator_build"]
     if build.get("policy") != "minimum_commit" or build.get("channel") != "official":
         raise ValueError("config/simulation.yaml: select the official minimum_commit build policy.")
     if build.get("release_family") != "R2025a":

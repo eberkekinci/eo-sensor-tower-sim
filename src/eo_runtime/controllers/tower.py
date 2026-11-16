@@ -80,7 +80,7 @@ class TowerController(SensorNetworkController):
             # not leave pre-switch packets to become fresh on the next step.
             self.command_source.max_commands_per_step = self.network.command_channel.queue_capacity
             self.operator_source = OperatorSource(cfg, self.operator_codec)
-            simulation = yaml.safe_load((ROOT / "config/simulation.yaml").read_text())[
+            simulation = yaml.safe_load((ROOT / "config/simulation.yaml").read_text(encoding="utf-8"))[
                 "simulation"]
             home = os.environ.get("WEBOTS_HOME")
             actual_commit = installed_commit(Path(home)) if home else "unknown"
@@ -262,9 +262,9 @@ class TowerController(SensorNetworkController):
                 "receiver": dict(self.operator_source.stats),
                 "final": self.operator.status(self.getTime(),
                     (self.gimbal.report().pan_position_rad, self.gimbal.report().tilt_position_rad)),
-            }, indent=2) + "\n")
+            }, indent=2) + "\n", encoding="utf-8")
         if self.measurements_enabled and hasattr(self, "operator"):
-            (RESULTS_DIR / "tracking_pid.json").write_text(json.dumps(list(self.operator.rows)))
+            (RESULTS_DIR / "tracking_pid.json").write_text(json.dumps(list(self.operator.rows)), encoding="utf-8")
         super()._shutdown()
 
 if __name__ == "__main__":

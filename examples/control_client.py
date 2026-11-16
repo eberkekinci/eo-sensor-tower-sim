@@ -33,8 +33,8 @@ def main():
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    net = yaml.safe_load((ROOT / "config/network.yaml").read_text())["network"]
-    op_cfg = json.loads((ROOT / "config/operator.json").read_text())
+    net = yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))["network"]
+    op_cfg = json.loads((ROOT / "config/operator.json").read_text(encoding="utf-8"))
     endpoint = net["inbound"]["command_channel"]
     destination = (endpoint["bind_host"], endpoint["port"])
     peer = OperatorPeer((op_cfg["bind_host"], op_cfg["port"]))
@@ -222,7 +222,7 @@ def main():
     checks["semantic_refusals_observed"] = all(any(reason in message for message in messages) for reason in reasons)
     checks["malformed_refusal_observed"] = any(r["status"].get("health", {}).get("malformed_inputs", 0) > 0 for r in statuses)
     report = dict(mode=args.mode, synthetic_measurements=True, checks=checks, error=error, events=events, statuses=statuses, scored_acceptance_run=False)
-    (output / "control.json").write_text(json.dumps(report, indent=2) + "\n")
+    (output / "control.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(dict(checks=checks, error=error), indent=2))
     return 0 if all(checks.values()) else 1
 

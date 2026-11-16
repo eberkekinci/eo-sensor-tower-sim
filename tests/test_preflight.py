@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -12,7 +13,7 @@ from unittest.mock import patch
 from eo_runtime.paths import set_project_root
 ROOT = Path(__file__).resolve().parents[1]
 set_project_root(ROOT)
-from eo_runtime import preflight
+from eo_runtime import host, preflight
 from eo_cli import run_example, configure
 sys.path.insert(0, str(ROOT / "controllers"))
 import runtime_deps
@@ -45,9 +46,9 @@ class PreflightTests(unittest.TestCase):
 
     def test_missing_or_unloadable_native_library_is_caught_without_startup(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "libeo_net_bridge.so"
+            path = Path(directory) / host.bridge_library_filename()
             for contents in (None, "not a shared library"):
-                if contents: path.write_text(contents)
+                if contents: path.write_text(contents, encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "scripts/build.py"):
                     preflight.require_native(path)
 
@@ -63,9 +64,9 @@ class PreflightTests(unittest.TestCase):
                 (root / "protos/generated/AnimatedMavic.proto").touch()
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as owner:
                     owner.bind(("127.0.0.1", 0))
-                    op = json.loads((root / "config/operator.json").read_text())
+                    op = json.loads((root / "config/operator.json").read_text(encoding="utf-8"))
                     op["port"] = owner.getsockname()[1]
-                    (root / "config/operator.json").write_text(json.dumps(op))
+                    (root / "config/operator.json").write_text(json.dumps(op), encoding="utf-8")
                     with patch.object(preflight, "require_world_assets"), patch.object(preflight, "require_native"), self.assertRaisesRegex(ValueError, "Preserve its owner"):
                         preflight.check_run(root, "single_drone")
                     self.assertEqual(owner.getsockname()[1], op["port"])
@@ -100,26 +101,48 @@ class PreflightTests(unittest.TestCase):
                 preflight.check_tracker(ROOT, config)
 
     def test_missing_sumo_and_stock_city_files_have_actions(self):
-        with patch.object(run_example.shutil, "which", return_value=None):
-            with self.assertRaisesRegex(ValueError, "apt install sumo sumo-tools"):
+        environment = {k: v for k, v in os.environ.items() if k != "SUMO_HOME"}
+        with patch.object(shutil, "which", return_value=None), patch.dict(os.environ, environment, clear=True):
+            with self.assertRaisesRegex(ValueError, re.escape(host.sumo_install_hint())):
                 run_example.check_sumo_runtime(Path("/unused"), 8873)
         # Check absent tools/traci without touching the real installation.
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / "bin/sumo"
             binary.parent.mkdir(); binary.touch()
-            with patch.object(run_example.shutil, "which", return_value=str(binary)):
+            with patch.object(shutil, "which", return_value=str(binary)):
                 with self.assertRaisesRegex(ValueError, "tools/traci"):
                     run_example.check_sumo_runtime(Path(directory), 8873)
 
+    @unittest.skipIf(sys.platform == "win32", "Webots keeps preferences in the registry on Windows")
     def test_controller_python_preference_is_checked_before_scene(self):
         with tempfile.TemporaryDirectory() as directory:
             pref = Path(directory) / "Cyberbotics/Webots-R2025a.conf"
-            pref.parent.mkdir(); pref.write_text("[%General]\npythonCommand=pythonWrong\n")
+            pref.parent.mkdir(); pref.write_text("[%General]\npythonCommand=pythonWrong\n", encoding="utf-8")
             with patch.dict(os.environ, {"XDG_CONFIG_HOME":directory}), \
                     patch.object(preflight.subprocess, "run", return_value=subprocess.CompletedProcess([],0,"2.7\n","")) as command:
                 with self.assertRaisesRegex(ValueError, "matching Python minor"):
                     preflight.check_controller_python()
                 self.assertEqual(command.call_args.args[0][0], "pythonWrong")
+
+    def test_windows_controller_python_preference_comes_from_the_registry(self):
+        values = {r"Software\Cyberbotics\Webots-R2025a\General": r"C:\Program Files\Python312\python.exe"}
+        with patch.object(host, "_windows_registry_value", side_effect=lambda key, name: values.get(key)):
+            command, argv = host.webots_python_command("win32")
+        self.assertEqual(argv, [r"C:\Program Files\Python312\python.exe"])  # spaces kept, never POSIX-split
+        with patch.object(host, "_windows_registry_value", return_value=None):
+            self.assertEqual(host.webots_python_command("win32"), ("python", ["python"]))
+
+    def test_windows_build_tools_need_only_cmake_and_a_visual_studio_toolset(self):
+        found = {"cmake": "cmake.exe", "ctest": "ctest.exe"}
+        version = subprocess.CompletedProcess([], 0, "cmake version 3.31.0\n", "")
+        with patch.object(host, "is_windows", return_value=True), \
+                patch.object(preflight.shutil, "which", side_effect=found.get), \
+                patch.object(preflight.subprocess, "run", return_value=version):
+            with patch.object(host, "find_msvc", return_value=None):
+                with self.assertRaisesRegex(ValueError, "Visual Studio"):
+                    preflight.check_build_tools()
+            with patch.object(host, "find_msvc", return_value=Path("C:/VS")):
+                preflight.check_build_tools()  # no make, no c++ probe on Windows
 
     def test_run_launcher_prerequisite_failure_does_not_start_scene_or_create_outputs(self):
         with tempfile.TemporaryDirectory() as directory:

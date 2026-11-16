@@ -37,7 +37,7 @@ class BuildIdentityTests(unittest.TestCase):
                                          (LATER, f"Webots version: R2025a Nightly Build 10/11/2026 {LATER}"),
                                          (LATER, "Webots version: R2025a")):
                 with self.subTest(version=version_text):
-                    (home / "resources/commit.txt").write_text(commit + "\n")
+                    (home / "resources/commit.txt").write_text(commit + "\n", encoding="utf-8")
                     version = subprocess.CompletedProcess(["webots", "--version"], 0, version_text, "")
                     with patch.object(configure.shutil, "which", return_value=str(home / "webots")), \
                             patch.object(configure.subprocess, "run", return_value=version):
@@ -50,7 +50,7 @@ class BuildIdentityTests(unittest.TestCase):
             home = Path(temporary)
             (home / "resources").mkdir()
             (home / "webots").touch()
-            (home / "resources/commit.txt").write_text(MINIMUM)
+            (home / "resources/commit.txt").write_text(MINIMUM, encoding="utf-8")
             for version_text in (f"Webots version: R2025a Nightly Build 10/11/2026 {LATER}",
                                  f"Webots version: R2025b Nightly Build 10/11/2026 {MINIMUM}"):
                 with patch.object(configure.shutil, "which", return_value=str(home / "webots")), \
@@ -94,15 +94,15 @@ class BuildIdentityTests(unittest.TestCase):
             local = Path(temporary) / "runtime.json"
             actual = {"webots_home": temporary, "commit": LATER, "release_family": "R2025a",
                       "webots_command": temporary + "/webots", "version": "Webots version: R2025a"}
-            local.write_text(json.dumps({**actual, "compatibility": ancestry_receipt(POLICY, LATER, "github_compare")}))
+            local.write_text(json.dumps({**actual, "compatibility": ancestry_receipt(POLICY, LATER, "github_compare")}), encoding="utf-8")
             with patch.object(configure, "LOCAL", local), \
                     patch.object(configure, "verify_webots", return_value=actual), \
                     patch.object(configure.urllib.request, "urlopen", side_effect=AssertionError("network")):
                 self.assertEqual(configure.read_local()["commit"], LATER)
-                local.write_text(json.dumps({**actual, "commit": MINIMUM}))
+                local.write_text(json.dumps({**actual, "commit": MINIMUM}), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "changed since setup"):
                     configure.read_local()
-                local.write_text(json.dumps(actual))
+                local.write_text(json.dumps(actual), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "missing or stale"):
                     configure.read_local()
 
@@ -111,7 +111,7 @@ class BuildIdentityTests(unittest.TestCase):
             local = Path(directory) / "runtime.json"
             actual = {"webots_home":directory, "commit":MINIMUM, "release_family":"R2025a",
                       "installation_sha256":{"webots":"new"}}
-            local.write_text(json.dumps({**actual,"installation_sha256":{"webots":"old"}}))
+            local.write_text(json.dumps({**actual,"installation_sha256":{"webots":"old"}}), encoding="utf-8")
             with patch.object(configure, "LOCAL", local), patch.object(configure, "verify_webots", return_value=actual):
                 with self.assertRaisesRegex(ValueError, "files changed.*fingerprints"):
                     configure.read_local()
@@ -134,7 +134,7 @@ class BuildIdentityTests(unittest.TestCase):
             git("init", "--quiet")
             path = repo / "identity"
             def commit(text):
-                path.write_text(text)
+                path.write_text(text, encoding="utf-8")
                 git("add", "identity")
                 git("commit", "--quiet", "-m", text)
                 return git("rev-parse", "HEAD")

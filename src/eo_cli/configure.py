@@ -11,6 +11,7 @@ import sys
 import urllib.error
 import urllib.request
 
+from eo_runtime import host
 from eo_runtime.paths import project_root
 ROOT = project_root()
 from eo_acquisition.config_loader import load_acquisition_config
@@ -30,11 +31,17 @@ def verify_webots(home: Path) -> dict:
     """Inspect actual installed identity without network access or pinning it."""
     home = Path(home).expanduser().resolve()
     identity = home / "resources/commit.txt"
-    if not (home / "webots").is_file() or not identity.is_file():
+    executable = host.webots_executable(home)
+    if not executable.is_file() or not identity.is_file():
         raise ValueError(f"Missing Webots under {home}; see docs/runtime.md.")
-    command = shutil.which("webots")
-    if command is None or Path(command).resolve() != (home / "webots").resolve():
-        raise ValueError(f"The system webots command must resolve to {home}/webots; found {command!r}.")
+    if host.is_windows():
+        # The Windows installer does not put Webots on PATH; launch the
+        # verified executable by absolute path instead.
+        command = str(executable)
+    else:
+        command = shutil.which("webots")
+        if command is None or Path(command).resolve() != executable.resolve():
+            raise ValueError(f"The system webots command must resolve to {executable}; found {command!r}.")
     commit = installed_commit(home)
     result = subprocess.run([command, "--version"], capture_output=True, text=True, check=True, timeout=15)
     version = (result.stdout + "\n" + result.stderr).strip()
@@ -47,8 +54,8 @@ def verify_webots(home: Path) -> dict:
         raise ValueError(f"webots --version commit disagrees with {identity}: {version}")
     return {"webots_home": str(home), "webots_command": command, "commit": commit,
             "release_family": match.group(1), "version": version,
-            "installation_sha256": {str(path.relative_to(home)): hashlib.sha256(path.read_bytes()).hexdigest()
-                                    for path in (home / "webots", home / "bin/webots-bin") if path.is_file()}}
+            "installation_sha256": {path.relative_to(home).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                                    for path in host.webots_fingerprint_files(home) if path.is_file()}}
 
 
 def verify_ancestry(commit: str, policy: BuildPolicy, source: Path | None = None) -> dict:
@@ -95,16 +102,16 @@ def verify_ancestry(commit: str, policy: BuildPolicy, source: Path | None = None
 
 def read_local() -> dict:
     if not LOCAL.is_file():
-        raise ValueError("Run python scripts/configure.py --webots-home /usr/local/webots first.")
-    saved = json.loads(LOCAL.read_text())
+        raise ValueError(f"Run python scripts/configure.py --webots-home {example_home()} first.")
+    saved = json.loads(LOCAL.read_text(encoding="utf-8"))
     if not isinstance(saved, dict) or not isinstance(saved.get("webots_home"), str):
-        raise ValueError("Malformed .local/runtime.json; rerun .venv/bin/python scripts/configure.py --webots-home /path/to/webots.")
+        raise ValueError(f"Malformed .local/runtime.json; rerun python scripts/configure.py --webots-home {example_home()}.")
     actual = verify_webots(saved["webots_home"])
     if saved.get("commit") != actual["commit"]:
         raise ValueError("Installed Webots changed since setup; rerun python scripts/configure.py.")
     if actual.get("installation_sha256") and saved.get("installation_sha256") != actual["installation_sha256"]:
         raise ValueError("Installed Webots files changed or setup receipt predates identity fingerprints; "
-                         "rerun .venv/bin/python scripts/configure.py --webots-home /path/to/webots.")
+                         f"rerun python scripts/configure.py --webots-home {example_home()}.")
     policy = configured_build()
     receipt = (ancestry_receipt(policy, actual["commit"], "identity")
                if actual["commit"] == policy.minimum_commit else saved.get("compatibility"))
@@ -115,8 +122,22 @@ def read_local() -> dict:
     return {**actual, "compatibility": receipt}
 
 
+def example_home() -> str:
+    """A typical installation folder for this OS, for hint messages."""
+    return r"C:\Program Files\Webots" if host.is_windows() else "/usr/local/webots"
+
+
+def find_webots_home() -> Path:
+    """First-setup default: WEBOTS_HOME or a standard installation folder."""
+    for candidate in host.default_webots_homes():
+        if host.webots_executable(candidate).is_file():
+            return candidate
+    raise ValueError(f"Specify --webots-home {example_home()} on first setup "
+                     "(no Webots found via WEBOTS_HOME or the standard installation folder).")
+
+
 def prepare_assets():
-    cached = Path.home()/'.cache/Cyberbotics/Webots/assets'/hashlib.sha1(SOURCE_URL.encode()).hexdigest()
+    cached = host.webots_cache_dir()/hashlib.sha1(SOURCE_URL.encode()).hexdigest()
     local = ROOT/'.local/assets/Mavic2Pro.proto'
     data = local.read_bytes() if local.is_file() else cached.read_bytes() if cached.is_file() else urllib.request.urlopen(SOURCE_URL, timeout=30).read()
     if hashlib.sha256(data).hexdigest() != SOURCE_SHA256:
@@ -124,13 +145,14 @@ def prepare_assets():
     local.parent.mkdir(parents=True, exist_ok=True); local.write_bytes(data)
     output = ROOT/'protos/generated/AnimatedMavic.proto'
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(transform(data.decode()))
+    output.write_text(transform(data.decode('utf-8')), encoding='utf-8')
     return output
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--webots-home', type=Path)
+    parser.add_argument('--webots-home', type=Path,
+                        help='Webots installation folder (first setup default: WEBOTS_HOME or the standard location).')
     parser.add_argument('--webots-source', type=Path, help='Optional Webots Git checkout for offline ancestry verification.')
     parser.add_argument('--check', action='store_true', help='Check cached compatibility offline without changing it.')
     args = parser.parse_args()
@@ -143,14 +165,13 @@ def main():
         else:
             home = args.webots_home
             if home is None:
-                if not LOCAL.is_file():
-                    raise ValueError('Specify --webots-home /path/to/webots on first setup.')
-                home = Path(json.loads(LOCAL.read_text())['webots_home'])
+                home = (Path(json.loads(LOCAL.read_text(encoding='utf-8'))['webots_home'])
+                        if LOCAL.is_file() else find_webots_home())
             data = verify_webots(home)
             data['compatibility'] = verify_ancestry(data['commit'], configured_build(), args.webots_source)
             prepare_assets()
             LOCAL.parent.mkdir(parents=True, exist_ok=True)
-            LOCAL.write_text(json.dumps(data, indent=2)+'\n')
+            LOCAL.write_text(json.dumps(data, indent=2)+'\n', encoding='utf-8')
         print(f"Configuration OK: system Webots {data['commit']} contains minimum "
               f"{configured_build().minimum_commit}; {config.basic_time_step_ms} ms baseline.")
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as error:
