@@ -14,6 +14,10 @@ Use a minimum-commit-compatible R2025a simulator in fast mode with immutable-epo
 Simulation time is authoritative. Configuration owns tunable parameters.
 Heavy conversion/network work stays on bounded workers that release the GIL.
 
+Support Ubuntu and Windows from one codebase: scripts are Python only (never
+add .sh/.bat/.ps1 twins), and OS differences go through `eo_runtime.host`.
+Ubuntu remains the timing-certification platform.
+
 Run the smallest affected tests, then a full-load integration check. Spatial
 claims require a human GUI check: state a falsifiable prediction and exact
 commands before inspection. Pause at each visually meaningful milestone.

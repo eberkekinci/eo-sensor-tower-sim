@@ -58,18 +58,19 @@ animated aircraft is reconstructed locally from pinned source. See
 
 From the project root:
 
-```bash
-.venv/bin/python -m unittest discover -s tools/release/tests -v
-.venv/bin/python tools/release/package_release.py --check
-.venv/bin/python scripts/package_release.py --output outputs/release_review/source.tar.gz
+```shell
+python -m unittest discover -s tools/release/tests -v
+python tools/release/package_release.py --check
+python scripts/package_release.py --output outputs/release_review/source.tar.gz
 ```
 
 The packager requires a Git checkout rooted at this source directory; it refuses
 Git-free source and ancestor repositories with an explicit diagnostic. It checks tracked and non-ignored new files against the allowlist and
 omission rules, skips deliberately deleted tracked files, rejects symlinks and
 refuses existing outputs. Tar paths, owner/group, modes, timestamps, gzip header
-and file order are normalized. Identical source and executable bits produce
-identical archive bytes. The adjacent `source.tar.gz.json` records the archive
+and file order are normalized. File modes come from the Git index, and
+`.gitattributes` stores text with LF line endings, so identical source produces
+identical archive bytes on Ubuntu and Windows. The adjacent `source.tar.gz.json` records the archive
 SHA-256 and every source file's size, mode and digest.
 
 Extract into a new directory to review the source without local files or prior

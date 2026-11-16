@@ -1,7 +1,7 @@
 # Send captured-frame measurements
 
 Complete [installation](../getting-started/installation.md); no OpenCV extra is
-needed. Open both terminals at the source directory and use its `.venv/bin/python`.
+needed. Open both terminals at the source directory and use its `python`.
 Run one rig and one tracker writer. Stop any tracker or monitor you started:
 this demo receives metadata on 5601/5603/5605 and gimbal state on 5714, sends
 tracker input to 5820, and uses OP1 5800 for status, authority and STOP. Keep the
@@ -17,14 +17,14 @@ is involved. Gyro is explicitly OFF and feedforward unavailable (false, zeros).
 
 Terminal 1:
 
-```bash
-.venv/bin/python examples/control_client.py --mode measurements --output outputs/measurement_client_NEW
+```shell
+python examples/control_client.py --mode measurements --output outputs/measurement_client_NEW
 ```
 
 Wait for READY. Terminal 2, promptly:
 
-```bash
-.venv/bin/python scripts/run_example.py single_drone --tracker-input measurements --headless --quit --duration 15 --output outputs/measurement_rig_NEW
+```shell
+python scripts/run_example.py single_drone --tracker-input measurements --headless --quit --duration 15 --output outputs/measurement_rig_NEW
 ```
 
 The client prints phase transitions in **simulation seconds relative to first

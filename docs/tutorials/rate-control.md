@@ -1,7 +1,7 @@
 # Send direct joint rates
 
 Finish [base installation](../getting-started/installation.md), then open both
-terminals at the source directory and use its `.venv/bin/python`. This example
+terminals at the source directory and use its `python`. This example
 sends joint-rate requests directly, bypassing the measurement PID. Authority,
 input validation, timeout/decay, limits and physical motors still apply. OpenCV
 is not needed. The client receives gimbal state on 5714 and sends OP1 and tracker
@@ -10,14 +10,14 @@ people's processes running.
 
 Terminal 1:
 
-```bash
-.venv/bin/python examples/control_client.py --mode rates --output outputs/rate_client_NEW
+```shell
+python examples/control_client.py --mode rates --output outputs/rate_client_NEW
 ```
 
 After READY, Terminal 2:
 
-```bash
-.venv/bin/python scripts/run_example.py single_drone --tracker-input rates --headless --quit --duration 15 --output outputs/rate_rig_NEW
+```shell
+python scripts/run_example.py single_drone --tracker-input rates --headless --quit --duration 15 --output outputs/rate_rig_NEW
 ```
 
 Expected client exit 0, all checks true in control.json. Initially fresh rates
@@ -51,17 +51,17 @@ For ordinary interactive integration after this finite demo, start a new rate
 rig and a manual console in separate terminals, press T, wait for Tracker status,
 then use a third terminal (the CLI does not select authority):
 
-```bash
-.venv/bin/python scripts/eo_net_command_client.py move --pan 0.10 --tilt 0.04 --duration 1
-.venv/bin/python scripts/eo_net_command_client.py fov --camera 1 --degrees 60
-.venv/bin/python scripts/eo_net_command_client.py center
-.venv/bin/python scripts/eo_net_command_client.py stop
+```shell
+python scripts/eo_net_command_client.py move --pan 0.10 --tilt 0.04 --duration 1
+python scripts/eo_net_command_client.py fov --camera 1 --degrees 60
+python scripts/eo_net_command_client.py center
+python scripts/eo_net_command_client.py stop
 ```
 
 Wait for input-loss decay after MOVE; FOV slews to the allowed preset. Center
 uses the shortest forward heading. All three video streams continue. Finish
 with **Space STOP in the manual console**, then Q, then Ctrl+C in the owned
-launcher (or its finite quit). The CLI persists sequence in /tmp per checkout
+launcher (or its finite quit). The CLI persists sequence in the system temporary folder per checkout
 name: --reset-sequence is safe only after rig restart. Coordinate one tracker
 writer; don't alternate independent writers with incompatible seq counters.
 No configuration changes need restore. To use EOM2 later restart with

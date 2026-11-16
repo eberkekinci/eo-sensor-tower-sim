@@ -14,16 +14,18 @@ failed 30-minute pacing gate. See [compatibility and limits](docs/known_issues.m
 
 1. [Install a clone or Git-free source archive](docs/getting-started/installation.md).
    Use one checkout-local editable `.venv`; the tracker extra is optional.
-   Tested platform: Ubuntu 24.04 x86-64 / Python 3.12. Official Webots R2025a
-   must meet the [inclusive minimum-commit policy](docs/runtime.md).
+   Platforms: Ubuntu 24.04 x86-64 (reference, timing-certified) and Windows 10/11
+   x64 (supported; Webots runtime unverified, timing non-certifying), Python 3.12.
+   Official Webots R2025a must meet the [inclusive minimum-commit policy](docs/runtime.md).
+   Commands assume the checkout's `.venv` is activated.
 2. [Run, operate and safely stop an example](docs/getting-started/first-run.md).
    After installation/configuration/build, use two terminals at the source root:
 
-   ```bash
+   ```shell
    # Terminal 1
-   .venv/bin/python scripts/run_example.py single_drone --duration 60 --quit
+   python scripts/run_example.py single_drone --duration 60 --quit
    # Terminal 2
-   .venv/bin/python scripts/manual_console.py
+   python scripts/manual_console.py
    ```
 
    Wait for connected status. Arrow keys nudge, C centers, Space stops, Q stops

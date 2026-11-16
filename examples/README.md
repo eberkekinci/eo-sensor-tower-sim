@@ -1,7 +1,7 @@
 # Focused external integration examples
 
 These finite clients use the base editable installation; no OpenCV or Webots
-device/Controller import is needed. Use the source root and `.venv/bin/python`.
+device/Controller import is needed. Use the source root and `python`.
 Start the client before its matching finite rig. They refuse existing outputs.
 
 | Example | Walkthrough / purpose |

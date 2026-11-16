@@ -9,7 +9,7 @@ library is needed for the synthetic examples.
 The copyable sources are [receive_streams.py](../../examples/receive_streams.py),
 [control_client.py](../../examples/control_client.py) and their small
 [client_common.py](../../examples/client_common.py) helpers. Run from the source
-root with its `.venv/bin/python`; edit a private copy and coordinate endpoints,
+root with its `python`; edit a private copy and coordinate endpoints,
 never start two consumers/writers on the same stream.
 
 To build a client, work through these interfaces in order:

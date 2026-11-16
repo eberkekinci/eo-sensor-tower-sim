@@ -24,6 +24,19 @@ production-gimbal fidelity and realistic aircraft/autonomous-driving control
 are outside scope. The city example uses the existing stock Webots/SUMO traffic
 fixture.
 
+### Platforms
+
+Ubuntu 24.04 x86-64 and Windows 10/11 x64 are supported from one codebase with
+the same commands. Every project script is Python and must run on both systems;
+platform differences live in `eo_runtime.host`, and shell, batch or PowerShell
+twins are not added. Each system builds and loads its own native bridge format.
+Ubuntu is the timing reference: the kernel UDP arrival-spacing gate needs Linux
+receive timestamps, so timing acceptance is certified on Ubuntu only and Windows
+timing evidence is non-certifying. Windows pacing processes use the
+high-resolution performance counter and request 1 ms timer resolution. Windows
+build and tests run in CI; its Webots runtime paths remain unverified until a
+Webots CI job or a Windows workstation confirms them.
+
 ### Example applications
 
 The manual console and optional OpenCV tracker live in example_apps/manual_control/

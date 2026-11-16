@@ -26,6 +26,33 @@ measurements are not results for every binary/GPU/workstation. Run affected loca
 checks after changing installations. Loopback results do not certify an external
 network's spacing or an external tracker. Use embedded timestamps and sequences.
 
+### Windows
+
+Windows 10/11 x64 is supported with the same Python commands as Ubuntu; there
+are no per-platform scripts. Its current limits:
+
+- **Webots runtime unverified.** The native build (MSVC), CTest suites and
+  Python tests run in Windows CI. Locating, launching and stopping Webots has not
+  yet been verified against a real Windows installation, and neither have
+  controllers, the SUMO city or the asset cache path. That covers
+  `msys64\mingw64\bin\webots.exe`, the Python preference read from the
+  registry, and the `%LOCALAPPDATA%\Cyberbotics\Webots\cache\assets` cache.
+  A nightly Webots CI job will verify these paths.
+- **Timing evidence is non-certifying.** The wire-arrival acceptance gate needs
+  Linux `SO_TIMESTAMPNS` kernel receive timestamps, so `eo_net_monitor.py`
+  refuses `--kernel-timestamps` on Windows and records user-space arrival times
+  instead. Certify pacing on Ubuntu.
+- **Timer resolution.** Pacing uses QueryPerformanceCounter (Python 3.12's
+  Windows `time.monotonic` ticks only every ~15.6 ms). Webots controllers, the
+  monitor and the tracker also request a 1 ms system timer with
+  `timeBeginPeriod(1)`. Windows 11 may still throttle a process whose window is
+  minimized or hidden.
+- **Stopping a run.** Ctrl+C sends CTRL_BREAK to the simulator's process group.
+  If Webots does not exit within 15 seconds, the launcher ends its whole process
+  tree so controllers are not left running.
+- **Manual console.** Windows reports no modifiers on arrow keys; reach the
+  Shift tier through upper-case I/J/K/L. Esc stops, as on Ubuntu.
+
 ## City traffic and pedestrians
 
 The default city scene caps active SUMO cars at ten, retains five stock model

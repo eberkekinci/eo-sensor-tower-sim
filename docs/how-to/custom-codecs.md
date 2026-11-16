@@ -10,22 +10,25 @@ Run serially with no other consumers/console/rig on default ports.
 Use a new **disposable source copy** so the main config stays unchanged. From
 your normal source root:
 
-```bash
-.venv/bin/python examples/codec_fixture.py prepare outputs/codec_fixture_NEW
+```shell
+python examples/codec_fixture.py prepare outputs/codec_fixture_NEW
 cd outputs/codec_fixture_NEW
-python3 -m venv .venv
-.venv/bin/python -m pip install -e .
-.venv/bin/python scripts/configure.py --webots-home /usr/local/webots
-.venv/bin/python scripts/build.py
-.venv/bin/python scripts/configure.py --check
+python -m venv .venv
+# Activate the fixture's own environment instead of the main one:
+# Ubuntu: source .venv/bin/activate    Windows: .venv\Scripts\Activate.ps1
+python -m pip install -e .
+python scripts/configure.py --webots-home /usr/local/webots
+python scripts/build.py
+python scripts/configure.py --check
 ```
 
-Use your actual Webots home if different. The fixture starts without .venv,
+Use your actual Webots home if different (for example `C:\Program Files\Webots`
+on Windows). The fixture starts without .venv,
 native build, generated assets or runtime receipt and owns its own setup.
 It copies local source customizations without Git; it is **not an exporter** and
 does not relax reviewed-source distribution policy. It records an exact backup
 and hash in its ignored .local/codec_tutorial. Keep all next terminals' CWD in
-this fixture and use its `.venv/bin/python`.
+this fixture and use its `python`.
 
 The helper changes exactly these two selections in its config/network.yaml:
 
@@ -54,14 +57,14 @@ Use --tracker-input rates so ERAT reaches that adapter.
 First verify actual encoder/decoder peers, three full cameras and unchanged
 non-LRF formats. Terminal A in fixture:
 
-```bash
-.venv/bin/python examples/receive_streams.py --lrf-codec elrf --output outputs/custom_receive_NEW
+```shell
+python examples/receive_streams.py --lrf-codec elrf --output outputs/custom_receive_NEW
 ```
 
 Wait READY, Terminal B:
 
-```bash
-.venv/bin/python scripts/run_example.py single_drone --tracker-input rates --headless --quit --duration 8 --output outputs/custom_stream_rig_NEW
+```shell
+python scripts/run_example.py single_drone --tracker-input rates --headless --quit --duration 8 --output outputs/custom_stream_rig_NEW
 ```
 
 Expect every receiver check true: 200 complete/matched frames per camera, exact
@@ -71,14 +74,14 @@ Unit tests additionally verify fallback bytes equal EOT1 byte for byte.
 
 After both exit, run live custom-command safety. Terminal A:
 
-```bash
-.venv/bin/python examples/control_client.py --mode custom-rates --output outputs/custom_control_NEW
+```shell
+python examples/control_client.py --mode custom-rates --output outputs/custom_control_NEW
 ```
 
 Wait READY, Terminal B:
 
-```bash
-.venv/bin/python scripts/run_example.py single_drone --tracker-input rates --headless --quit --duration 15 --output outputs/custom_control_rig_NEW
+```shell
+python scripts/run_example.py single_drone --tracker-input rates --headless --quit --duration 15 --output outputs/custom_control_rig_NEW
 ```
 
 Expected every control check true: Manual ignores, explicit Tracker applies
@@ -92,9 +95,9 @@ evidence; client cleanup sends OP1 STOP and hard loss still decays.
 
 Stop both fixture processes before restoring. From fixture root:
 
-```bash
-.venv/bin/python examples/codec_fixture.py restore .
-.venv/bin/python examples/receive_streams.py --lrf-codec eot1 --output outputs/restored_receive_NEW
+```shell
+python examples/codec_fixture.py restore .
+python examples/receive_streams.py --lrf-codec eot1 --output outputs/restored_receive_NEW
 ```
 
 In another fixture terminal run the eight-second rig again with a fresh output;

@@ -7,9 +7,9 @@ using its editable `.venv`:
 
 | Example | Command | Scene |
 |---|---|---|
-| Single target | `.venv/bin/python scripts/run_example.py single_drone` | One animated aircraft making a deterministic lateral pass |
-| Aircraft fleet | `.venv/bin/python scripts/run_example.py multi_drone` | Slow orbit, counter-rotating fast orbit, and repeated dive/climb |
-| City traffic | `.venv/bin/python scripts/run_example.py moving_cars` | Stock city roads/buildings, seeded SUMO cars, six walking pedestrians, stationary airborne reference |
+| Single target | `python scripts/run_example.py single_drone` | One animated aircraft making a deterministic lateral pass |
+| Aircraft fleet | `python scripts/run_example.py multi_drone` | Slow orbit, counter-rotating fast orbit, and repeated dive/climb |
+| City traffic | `python scripts/run_example.py moving_cars` | Stock city roads/buildings, seeded SUMO cars, six walking pedestrians, stationary airborne reference |
 
 The launcher defaults to 1,800 simulation seconds, then pauses. Add `--quit`
 to close Webots automatically or `--headless --quit --duration 8` for a short
@@ -42,9 +42,9 @@ The shipped examples have already been checked visually in Webots. Recheck the
 views when you change a world, sensor placement or visible behavior; prose and
 packaging edits do not change those views. For a changed world, use:
 
-```bash
-.venv/bin/python scripts/run_example.py moving_cars --duration 60
-.venv/bin/python scripts/manual_console.py
+```shell
+python scripts/run_example.py moving_cars --duration 60
+python scripts/manual_console.py
 ```
 
 The second command runs in another terminal at the same source root. In Webots inspect the

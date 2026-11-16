@@ -6,6 +6,12 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- Added native Windows 10/11 x64 support alongside Ubuntu from one codebase.
+  scripts/build.py replaces the shell build scripts and builds the bridge in each
+  system's own format (eo_net_bridge.dll / libeo_net_bridge.so). Setup, launch,
+  monitoring and clients route OS differences through eo_runtime.host. Windows
+  CI covers the MSVC build and the tests. Ubuntu remains the timing-certification
+  platform, and the Windows Webots runtime is still unverified.
 - Preserved engineering lessons from the original workspace and restored declared
   world-asset checks before simulator launch, with offline-cache diagnostics.
 - Reorganized shared eo_* packages under src/, kept stable Webots/public command

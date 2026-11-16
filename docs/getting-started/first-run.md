@@ -1,15 +1,15 @@
 # First run and safe shutdown
 
 Complete [installation](installation.md) first. All terminals below must use the
-same source root as their working directory and `.venv/bin/python` interpreter.
+same source root as their working directory and `python` interpreter.
 You can also run the commands from another directory using absolute script
 paths. A relative `--output` path is resolved from the directory you run it in.
 
 ## Terminal 1: simulator
 
-```bash
-.venv/bin/python scripts/preflight.py run single_drone
-.venv/bin/python scripts/run_example.py single_drone --duration 60 --quit
+```shell
+python scripts/preflight.py run single_drone
+python scripts/run_example.py single_drone --duration 60 --quit
 ```
 
 Expected: preflight reports the actual Webots identity, then the launcher prints
@@ -28,9 +28,9 @@ continues after STOP, inspect the run log before continuing.
 
 Open this terminal promptly while the finite run is active:
 
-```bash
-.venv/bin/python scripts/preflight.py manual
-.venv/bin/python scripts/manual_console.py
+```shell
+python scripts/preflight.py manual
+python scripts/manual_console.py
 ```
 
 Expected: the terminal shows the stable information area and updating connected
