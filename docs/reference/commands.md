@@ -12,6 +12,7 @@ owns units, ports and application semantics. A successful send is not an ACK.
 |---|---|---|
 | scripts/configure.py | --webots-home PATH; --webots-source PATH for offline ancestry; --check for offline receipt validation | Verify actual eligible runtime; setup writes .local/runtime.json and generated aircraft. Omitted home reuses an existing local receipt; first setup requires --webots-home. [Runtime](../runtime.md) |
 | scripts/preflight.py | setup, build, check, run NAME, manual, tracker; --config PATH only for tracker; --timing-profile baseline_25fps or camera_50fps | Operation-specific prerequisites, no scene launch. NAME only belongs to run. Port checks are snapshots |
+| scripts/check_world_assets.py | WORLD... (all non-hidden checkout worlds if omitted); --no-network; --cache-dir PATH; --webots-home PATH; --timeout seconds; --write-json NEW_FILE | Declared local/remote PROTO availability, no cache writes; exits 0 OK, 1 unavailable, 2 invalid request. [Asset check](../how-to/check-world-assets.md) |
 | scripts/build.py | --jobs N (4, positive) | Release builds in build/udp_rtp and build/eo_net_bridge; runs both native CTest suites |
 | -m unittest discover -s tests -v | Normal suite | Git-independent source/runtime tests. Optional app modules skip without tracker extra; skips are not tracker validation |
 

@@ -122,6 +122,9 @@ checks. Distributor validation is a separate explicit maintainer operation:
 retain Git-based reviewed-source enumeration, the release allowlist, omission
 rules and the three explicitly named built-in worlds. Export must fail on
 unreviewed source, including an ordinary new world; never silently omit it.
+Run preflight checks declared world/local-PROTO dependencies against local
+files, the Webots cache or HTTP availability before creating run outputs. This
+does not certify nested remote meshes/textures or scene completeness.
 Preflight checks prerequisites for the selected operation before scene/app
 startup and preserves unrelated process/port owners. One checkout-local editable
 installation remains required; no manual environment exports are needed.

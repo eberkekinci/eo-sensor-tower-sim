@@ -66,7 +66,7 @@ class PreflightTests(unittest.TestCase):
                     op = json.loads((root / "config/operator.json").read_text())
                     op["port"] = owner.getsockname()[1]
                     (root / "config/operator.json").write_text(json.dumps(op))
-                    with patch.object(preflight, "require_native"), self.assertRaisesRegex(ValueError, "Preserve its owner"):
+                    with patch.object(preflight, "require_world_assets"), patch.object(preflight, "require_native"), self.assertRaisesRegex(ValueError, "Preserve its owner"):
                         preflight.check_run(root, "single_drone")
                     self.assertEqual(owner.getsockname()[1], op["port"])
                 self.assertFalse((root / "outputs").exists())
@@ -80,6 +80,7 @@ class PreflightTests(unittest.TestCase):
             (root / "protos/generated/AnimatedMavic.proto").touch()
             with patch.object(configure, "read_local", return_value={"webots_home":"/unused"}), \
                     patch.object(preflight, "check_controller_python"), \
+                    patch.object(preflight, "require_world_assets"), \
                     patch.object(preflight, "require_native"), patch.object(preflight, "require_free_endpoints"):
                 for profile in ("baseline_25fps", "camera_50fps"):
                     with self.subTest(profile=profile):

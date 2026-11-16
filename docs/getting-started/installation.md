@@ -86,6 +86,7 @@ fingerprints. Do not copy or edit the receipt to bypass verification.
 .venv/bin/python scripts/build.py
 .venv/bin/python scripts/preflight.py check
 .venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python scripts/check_world_assets.py worlds/single_drone.wbt
 .venv/bin/python scripts/preflight.py run single_drone
 ```
 
@@ -94,6 +95,9 @@ then `Preflight OK: run single_drone` with the actual Webots version/home.
 Without the optional tracker extra, its OpenCV/UI modules explicitly skip;
 this is base validation, not tracker certification. Normal checks validate source
 and runtime behavior without applying distribution policy to your local worlds.
+Run preflight also checks declared world assets against local files, the Webots
+cache or HTTP availability. A cold cache may need network access when Webots
+loads the scene; see [offline checks and recovery](../how-to/check-world-assets.md).
 Preflight never starts Webots. Port checks are snapshots, and launchers recheck
 their own endpoints before starting. Continue to [first run](first-run.md).
 

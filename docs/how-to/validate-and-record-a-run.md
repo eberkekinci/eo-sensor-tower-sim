@@ -9,6 +9,8 @@ one receiver; close only clients you own that conflict with its
 
 ## Capture a finite baseline
 
+Finish `.venv/bin/python scripts/preflight.py run single_drone` before starting
+the finite receiver, especially with a cold [asset cache](check-world-assets.md).
 Choose unused paths for each attempt. Terminal 1, receiver first:
 
 ```bash

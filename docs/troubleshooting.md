@@ -41,12 +41,20 @@ an installation. See [runtime setup](runtime.md).
 **Ancestry metadata unavailable or stale.** First-time verification of a later
 build needs upstream metadata or `--webots-source /path/to/webots-source-checkout`
 containing both commits. Retry setup after a network/rate-limit error. Once
-configured, checks and launches are offline. A changed binary or minimum needs
+configured, runtime-identity checks are offline; scene assets must also be
+cached for an offline launch. A changed binary or minimum needs
 fresh setup; a newer date alone is not proof of compatibility.
 
 **Generated Mavic missing.** Run `.venv/bin/python scripts/configure.py`. On the first
 installation it may need network access to fetch the checksum-pinned Webots
 asset. A digest mismatch is fatal.
+
+**Missing ground, falling vehicle, absent nodes or asset preflight failure.** Run
+`.venv/bin/python scripts/check_world_assets.py worlds/single_drone.wbt --no-network`
+with the affected world path. Read each missing dependency and its consequence.
+A missing stock Floor can remove collision ground. See [asset checks](how-to/check-world-assets.md)
+for connected/offline recovery and the checker's limits. Inspect Webots/controller
+logs even after a passing availability check.
 
 **Native bridge missing.** From the source root run `.venv/bin/python scripts/build.py`.
 Inspect CMake/compiler diagnostics; do not select the pure-Python backend for

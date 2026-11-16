@@ -57,7 +57,7 @@ class ProjectLayoutTests(unittest.TestCase):
 
     def test_public_commands_work_outside_checkout_without_pythonpath(self):
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")}
-        for script in ("check_scenario_run", "preflight", "configure", "build", "run_example", "manual_console", "eo_net_monitor",
+        for script in ("check_world_assets", "check_scenario_run", "preflight", "configure", "build", "run_example", "manual_console", "eo_net_monitor",
                        "eo_net_command_client", "scaffold_world", "run_example_tracker",
                        "package_release", "compute_viewpoint", "generate_timing_profile_world",
                        "build_animated_mavic", "probe_moving_cars_control",

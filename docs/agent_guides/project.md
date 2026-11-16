@@ -22,3 +22,8 @@ Do not use subagents or create/push a remote without explicit authorization.
 
 Procedures: [new world](new_world.md), [new target](new_target.md),
 [custom codec](custom_codec.md), and [release validation](validation.md).
+
+Before revisiting timing, rendering, transforms or asset loading, read
+[engineering lessons](../reference/engineering-lessons.md) and
+[current handoff](current_state.md). Historical archives preserve evidence;
+current requirements supersede their old paths, exact build pins and emitter policy.

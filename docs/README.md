@@ -9,6 +9,7 @@ the source directory using its `.venv`.
 - [Choose an example](examples.md): single aircraft, three aircraft, or stock SUMO city.
 - [Operate the tower](tutorials/operate-the-tower.md) with the [manual app](../example_apps/manual_control/README.md).
 - [Install/use/reconnect the optional tracker](tutorials/example-tracker.md).
+- [Check declared world assets](how-to/check-world-assets.md), including offline cache checks.
 - [Record and check outputs](how-to/validate-and-record-a-run.md).
 - [Command reference](reference/commands.md), [troubleshooting](troubleshooting.md).
 
@@ -43,6 +44,7 @@ the source directory using its `.venv`.
 | Replacement codec interfaces | [Codec API](reference/codec-api.md) |
 | Eligible vs measured simulator builds | [Runtime compatibility](runtime.md) |
 | Platforms, experimental profile and model limits | [Known limits](known_issues.md) |
+| Decisions and past failure mechanisms | [Engineering lessons](reference/engineering-lessons.md) |
 | Numerical checks and measured timing | [Validation](validation.md) |
 | Baseline invariants | [Requirements](requirements.md) |
 | External assets / source license / citation | [Provenance](asset_provenance.md), [licensing](licensing.md), [CITATION.cff](../CITATION.cff) |

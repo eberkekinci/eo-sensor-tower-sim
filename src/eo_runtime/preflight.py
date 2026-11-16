@@ -14,6 +14,8 @@ import socket
 import subprocess
 import sys
 
+from eo_runtime.assets import require_world_assets
+
 
 def require_free_endpoints(endpoints: list[tuple[str, int]], kind: int = socket.SOCK_DGRAM) -> None:
     probes = []
@@ -116,6 +118,7 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
     fleet = load_fleet(root, example)
     validate_world_bindings(world, example, tuple(member.def_name for member in fleet.members))
     validate_pan_world(root, operator, example)
+    assets = require_world_assets(root, [world], webots_home=Path(local["webots_home"]))
     if network.backend == "udp_rtp":
         require_native(Path(network.backend_settings["library_path"]))
     elif network.video:
@@ -128,7 +131,7 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
     pedestrians = load_pedestrians(scenario) if traffic is not None else None
     sumo = check_sumo_runtime(Path(local["webots_home"]), traffic["traci_port"]) if traffic else None
     return dict(local=local, source_world=world, scenario_config=scenario,
-                traffic=traffic, pedestrians=pedestrians, sumo=sumo)
+                traffic=traffic, pedestrians=pedestrians, sumo=sumo, assets=assets)
 
 
 def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fps") -> None:

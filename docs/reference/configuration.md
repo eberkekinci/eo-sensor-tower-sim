@@ -48,6 +48,8 @@ are explicit without repeating them hundreds of times.
 | OP | src/eo_operator/config.py → eo_operator.control/source and manual_control.app; startup on both sides, runtime OP1 requests; restart rig + console | test_manual_console/test_continuous_pan + real STOP/barrier/nudge/lease checks; continuous_pan requires world stops |
 | T | src/eo_tracking/config.py → shared control/PID/MeasurementProducer; restart rig and producer/app readers | tracking-control.md §9 defines types/defaults/effects; test_tracking_control/test_tracking_offsets; no Webots mirror |
 | TP | src/eo_acquisition/timing_profiles.py → acquisition private overlay, world_generation.generate_world, pacer/emitter overrides and tracker config; restart rig/apps | test_timing_profiles/test_preflight; only baseline_25fps and experimental camera_50fps exposed by launcher |
+| ASSET | src/eo_runtime/assets.py at run preflight or standalone check | Restart the check/launcher; finite HTTP timeout only, no simulation timing or Webots mirror; test_world_assets |
+| ASSET | src/eo_runtime/assets.py, startup preflight and standalone check | reread at each check/launch; no simulation-loop work; test_world_assets covers cache/HTTP/failure paths |
 | B | src/eo_runtime/build_policy.py + eo_cli/configure.py verify installed identity/ancestry, local receipt; rerun configure + affected runtime tests | test_build_identity/test_preflight; runtime.md owns compatibility; simulator display label is separate |
 | W | src/eo_runtime/wall_pacer.py load_pacer_config → scene.SceneSupervisor; restart rig | test_wall_pacer, recorded actual pacing, capacity and full 120/600/1800 s gate after timing changes |
 | S | tools/validation/score_moving_cars_pacing.py and eo_cli/eo_net_monitor.py read scoring policy | restart scorer/monitor after edit; does not control physics; keep the acceptance limits unchanged |
@@ -775,3 +777,12 @@ are validating a model change.
 
 Follow [change and restore configuration](../how-to/change-configuration.md) to
 check that an edit takes effect and restore the original files afterward.
+
+### config/assets.json
+
+Startup dependency probes; see [asset checking](../how-to/check-world-assets.md).
+
+| Key | Type; default | Units / valid domain | Application | Webots mirror |
+|---|---|---|---|---|
+| `schema_version` | integer; `1` | exactly 1 | ASSET: asset-check configuration format | —; strict loader |
+| `network_timeout_s` | number; `6.0` | seconds, finite (0, 30] | ASSET: per-operation HTTP timeout; standalone --timeout overrides it | —; no simulation timing effect |

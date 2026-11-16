@@ -6,6 +6,8 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- Preserved engineering lessons from the original workspace and restored declared
+  world-asset checks before simulator launch, with offline-cache diagnostics.
 - Reorganized shared eo_* packages under src/, kept stable Webots/public command
   entry points, and grouped scenario configuration under config/scenarios/.
 - Packaged the existing manual console and optional OpenCV tracker as external

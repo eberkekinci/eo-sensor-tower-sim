@@ -21,7 +21,7 @@ class AuthoringTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / "config/scenarios").mkdir(parents=True)
-        for name in ("gimbal.yaml", "network.yaml", "operator.json", "pipeline.yaml",
+        for name in ("assets.json", "gimbal.yaml", "network.yaml", "operator.json", "pipeline.yaml",
                      "propeller_animation.json", "runtime.json", "sensors.yaml",
                      "simulation.yaml", "timing_profiles.yaml", "tracking_control.json",
                      "scenarios/single_drone.yaml", "scenarios/multi_drone.yaml",
@@ -47,6 +47,7 @@ class AuthoringTests(unittest.TestCase):
         self.scenario.write_text(yaml.safe_dump(data))
         with patch.object(configure, "read_local", return_value={"webots_home":"/eligible"}), \
                 patch.object(preflight, "check_controller_python"), \
+                patch.object(preflight, "require_world_assets"), \
                 patch.object(preflight, "require_native"), \
                 patch.object(preflight, "require_free_endpoints"), \
                 patch.object(run_example, "check_sumo_runtime", return_value={"home":"/sumo"}) as sumo:

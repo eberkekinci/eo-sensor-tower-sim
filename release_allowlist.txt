@@ -95,3 +95,8 @@ CHANGELOG.md
 docs/reference/commands.md
 docs/how-to/validate-and-record-a-run.md
 docs/contributing/release-validation.md
+
+# Migration closeout: reviewed engineering lessons, asset recovery and current handoff.
+docs/reference/engineering-lessons.md
+docs/how-to/check-world-assets.md
+docs/agent_guides/current_state.md
