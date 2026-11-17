@@ -48,6 +48,56 @@ def lacks_encoding(call: ast.Call) -> bool:
     return False
 
 
+CSV_CALLS = {"reader", "writer", "DictReader", "DictWriter"}
+
+
+def _walk_scope(scope: ast.AST):
+    """Nodes of one function (or module) body, without nested functions."""
+    pending = list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            pending.extend(ast.iter_child_nodes(node))
+
+
+def _is_open(node: ast.AST) -> bool:
+    return isinstance(node, ast.Call) and (
+        (isinstance(node.func, ast.Name) and node.func.id == "open")
+        or (isinstance(node.func, ast.Attribute) and node.func.attr == "open"))
+
+
+def csv_files_without_newline(tree: ast.AST) -> list[int]:
+    """Lines where a csv reader/writer gets a file opened without newline=.
+
+    The csv module writes its own \\r\\n row ends; without newline="" Windows text
+    mode turns them into \\r\\r\\n, which reads back as a blank line per row.
+    Handles are matched by name within each function body (or the module body).
+    """
+    lines = set()
+    scopes = [node for node in ast.walk(tree)
+              if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef))]
+    for scope in scopes:
+        opened: dict[str, list[ast.Call]] = {}
+        for node in _walk_scope(scope):
+            if isinstance(node, (ast.With, ast.AsyncWith)):
+                for item in node.items:
+                    if item.optional_vars is not None and _is_open(item.context_expr):
+                        opened.setdefault(ast.unparse(item.optional_vars), []).append(item.context_expr)
+            elif isinstance(node, ast.Assign) and len(node.targets) == 1 and _is_open(node.value):
+                opened.setdefault(ast.unparse(node.targets[0]), []).append(node.value)
+        for node in _walk_scope(scope):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "csv"
+                    and node.func.attr in CSV_CALLS and node.args):
+                continue
+            handle = node.args[0]
+            sources = [handle] if _is_open(handle) else opened.get(ast.unparse(handle), [])
+            if any(not any(keyword.arg == "newline" for keyword in call.keywords) for call in sources):
+                lines.add(node.lineno)
+    return sorted(lines)
+
+
 class PortabilityTests(unittest.TestCase):
     def test_text_files_are_read_and_written_with_an_explicit_encoding(self):
         offenders = []
@@ -76,6 +126,30 @@ class PortabilityTests(unittest.TestCase):
         self.assertTrue(flagged("(root / 'x.csv').open()"))
         self.assertFalse(flagged("self.consumer.open()"))
 
+
+    def test_csv_files_are_opened_with_newline_disabled(self):
+        offenders = []
+        for directory in CODE:
+            for path in sorted((ROOT / directory).rglob("*.py")):
+                relative = path.relative_to(ROOT)
+                if any(part.startswith(".") or part == "__pycache__" for part in relative.parts):
+                    continue
+                tree = ast.parse(path.read_text(encoding="utf-8"), str(relative))
+                offenders += [f"{relative.as_posix()}:{line}" for line in csv_files_without_newline(tree)]
+        self.assertEqual(offenders, [], 'open csv files with newline="" (Windows doubles the row ends)')
+
+    def test_the_checker_recognizes_csv_files_without_newline(self):
+        def flagged(source: str) -> bool:
+            return bool(csv_files_without_newline(ast.parse(source)))
+        self.assertTrue(flagged("with path.open('w', encoding='utf-8') as f:\n    csv.writer(f)"))
+        self.assertTrue(flagged("def f():\n    self.h = open(p, 'w', encoding='utf-8')\n    w = csv.DictWriter(self.h, fields)"))
+        self.assertTrue(flagged("csv.reader(open(p, encoding='utf-8'))"))
+        self.assertFalse(flagged("with path.open('w', encoding='utf-8', newline='') as f:\n    csv.writer(f)"))
+        self.assertFalse(flagged("def f(handle):\n    csv.reader(handle)"))
+        self.assertFalse(flagged("with path.open(encoding='utf-8') as f:\n    f.read()"))
+        # The same name in another function is a different handle.
+        self.assertFalse(flagged("def a():\n    with p.open('w', encoding='utf-8') as h:\n        h.write('x')\n"
+                                 "def b():\n    with p.open(encoding='utf-8', newline='') as h:\n        csv.reader(h)"))
 
 if __name__ == "__main__":
     unittest.main()

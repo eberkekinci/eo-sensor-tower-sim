@@ -20,7 +20,9 @@ class ProjectLayoutTests(unittest.TestCase):
     def test_grouped_and_legacy_scenarios_use_the_same_loader_and_reject_both(self):
         source = ROOT / "config/scenarios/single_drone.yaml"
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            # Resolved like scenario_path's result: a Windows TEMP may be an
+            # 8.3 short name (C:\\Users\\RUNNER~1\\...) that resolve() expands.
+            root = Path(temporary).resolve()
             (root / "config/scenarios").mkdir(parents=True)
             legacy = root / "config/custom.yaml"
             current = root / "config/scenarios/custom.yaml"

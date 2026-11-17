@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 from eo_runtime.paths import set_project_root
 set_project_root(ROOT)
 
+from eo_runtime.host import monotonic_ns as host_monotonic_ns  # noqa: E402
 from eo_pipeline.emitter import (  # noqa: E402
     STACKED_PAIR_SHORT_FRACTION,
     EmitterConfig,
@@ -126,7 +127,9 @@ class EmitterReleaseSpacing(unittest.TestCase):
         first = self.EPOCH_STEP if epoch_step is None else epoch_step
         recorder = ReleaseRecorder()
         emitter = PacedEmitter(make_config(), recorder)
-        epoch_ns = time.monotonic_ns()
+        # The emitter's own clock: QPC on Windows, where time.monotonic is a
+        # different, 15.6 ms clock with its own origin.
+        epoch_ns = host_monotonic_ns()
         emitter.start(epoch_ns, epoch_step_index=first)
         try:
             for offset in range(self.STEPS):
@@ -135,7 +138,7 @@ class EmitterReleaseSpacing(unittest.TestCase):
                 # on its deadline plus the step's own duration.
                 delay_ns = int((late_ms if offset % every == 0 else 0.3) * NS_PER_MS)
                 target_ns = epoch_ns + offset * PERIOD_NS + delay_ns
-                remaining = target_ns - time.monotonic_ns()
+                remaining = target_ns - host_monotonic_ns()
                 if remaining > 0:
                     time.sleep(remaining / 1_000_000_000.0)
                 emitter.submit(index, [f"sample-{index}"])

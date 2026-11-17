@@ -449,6 +449,7 @@ class DisplayTest(unittest.TestCase):
                          "[WARNING] manual: stale sequence")
         self.assertIn("manual: stale sequence", output.getvalue())
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via msvcrt")
     def test_split_utf8_character_preserves_following_arrow(self):
         import pty
         master, slave = pty.openpty()
@@ -464,6 +465,7 @@ class DisplayTest(unittest.TestCase):
             terminal.close()
             os.close(master)
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via msvcrt")
     def test_malformed_utf8_does_not_swallow_stop(self):
         import pty
         master, slave = pty.openpty()

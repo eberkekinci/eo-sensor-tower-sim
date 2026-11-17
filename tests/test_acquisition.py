@@ -588,7 +588,7 @@ class DiagnosticLogTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "diagnostics.csv"
             log.write_csv(path)
-            with path.open(encoding="utf-8") as handle:
+            with path.open(encoding="utf-8", newline="") as handle:
                 rows = list(csv.DictReader(handle))
         self.assertEqual(rows[0]["stream"], dt.STREAM_LRF)
         self.assertEqual(rows[0]["seq"], "1")

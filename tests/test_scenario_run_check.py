@@ -29,13 +29,13 @@ class ScenarioRunCheckTests(unittest.TestCase):
             fields += [f"{label}_{axis}_m" for axis in "xyz"]
             fields += [f"{label}_r{i}c{j}" for i in range(3) for j in range(3)]
         self.truth = self.run / "ground_truth.csv"
-        with self.truth.open("w", encoding="utf-8") as f:
+        with self.truth.open("w", encoding="utf-8", newline="") as f:
             w=csv.DictWriter(f,fieldnames=fields);w.writeheader()
             for i in range(6):
                 row=dict.fromkeys(fields,0); row.update(sim_time_s=i*.008,target_x_m=18,target_z_m=3)
                 w.writerow(row)
         fields = ["stream","capacity","published","consumed","depth","high_water_mark","dropped_oldest","consumer_errors"]
-        with (self.run / "operator/queue_stats.csv").open("w", encoding="utf-8") as f:
+        with (self.run / "operator/queue_stats.csv").open("w", encoding="utf-8", newline="") as f:
             w=csv.DictWriter(f,fieldnames=fields);w.writeheader()
             for name in ("cam1_rgb","cam2_mono","cam3_mono","payload_imu","vehicle_imu","pan_tilt_state","gimbal_state","lrf_range"):
                 count=1 if name.startswith("cam") or name=="lrf_range" else 5
