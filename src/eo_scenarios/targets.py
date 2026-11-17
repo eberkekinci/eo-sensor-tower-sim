@@ -438,4 +438,4 @@ def load_fleet(project_root: Path, scenario_name: str = DEFAULT_SCENARIO) -> Fle
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as error:
         raise ScenarioConfigError(f"Cannot read {path}: {error}") from error
-    return build_fleet(_mapping(document, "document"), str(relative))
+    return build_fleet(_mapping(document, "document"), relative.as_posix())
