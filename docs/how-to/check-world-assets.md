@@ -39,7 +39,7 @@ configuration or report-file errors give exit 2. Omit the world arguments to
 check all non-hidden `.wbt` files in this checkout, including local worlds.
 
 The default cache is `~/.cache/Cyberbotics/Webots/assets` on Ubuntu and
-`%LOCALAPPDATA%\Cyberbotics\Webots\cache\assets` on Windows (unverified); filenames are
+`%LOCALAPPDATA%\Cyberbotics\Webots\cache\assets` on Windows; filenames are
 the SHA-1 of the full dependency URL. `--cache-dir PATH` inspects a different
 cache without modifying it. `webots://` references require `--webots-home PATH`
 for the standalone command; launch preflight uses its configured installation.

@@ -33,6 +33,14 @@ failed runs. Source exports intentionally exclude those archives and downloaded
 stock assets. Source installation uses this checkout's own editable environment,
 runtime receipt, generated aircraft and native build.
 
+Windows work continues on the `windows-support` branch. A 2017-era Windows 11
+PC with a per-user R2025a nightly (UCRT64 layout) and Python 3.14 completed
+setup, native build, tests, paced `single_drone`/`multi_drone` runs with
+complete received streams, and interactive console and tracker checks. The
+city runs below real time on that PC, and Ctrl+C shutdown is still unverified;
+see [known limits](../known_issues.md). Its run outputs stay in that PC's ignored
+`outputs/win_*` directories.
+
 Publishing requires a separate instruction. Do not initialize another repository,
 change visibility, tag a release or push new work without authorization for that
 operation. When a separate machine becomes available, finish the documented

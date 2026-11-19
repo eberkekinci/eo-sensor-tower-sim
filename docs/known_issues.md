@@ -31,13 +31,41 @@ network's spacing or an external tracker. Use embedded timestamps and sequences.
 Windows 10/11 x64 is supported with the same Python commands as Ubuntu; there
 are no per-platform scripts. Its current limits:
 
-- **Webots runtime unverified.** The native build (MSVC), CTest suites and
-  Python tests run in Windows CI. Locating, launching and stopping Webots has not
-  yet been verified against a real Windows installation, and neither have
-  controllers, the SUMO city or the asset cache path. That covers
-  `msys64\mingw64\bin\webots.exe`, the Python preference read from the
-  registry, and the `%LOCALAPPDATA%\Cyberbotics\Webots\cache\assets` cache.
-  A nightly Webots CI job will verify these paths.
+- **Webots runtime partly verified.** The native build (MSVC), CTest suites and
+  Python tests run in Windows CI. On a workstation with an installed R2025a
+  nightly (per-user install, UCRT64 layout `msys64\ucrt64\bin\webots.exe`),
+  setup, preflight and paced 120-second `single_drone` and `multi_drone` runs
+  (`--quit`) passed: controllers started and stopped cleanly, the run log was
+  captured, exact stream counts were delivered, and `examples/receive_streams.py`
+  rebuilt every frame without loss. The `moving_cars` city ran with SUMO 1.28.0
+  and shut down cleanly, but could not keep real time on that workstation (see
+  below). The Python preference registry location and the
+  `%LOCALAPPDATA%\Cyberbotics\Webots\cache\assets` cache path also matched.
+  The manual console (including Shift+arrow nudges) and the example tracker
+  also worked interactively on `multi_drone`. Ctrl+C shutdown is not yet
+  verified on Windows. A nightly Webots CI job will verify these paths.
+- **City capacity on older hardware.** On a 2017-era Windows PC (Ryzen 5 2600,
+  GTX 1060 6 GB), headless unpaced capacity was 1.84× real time for
+  `multi_drone` but 0.83× for `moving_cars` (camera-render steps 22 ms, other
+  steps 6.4 ms). Paced city runs there invalidate within about one simulation
+  second and continue unpaced. The limit was Webots' main thread on the CPU
+  (about 92% of one core) while the GPU was about 15% busy, so single-core CPU
+  speed matters more than the graphics card. Measure capacity before relying on
+  paced city runs on other hardware.
+- **Example tracker CSRT cost on older hardware.** On the same PC, the packaged
+  tracker's CSRT update took about 36 ms per 640×512 frame with its default
+  single OpenCV thread and 96 px box, nearly the whole 40 ms camera period.
+  Live measurement age reached 120–136 ms, close to the 160 ms limit. KCF took
+  about 3 ms and stayed one frame old. Press L or pass `--tracker kcf` on such
+  hardware; KCF is the tracker's existing alternative algorithm.
+- **Occasional Webots stall about 14 s into GUI runs (cause unknown).** Two of
+  four paced GUI runs showed a Webots main-thread stall at 13.9–14.0 s of
+  simulation time: 252 ms, which invalidated that run, and 30 ms. Controller
+  work stayed below 1 ms throughout. Candidates are window interaction (moving
+  or resizing a window suspends the application's event loop on Windows) and
+  Webots' own startup HTTPS requests (update check, telemetry), which logged a
+  `QSslSocket` warning in GUI runs but not in a headless run. Leave the Webots
+  window alone during timing runs.
 - **Timing evidence is non-certifying.** The wire-arrival acceptance gate needs
   Linux `SO_TIMESTAMPNS` kernel receive timestamps, so `eo_net_monitor.py`
   refuses `--kernel-timestamps` on Windows and records user-space arrival times
@@ -50,8 +78,10 @@ are no per-platform scripts. Its current limits:
 - **Stopping a run.** Ctrl+C sends CTRL_BREAK to the simulator's process group.
   If Webots does not exit within 15 seconds, the launcher ends its whole process
   tree so controllers are not left running.
-- **Manual console.** Windows reports no modifiers on arrow keys; reach the
-  Shift tier through upper-case I/J/K/L. Esc stops, as on Ubuntu.
+- **Manual console.** The console reads Win32 key events, so Shift+arrows
+  reach the fast tier as on Ubuntu (`msvcrt` would drop the modifier).
+  Upper-case I/J/K/L also work. Esc stops, as on Ubuntu. In the tracker window
+  Esc and Q quit the tracker instead, so keep STOP in the console window.
 
 ## City traffic and pedestrians
 

@@ -11,7 +11,18 @@ SHA-256 to identify the exact snapshot you ran.
   system's own format (eo_net_bridge.dll / libeo_net_bridge.so). Setup, launch,
   monitoring and clients route OS differences through eo_runtime.host. Windows
   CI covers the MSVC build and the tests. Ubuntu remains the timing-certification
-  platform, and the Windows Webots runtime is still unverified.
+  platform. On an installed Windows R2025a nightly, setup now finds the current
+  UCRT64 layout (msys64\ucrt64\bin\webots.exe, falling back to mingw64) and
+  configure/preflight pass. Windows webots.exe writes nothing to a file handle,
+  so the launcher now copies its output pipe into webots.log. Paced single_drone
+  and multi_drone runs then passed with complete received streams, and the
+  manual console and example tracker worked interactively. The city ran with
+  SUMO but below real time on the test workstation. Ctrl+C shutdown remains
+  unverified on Windows.
+- On Windows the manual console now reads Win32 console key events, so
+  Shift+arrow reaches the fast nudge tier; `msvcrt` had dropped the modifier.
+- Raised the common NumPy pin from 2.0.2 to 2.5.4, which has wheels for Python
+  3.12 through 3.14.
 - Preserved engineering lessons from the original workspace and restored declared
   world-asset checks before simulator launch, with offline-cache diagnostics.
 - Reorganized shared eo_* packages under src/, kept stable Webots/public command
