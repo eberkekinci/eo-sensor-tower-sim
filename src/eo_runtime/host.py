@@ -21,8 +21,9 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
-from typing import Mapping
+from typing import BinaryIO, Mapping
 
 
 def _platform(platform: str | None) -> str:
@@ -198,13 +199,59 @@ def force_process_tree_stop(process: subprocess.Popen) -> None:
                    capture_output=True, check=False)
 
 
+def simulator_output_needs_pipe(platform: str | None = None) -> bool:
+    """True where the simulator's console output must be read through a pipe.
+
+    Windows ``webots.exe`` is a launcher for ``webots-bin.exe``. It forwards
+    Webots and controller output through a pipe but writes nothing to a file
+    handle (checked against an installed R2025a nightly), so the launcher
+    copies the pipe into the log. Elsewhere Webots writes the log directly.
+    """
+    return is_windows(platform)
+
+
+def copy_pipe_to_file(pipe: BinaryIO, destination: BinaryIO) -> threading.Thread:
+    """Copy binary ``pipe`` into open binary ``destination`` on a daemon thread.
+
+    Each chunk is written and flushed as it arrives so the log stays live, and
+    the pipe is always drained so the simulator never blocks on its output.
+    The thread ends at end of file, or quietly if ``destination`` was closed
+    first because a straggling process held the pipe open.
+    """
+    def copy() -> None:
+        try:
+            while chunk := pipe.read1(65536):
+                destination.write(chunk)
+                destination.flush()
+        except (OSError, ValueError):
+            pass
+        finally:
+            pipe.close()
+
+    thread = threading.Thread(target=copy, name="simulator-output-copy", daemon=True)
+    thread.start()
+    return thread
+
+
 # --------------------------------------------------------------------------
-# Webots installation (Windows paths unverified)
+# Webots installation
 # --------------------------------------------------------------------------
 
+#: Windows Webots ships inside an MSYS2 tree. Current R2025a nightlies use the
+#: UCRT64 environment (checked against an installed nightly); older builds used
+#: MINGW64. Either is accepted, UCRT64 first.
+_WINDOWS_WEBOTS_BIN_DIRS = ("msys64/ucrt64/bin", "msys64/mingw64/bin")
+
+
 def webots_executable(home: Path, platform: str | None = None) -> Path:
+    """The Webots launcher under ``home``.
+
+    On Windows this is the first MSYS2 environment folder that holds
+    ``webots.exe``, or the current UCRT64 location when none does.
+    """
     if is_windows(platform):
-        return Path(home) / "msys64/mingw64/bin/webots.exe"
+        candidates = [Path(home) / folder / "webots.exe" for folder in _WINDOWS_WEBOTS_BIN_DIRS]
+        return next((path for path in candidates if path.is_file()), candidates[0])
     return Path(home) / "webots"
 
 
@@ -219,9 +266,14 @@ def is_webots_command(command: object) -> bool:
 
 
 def webots_fingerprint_files(home: Path, platform: str | None = None) -> tuple[Path, ...]:
-    """Installed binaries whose digests detect a changed installation."""
+    """Installed binaries whose digests detect a changed installation.
+
+    Like ``webots`` + ``bin/webots-bin`` on Linux, the Windows ``webots.exe``
+    is a small launcher for ``webots-bin.exe`` beside it, so both are recorded.
+    """
     if is_windows(platform):
-        return (webots_executable(home, platform),)
+        launcher = webots_executable(home, platform)
+        return (launcher, launcher.with_name("webots-bin.exe"))
     return (Path(home) / "webots", Path(home) / "bin/webots-bin")
 
 
@@ -357,8 +409,8 @@ def find_msvc(environ: Mapping[str, str] | None = None) -> Path | None:
 
 def build_tools_install_hint(platform: str | None = None) -> str:
     if is_windows(platform):
-        return ("install CMake (winget install Kitware.CMake) and Visual Studio 2022 Build Tools "
-                "with the 'Desktop development with C++' workload")
+        return ("install CMake (winget install Kitware.CMake) and Visual Studio 2022 or newer "
+                "(Build Tools or an IDE edition) with the 'Desktop development with C++' workload")
     if is_macos(platform):
         return "install CMake and the Xcode command line tools"
     return "on Ubuntu install cmake g++ make"

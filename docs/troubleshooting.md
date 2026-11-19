@@ -19,8 +19,8 @@ before opening a scene.
 
 **Missing native compiler/tools.** `preflight.py build` requires CMake 3.20+ and
 ctest everywhere. On Ubuntu it also requires make and a working C++20 compiler:
-install cmake g++ make. On Windows it requires a Visual Studio 2022 C++ toolset:
-install Build Tools with the *Desktop development with C++* workload, and CMake
+install cmake g++ make. On Windows it requires a Visual Studio 2022 or newer C++
+toolset: install Build Tools or an IDE edition with the *Desktop development with C++* workload, and CMake
 (`winget install Kitware.CMake`).
 
 **`python` not found or the wrong interpreter.** Activate this checkout's
@@ -50,7 +50,7 @@ video, metadata or payload-IMU ports.
 **Wrong or missing Webots build.** Use an official R2025a build containing the
 configured minimum commit or a descendant. On Ubuntu the system command must
 resolve to the selected home; on Windows the home must contain
-`msys64\mingw64\bin\webots.exe`. Its installed identity must match the version
+`msys64\ucrt64\bin\webots.exe` (`msys64\mingw64\bin` in older builds). Its installed identity must match the version
 output. Rerun `python scripts/configure.py --webots-home HOME` (for example
 `/usr/local/webots` or `C:\Program Files\Webots`) after changing an
 installation. See [runtime setup](runtime.md).

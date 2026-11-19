@@ -77,14 +77,16 @@ class BuildIdentityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, \
                 patch.object(host, "is_windows", lambda platform=None: True):
             home, executable = self.fake_home(temporary)
-            self.assertEqual(executable, home / "msys64/mingw64/bin/webots.exe")
+            self.assertEqual(executable, home / "msys64/ucrt64/bin/webots.exe")
+            executable.with_name("webots-bin.exe").write_bytes(b"binary")
             version = subprocess.CompletedProcess([], 0, f"Webots version: R2025a Nightly Build 29/9/2026 {MINIMUM}", "")
             with patch.object(configure.shutil, "which", return_value=None), \
                     patch.object(configure.subprocess, "run", return_value=version) as run:
                 actual = configure.verify_webots(home)
         self.assertEqual(run.call_args.args[0], [str(executable), "--version"])
         self.assertEqual(actual["webots_command"], str(executable))
-        self.assertEqual(list(actual["installation_sha256"]), ["msys64/mingw64/bin/webots.exe"])
+        self.assertEqual(sorted(actual["installation_sha256"]),
+                         ["msys64/ucrt64/bin/webots-bin.exe", "msys64/ucrt64/bin/webots.exe"])
 
     def test_minimum_is_accepted_without_network_or_git(self) -> None:
         with patch.object(configure.urllib.request, "urlopen", side_effect=AssertionError("network")):

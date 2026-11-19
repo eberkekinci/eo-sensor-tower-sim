@@ -1,4 +1,5 @@
 """Every host.py branch, exercised on any OS by passing an explicit platform."""
+import io
 from pathlib import Path, PureWindowsPath
 import socket
 import subprocess
@@ -99,12 +100,64 @@ class ProcessGroupTests(unittest.TestCase):
         self.assertIsNotNone(child.returncode)
 
 
+class SimulatorOutputTests(unittest.TestCase):
+    def test_only_windows_reads_simulator_output_through_a_pipe(self):
+        self.assertTrue(host.simulator_output_needs_pipe("win32"))
+        self.assertFalse(host.simulator_output_needs_pipe("linux"))
+        self.assertFalse(host.simulator_output_needs_pipe("darwin"))
+
+    def test_child_output_is_copied_to_the_log_until_end_of_file(self):
+        script = "import sys; sys.stdout.write('first\\n'); sys.stdout.flush(); sys.stderr.write('second\\n')"
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "webots.log"
+            with path.open("wb") as log:
+                child = subprocess.Popen([sys.executable, "-c", script],
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                copier = host.copy_pipe_to_file(child.stdout, log)
+                child.wait(timeout=30)
+                copier.join(timeout=10)
+                self.assertFalse(copier.is_alive())
+            self.assertTrue(child.stdout.closed)
+            self.assertEqual(path.read_bytes().replace(b"\r\n", b"\n"), b"first\nsecond\n")
+
+    def test_closed_log_ends_the_copy_quietly(self):
+        class EndlessPipe:
+            closed = False
+            def read1(self, size):
+                return b"x"
+            def close(self):
+                self.closed = True
+
+        pipe, log = EndlessPipe(), io.BytesIO()
+        log.close()
+        copier = host.copy_pipe_to_file(pipe, log)
+        copier.join(timeout=10)
+        self.assertFalse(copier.is_alive())
+        self.assertTrue(pipe.closed)
+
+
 class WebotsLocationTests(unittest.TestCase):
     def test_executable_and_fingerprints_per_os(self):
         home = Path("W")
-        self.assertEqual(host.webots_executable(home, "win32"), home / "msys64/mingw64/bin/webots.exe")
+        # An empty home falls back to the current UCRT64 layout.
+        self.assertEqual(host.webots_executable(home, "win32"), home / "msys64/ucrt64/bin/webots.exe")
+        self.assertEqual(host.webots_fingerprint_files(home, "win32"),
+                         (home / "msys64/ucrt64/bin/webots.exe", home / "msys64/ucrt64/bin/webots-bin.exe"))
         self.assertEqual(host.webots_executable(home, "linux"), home / "webots")
         self.assertEqual(host.webots_fingerprint_files(home, "linux"), (home / "webots", home / "bin/webots-bin"))
+
+    def test_windows_executable_found_in_either_msys2_environment(self):
+        for installed, expected in ((["msys64/mingw64/bin"], "msys64/mingw64/bin"),
+                                    (["msys64/ucrt64/bin"], "msys64/ucrt64/bin"),
+                                    (["msys64/mingw64/bin", "msys64/ucrt64/bin"], "msys64/ucrt64/bin")):
+            with self.subTest(installed=installed), tempfile.TemporaryDirectory() as temporary:
+                home = Path(temporary)
+                for folder in installed:
+                    (home / folder).mkdir(parents=True)
+                    (home / folder / "webots.exe").touch()
+                self.assertEqual(host.webots_executable(home, "win32"), home / expected / "webots.exe")
+                self.assertEqual(host.webots_fingerprint_files(home, "win32"),
+                                 (home / expected / "webots.exe", home / expected / "webots-bin.exe"))
 
     def test_default_homes_prefer_webots_home(self):
         environ = {"WEBOTS_HOME": "/opt/w", "ProgramFiles": "C:/Program Files", "LOCALAPPDATA": "C:/L"}

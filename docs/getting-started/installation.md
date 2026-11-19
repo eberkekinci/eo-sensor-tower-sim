@@ -55,13 +55,19 @@ source .venv/bin/activate
 ```
 
 On **Windows**, install Python 3.12 from python.org, CMake (for example
-`winget install Kitware.CMake`), and Visual Studio 2022 Build Tools with the
-*Desktop development with C++* workload. Then, in PowerShell:
+`winget install Kitware.CMake`), and Visual Studio 2022 or newer (Build Tools
+or an IDE edition) with the *Desktop development with C++* workload. Then, in
+PowerShell:
 
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
+
+If PowerShell refuses to run `Activate.ps1` because running scripts is
+disabled, allow local scripts once with
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or skip activation and
+call `.venv\Scripts\python` directly.
 
 **Every other command in this documentation assumes this checkout's `.venv` is
 activated**, so `python` means its interpreter on both systems. Activate it

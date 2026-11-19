@@ -54,12 +54,14 @@ downloaded. Setup still verifies its installed identity and ancestry.
 
 ## Configure and check
 
-Pass your installation folder: typically `/usr/local/webots` on Ubuntu or
-`C:\Program Files\Webots` on Windows. On first setup, `configure.py` also finds
-it through `WEBOTS_HOME` or that standard folder. On Ubuntu the system `webots`
-command must resolve to the installation. On Windows the installer does not
-add Webots to `PATH`, so setup records the verified
-`msys64\mingw64\bin\webots.exe` by absolute path and launches it from there.
+Pass your installation folder: typically `/usr/local/webots` on Ubuntu, or on
+Windows `C:\Program Files\Webots` (all users) or
+`%LOCALAPPDATA%\Programs\Webots` (current user). On first setup, `configure.py`
+also finds it through `WEBOTS_HOME` or those standard folders. On Ubuntu the
+system `webots` command must resolve to the installation. On Windows the
+installer does not add Webots to `PATH`, so setup records the verified
+`msys64\ucrt64\bin\webots.exe` (`msys64\mingw64\bin` in older builds) by
+absolute path and launches it from there.
 From the source root after the [editable installation](getting-started/installation.md):
 
 ```shell
@@ -72,7 +74,7 @@ includes a commit, and requires the R2025a family. The minimum itself needs no
 network check. For a later commit, setup asks the official upstream GitHub
 comparison API to confirm the minimum is its ancestor and caches that evidence
 in ignored `.local/runtime.json`. Setup also records SHA-256 fingerprints of
-the installed launcher and `bin/webots-bin` (on Windows, `webots.exe`); ordinary checks compare these
+the installed launcher and `bin/webots-bin` (on Windows, `webots.exe` and `webots-bin.exe`); ordinary checks compare these
 offline and require fresh setup if the files change. No authentication token is needed for this
 public repository. If metadata is unavailable or rate-limited, setup fails with
 an actionable retry/offline instruction instead of guessing from dates.

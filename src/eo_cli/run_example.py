@@ -22,6 +22,9 @@ from eo_runtime.world_generation import generate_world
 from eo_scenarios.paths import scenario_path
 from eo_scenarios.moving_cars import apply_pedestrians, load_pedestrians
 
+#: Windows: how long to keep copying piped simulator output after Webots exits.
+LOG_DRAIN_TIMEOUT_S = 10.0
+
 def require_free_ports():
     network=yaml.safe_load((ROOT/'config/network.yaml').read_text(encoding='utf-8'))['network']
     op=json.loads((ROOT/'config/operator.json').read_text(encoding='utf-8'))
@@ -193,8 +196,11 @@ def main():
         (out/'run.json').write_text(json.dumps(identity,indent=2)+'\n',encoding='utf-8')
         print(f'Outputs: {out}\nConsole: {host.venv_python_hint()} scripts/manual_console.py',flush=True)
         with (out/'webots.log').open('wb') as log:
-            process=subprocess.Popen(command,cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,
-                                     **host.process_group_popen_kwargs())
+            # Windows webots.exe writes nothing to a file handle; copy its pipe instead.
+            piped=host.simulator_output_needs_pipe()
+            process=subprocess.Popen(command,cwd=ROOT,env=env,stdout=subprocess.PIPE if piped else log,
+                                     stderr=subprocess.STDOUT,**host.process_group_popen_kwargs())
+            copier=host.copy_pipe_to_file(process.stdout,log) if piped else None
             stop_requested=[]
             def stop(signum,frame):
                 if not stop_requested:stop_requested.append(time.monotonic())
@@ -203,6 +209,12 @@ def main():
             try:code=wait_for_simulator(process,stop_requested)
             finally:
                 for sig,handler in previous.items():signal.signal(sig,handler)
+                if copier is not None:
+                    copier.join(timeout=LOG_DRAIN_TIMEOUT_S)
+                    if copier.is_alive():
+                        print(f'Simulator output stayed open {LOG_DRAIN_TIMEOUT_S:g} s after Webots exited; '
+                              f'{out}/webots.log may be incomplete. Check for a straggling controller.',
+                              file=sys.stderr)
         if sumo is not None and not wait_for_traffic_port(traffic['traci_port']):
             print(f'SUMO TraCI port {traffic["traci_port"]} remained occupied after Webots exit; '
                   'inspect its owner before another launch.', file=sys.stderr)
