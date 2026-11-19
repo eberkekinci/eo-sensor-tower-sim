@@ -83,8 +83,8 @@ new and which were reused.
 The current development identifier does not designate a public release or make
 two working trees identical. After installation compare declared/installed values:
 
-```bash
-.venv/bin/python - <<'PYCODE'
+```shell
+python - <<'PYCODE'
 import importlib.metadata, pathlib, tomllib
 source = tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']
 installed = importlib.metadata.version(source['name'])

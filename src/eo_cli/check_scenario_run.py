@@ -15,7 +15,7 @@ from eo_scenarios.targets import load_fleet
 
 def check_run(root: Path, example: str, run: Path) -> dict:
     fleet = load_fleet(root, example)
-    identity = json.loads((run / "run.json").read_text())
+    identity = json.loads((run / "run.json").read_text(encoding="utf-8"))
     duration = identity["duration_s"]
     checks = {
         "selected_scenario": identity["example"] == example,
@@ -60,17 +60,17 @@ def check_run(root: Path, example: str, run: Path) -> dict:
         and int(row["high_water_mark"]) <= int(row["capacity"])
         and int(row["dropped_oldest"]) == 0 and int(row["consumer_errors"]) == 0
         for row in queues)
-    network = (run / "operator/network_summary.txt").read_text()
+    network = (run / "operator/network_summary.txt").read_text(encoding="utf-8")
     checks["clean_network_and_emitter"] = all(text in network for text in (
         "pipeline_shutdown_clean: True", "command_thread_joined_cleanly: True",
         "paced_emitter_enabled: True", "paced_emitter_joined_cleanly: True",
         "paced_emitter_dropped_batches: 0", "paced_emitter_invalidated: False"))
     checks["zero_sender_errors"] = bool(re.search(r"\berrors=", network)) and all(
         int(value) == 0 for value in re.findall(r"\berrors=(\d+)", network))
-    scene = (run / "scene_summary.txt").read_text()
+    scene = (run / "scene_summary.txt").read_text(encoding="utf-8")
     checks["completed_without_invalidation"] = (f"completed_sim_time_s: {duration:.6f}" in scene
         and "INVALIDATED" not in scene and "invalidated: True" not in scene)
-    warnings = [line for line in (run / "webots.log").read_text().splitlines()
+    warnings = [line for line in (run / "webots.log").read_text(encoding="utf-8", errors="replace").splitlines()
                 if re.search(r"\b(?:WARNING|ERROR|Traceback)\b", line)]
     checks["no_runtime_warnings"] = not warnings
     return dict(checks=checks, scripted_position_max_abs_error_m=errors, warnings=warnings,
@@ -90,7 +90,7 @@ def main() -> int:
         report = check_run(project_root(), args.example, args.run.resolve())
         if args.write_json:
             args.write_json.parent.mkdir(parents=True, exist_ok=True)
-            with args.write_json.open("x") as handle:
+            with args.write_json.open("x", encoding="utf-8") as handle:
                 json.dump(report, handle, indent=2); handle.write("\n")
     except (ValueError, OSError, KeyError, TypeError) as error:
         parser.exit(2, f"Scenario check failed: {error}\n")

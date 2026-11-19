@@ -156,7 +156,7 @@ def main():
         if not args.headless_seconds: ui.close()
         output = config.event_log.parent/'measurement_summary.json'
         output.parent.mkdir(parents=True,exist_ok=True)
-        output.write_text(json.dumps(counters,indent=2)+'\n')
+        output.write_text(json.dumps(counters,indent=2)+'\n', encoding="utf-8")
     return 0
 
 if __name__ == '__main__':

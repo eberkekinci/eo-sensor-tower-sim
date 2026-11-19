@@ -17,6 +17,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from eo_runtime.host import venv_python_hint, webots_cache_dir
+
 
 @dataclass(frozen=True)
 class AssetConfig:
@@ -118,7 +120,7 @@ def inspect_world_assets(
     timeout = config.network_timeout_s if timeout_s is None else timeout_s
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or not 0 < timeout <= 30:
         raise ValueError("Asset network timeout must be finite and in (0, 30].")
-    cache = (cache_dir or Path.home() / ".cache/Cyberbotics/Webots/assets").resolve()
+    cache = (cache_dir or webots_cache_dir()).resolve()
     pending = [(Path(world).resolve(), "world") for world in worlds]
     if not pending:
         raise ValueError("Select at least one world to check.")
@@ -159,7 +161,8 @@ def inspect_world_assets(
                 else:
                     pending.append(((webots_home / parsed.netloc / parsed.path.lstrip("/")).resolve(), label(path)))
             elif parsed.scheme == "file" and parsed.netloc in ("", "localhost"):
-                pending.append((Path(urllib.parse.unquote(parsed.path)).resolve(), label(path)))
+                # url2pathname maps file:///C:/x to C:\x on Windows and is a plain unquote on POSIX.
+                pending.append((Path(urllib.request.url2pathname(parsed.path)).resolve(), label(path)))
             elif not parsed.scheme:
                 pending.append(((path.parent / urllib.parse.unquote(url)).resolve(), label(path)))
             else:
@@ -200,6 +203,6 @@ def require_world_assets(root: Path, worlds: Iterable[Path], *, webots_home: Pat
             if not item["ok"]:
                 failures.append(f"{item['reference']}: {item.get('detail', '')} {item.get('consequence', '')}")
         raise ValueError("World assets unavailable before launch:\n  " + "\n  ".join(failures)
-                         + "\nRun .venv/bin/python scripts/check_world_assets.py WORLD --no-network to inspect the cache. "
+                         + f"\nRun {venv_python_hint()} scripts/check_world_assets.py WORLD --no-network to inspect the cache. "
                          "Allow Webots to download the missing assets on a connected machine or provide its matching populated cache; see docs/how-to/check-world-assets.md.")
     return report

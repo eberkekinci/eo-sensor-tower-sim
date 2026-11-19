@@ -26,50 +26,50 @@ class WorldAssetsTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / 'config').mkdir()
-        (self.root / 'config/assets.json').write_text(json.dumps(dict(schema_version=1, network_timeout_s=6.0)))
+        (self.root / 'config/assets.json').write_text(json.dumps(dict(schema_version=1, network_timeout_s=6.0)), encoding="utf-8")
         self.world = self.root / 'worlds/test.wbt'
         self.world.parent.mkdir()
         self.cache = self.root / 'cache'
         self.cache.mkdir()
-        self.world.write_text(HEADER)
+        self.world.write_text(HEADER, encoding="utf-8")
 
     def inspect(self, **kwargs):
         return assets.inspect_world_assets(self.root, [self.world], cache_dir=self.cache,
                                            allow_network=False, **kwargs)
 
     def remote(self):
-        self.world.write_text(HEADER + f'EXTERNPROTO "{URL}"\n')
+        self.world.write_text(HEADER + f'EXTERNPROTO "{URL}"\n', encoding="utf-8")
         return self.cache / hashlib.sha1(URL.encode()).hexdigest()
 
     def test_recursive_local_dependencies_deduplicate_and_terminate_cycles(self):
         a = self.world.parent / 'a.proto'
         b = self.world.parent / 'b.proto'
-        self.world.write_text(HEADER + 'EXTERNPROTO "a.proto"\nEXTERNPROTO "b.proto"\n')
-        a.write_text(HEADER + 'EXTERNPROTO "b.proto"\n')
-        b.write_text(HEADER + 'EXTERNPROTO "a.proto"\n')
+        self.world.write_text(HEADER + 'EXTERNPROTO "a.proto"\nEXTERNPROTO "b.proto"\n', encoding="utf-8")
+        a.write_text(HEADER + 'EXTERNPROTO "b.proto"\n', encoding="utf-8")
+        b.write_text(HEADER + 'EXTERNPROTO "a.proto"\n', encoding="utf-8")
         result = self.inspect()
         self.assertTrue(result['ok'])
         self.assertEqual(result['checked_local_files'], 3)
 
     def test_missing_local_proto_fails_with_physical_consequence(self):
-        self.world.write_text(HEADER + 'EXTERNPROTO "Floor.proto"\n')
+        self.world.write_text(HEADER + 'EXTERNPROTO "Floor.proto"\n', encoding="utf-8")
         result = self.inspect()
         self.assertFalse(result['ok'])
         self.assertIn('vehicle may fall', result['dependencies'][-1]['detail'])
 
     def test_comments_and_quoted_strings_are_not_declarations(self):
-        self.world.write_text(HEADER + '# EXTERNPROTO "missing.proto"\nWorldInfo { info [ "EXTERNPROTO missing" ] }\n')
+        self.world.write_text(HEADER + '# EXTERNPROTO "missing.proto"\nWorldInfo { info [ "EXTERNPROTO missing" ] }\n', encoding="utf-8")
         self.assertTrue(self.inspect()['ok'])
 
     def test_unquoted_or_empty_declarations_fail(self):
         for declaration in ('EXTERNPROTO', 'EXTERNPROTO Missing', 'EXTERNPROTO ""'):
             with self.subTest(declaration=declaration):
-                self.world.write_text(HEADER + declaration)
+                self.world.write_text(HEADER + declaration, encoding="utf-8")
                 self.assertFalse(self.inspect()['ok'])
 
     def test_valid_url_keyed_cache_works_offline_without_network_or_writes(self):
         cached = self.remote()
-        cached.write_text(HEADER + 'PROTO Floor [] { Group {} }\n')
+        cached.write_text(HEADER + 'PROTO Floor [] { Group {} }\n', encoding="utf-8")
         original = cached.read_bytes()
         with patch.object(assets.urllib.request, 'urlopen') as request:
             report = self.inspect()
@@ -136,8 +136,8 @@ class WorldAssetsTests(unittest.TestCase):
         home = self.root / 'selected_webots'
         proto = home / 'projects/Floor.proto'
         proto.parent.mkdir(parents=True)
-        proto.write_text(HEADER)
-        self.world.write_text(HEADER + 'EXTERNPROTO "webots://projects/Floor.proto"\n')
+        proto.write_text(HEADER, encoding="utf-8")
+        self.world.write_text(HEADER + 'EXTERNPROTO "webots://projects/Floor.proto"\n', encoding="utf-8")
         self.assertFalse(self.inspect()['ok'])
         self.assertTrue(self.inspect(webots_home=home)['ok'])
         proto.unlink()
@@ -145,10 +145,10 @@ class WorldAssetsTests(unittest.TestCase):
 
     def test_file_urls_and_url_escaped_local_names_are_resolved(self):
         proto = self.root / 'floor with spaces.proto'
-        proto.write_text(HEADER)
-        self.world.write_text(HEADER + f'EXTERNPROTO "{proto.as_uri()}"\n')
+        proto.write_text(HEADER, encoding="utf-8")
+        self.world.write_text(HEADER + f'EXTERNPROTO "{proto.as_uri()}"\n', encoding="utf-8")
         self.assertTrue(self.inspect()['ok'])
-        self.world.write_text(HEADER + 'EXTERNPROTO "../floor%20with%20spaces.proto"\n')
+        self.world.write_text(HEADER + 'EXTERNPROTO "../floor%20with%20spaces.proto"\n', encoding="utf-8")
         self.assertTrue(self.inspect()['ok'])
 
     def test_invalid_config_and_timeout_fail_before_network(self):
@@ -158,10 +158,10 @@ class WorldAssetsTests(unittest.TestCase):
                     dict(valid, network_timeout_s=True), dict(valid, network_timeout_s=float('nan')),
                     dict(valid, network_timeout_s=0), dict(valid, network_timeout_s=31)):
             with self.subTest(raw=raw):
-                path.write_text(json.dumps(raw))
+                path.write_text(json.dumps(raw), encoding="utf-8")
                 with self.assertRaises(ValueError):
                     self.inspect()
-        path.write_text(json.dumps(valid))
+        path.write_text(json.dumps(valid), encoding="utf-8")
         with self.assertRaises(ValueError):
             self.inspect(timeout_s=float('inf'))
 
@@ -184,7 +184,7 @@ class WorldAssetsTests(unittest.TestCase):
             shutil.copytree(ROOT / name, self.root / name, dirs_exist_ok=True,
                             ignore=shutil.ignore_patterns('.*', '*.wbproj'))
         (self.root / 'protos/generated').mkdir(parents=True)
-        (self.root / 'protos/generated/AnimatedMavic.proto').write_text(HEADER)
+        (self.root / 'protos/generated/AnimatedMavic.proto').write_text(HEADER, encoding="utf-8")
         # EoSensorTower is deliberately absent in this copy, regardless of cache/network.
         output = self.root / 'must_not_exist'
         argv = ['run_example', 'single_drone', '--output', str(output)]

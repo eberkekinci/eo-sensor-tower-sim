@@ -178,7 +178,7 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `network.backend` | string; `"udp_rtp"` | string udp_rtp required for all-three-video; pure_python has no video | N | — |
 | `network.protocol` | string; `"eot1"` | nonempty alias or installed module:Class; fallback eot1 if omitted | N | — |
 | `network.command_protocol` | string; `"eot1"` | nonempty alias or installed module:Class; fallback eot1 if omitted | N | — |
-| `network.backends.udp_rtp.library_path` | string; `"build/eo_net_bridge/libeo_net_bridge.so"` | path string to built native bridge; relative to explicit checkout root | N | — |
+| `network.backends.udp_rtp.library_path` | optional string; omitted (this OS's `build/eo_net_bridge/libeo_net_bridge.so`, `eo_net_bridge.dll` or `libeo_net_bridge.dylib`) | path string to built native bridge; relative to explicit checkout root; must be this OS's library format | N | — |
 | `network.transport.video_protocol` | string; `"rtp_rfc4175"` | string descriptive label; fixed implementation remains RFC4175/UDP and modulo 2³² | ND | — |
 | `network.transport.telemetry_protocol` | string; `"udp_eot1"` | string descriptive label; fixed implementation remains RFC4175/UDP and modulo 2³² | ND | — |
 | `network.transport.path_mtu_bytes` | number; `1500` | integer bytes ≥576; native usable packet size/path limits also apply | N | — |
@@ -612,7 +612,7 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
 | `tracker.interface_version` | string; `"eo-tracker-session11-v2"` | nonempty string diagnostic identity | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.native.library_path` | string; `"build/eo_net_bridge/libeo_net_bridge.so"` | path string; relative to root | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.native.library_path` | optional string; omitted (this OS's `build/eo_net_bridge` library, as above) | path string; relative to root; must be this OS's library format | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.native.receive_buffer_bytes` | number; `4194304` | integer bytes >0 intended; int-coerced, OS clamp possible | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.native.receive_timeout_ms` | number; `100` | integer ms >0 intended; int-coerced | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.video.width_px` | number; `640` | integer pixels 640 baseline; loader casts, native geometry must match | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |

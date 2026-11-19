@@ -9,9 +9,9 @@ Finish [installation and configuration](../getting-started/installation.md)
 first. From the source root, check the selected world before starting a finite
 receiver or tracker:
 
-```bash
-.venv/bin/python scripts/check_world_assets.py worlds/single_drone.wbt
-.venv/bin/python scripts/preflight.py run single_drone
+```shell
+python scripts/check_world_assets.py worlds/single_drone.wbt
+python scripts/preflight.py run single_drone
 ```
 
 The checker follows local `EXTERNPROTO` references recursively, including the
@@ -29,8 +29,8 @@ successful availability check is a snapshot; a later download can still fail.
 
 ## Inspect an offline cache
 
-```bash
-.venv/bin/python scripts/check_world_assets.py worlds/single_drone.wbt --no-network
+```shell
+python scripts/check_world_assets.py worlds/single_drone.wbt --no-network
 ```
 
 Expect `Assets OK` and exit 0 when every declared dependency is local or cached.
@@ -38,7 +38,8 @@ Expect `Assets OK` and exit 0 when every declared dependency is local or cached.
 configuration or report-file errors give exit 2. Omit the world arguments to
 check all non-hidden `.wbt` files in this checkout, including local worlds.
 
-On Linux the default cache is `~/.cache/Cyberbotics/Webots/assets`; filenames are
+The default cache is `~/.cache/Cyberbotics/Webots/assets` on Ubuntu and
+`%LOCALAPPDATA%\Cyberbotics\Webots\cache\assets` on Windows; filenames are
 the SHA-1 of the full dependency URL. `--cache-dir PATH` inspects a different
 cache without modifying it. `webots://` references require `--webots-home PATH`
 for the standalone command; launch preflight uses its configured installation.
@@ -50,14 +51,14 @@ cache. Keep stock assets out of this repository and follow their licenses.
 If a cache entry is empty or contains an error page, preserve it under another
 name before letting Webots fetch it again. The checker never deletes or repairs
 cache contents. A missing generated `AnimatedMavic.proto` needs
-`.venv/bin/python scripts/configure.py`.
+`python scripts/configure.py`.
 
 ## Save a report and adjust the probe timeout
 
 Choose a fresh report path:
 
-```bash
-.venv/bin/python scripts/check_world_assets.py worlds/single_drone.wbt --no-network --write-json outputs/assets_01.json
+```shell
+python scripts/check_world_assets.py worlds/single_drone.wbt --no-network --write-json outputs/assets_01.json
 ```
 
 Existing report files are refused. `config/assets.json` sets

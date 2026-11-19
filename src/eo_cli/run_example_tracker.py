@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import uuid
 import yaml
+from eo_runtime.host import venv_python_hint
 from eo_runtime.paths import project_root
 
 def main() -> int:
@@ -41,11 +42,11 @@ def main() -> int:
     except ModuleNotFoundError as error:
         if error.name != "cv2":
             raise
-        parser.exit(2, "Install the optional tracker with .venv/bin/python -m pip install -e '.[tracker]'\n")
+        parser.exit(2, f'Install the optional tracker with {venv_python_hint()} -m pip install -e ".[tracker]"\n')
     try:
         from tracker.config import load_config
         load_config(args.config.resolve(), root, args.timing_profile)
-        config = yaml.safe_load(args.config.read_text())
+        config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
         output = (args.output or root / "outputs" / (
             f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_tracker_{uuid.uuid4().hex[:8]}")).resolve()
         output.mkdir(parents=True, exist_ok=False)
@@ -55,14 +56,14 @@ def main() -> int:
             # Historical application identity retained separately from the EOM2 wire contract.
             config["tracker"]["interface_version"] = "eo-tracker-session13-measurements-v1"
         config_path = output / "config.yaml"
-        config_path.write_text(yaml.safe_dump(config, sort_keys=False))
+        config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
         from eo_tracking.measurement import TRACKER_VERSION
         (output / "run.json").write_text(json.dumps({
             "input_mode": args.input_mode, "timing_profile": args.timing_profile,
             "application_interface": config["tracker"]["interface_version"],
             "measurement_interface": TRACKER_VERSION if args.input_mode == "measurements" else None,
             "opencv_version": module.cv2.__version__, "config": str(args.config.resolve()),
-            "project_root": str(root)}, indent=2) + "\n")
+            "project_root": str(root)}, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError) as error:
         parser.exit(2, str(error) + "\n")
     forwarded = [str(config_path)]

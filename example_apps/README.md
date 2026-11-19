@@ -7,8 +7,8 @@ joint-limit protection and physics.
 
 | App | Demonstrates | Install |
 |---|---|---|
-| [Manual control](manual_control/README.md) | OP1 requests/status, nudges, vehicle pulses, zoom, offsets and safe stop | `.venv/bin/python -m pip install -e .` |
-| [OpenCV tracker](tracker/README.md) | Three continuous RTP receivers, selected-camera appearance tracking, capture metadata and EOM2 measurements; optional legacy direct rates | `.venv/bin/python -m pip install -e '.[tracker]'` |
+| [Manual control](manual_control/README.md) | OP1 requests/status, nudges, vehicle pulses, zoom, offsets and safe stop | `python -m pip install -e .` |
+| [OpenCV tracker](tracker/README.md) | Three continuous RTP receivers, selected-camera appearance tracking, capture metadata and EOM2 measurements; optional legacy direct rates | `python -m pip install -e ".[tracker]"` |
 
 Run commands from the checkout with its Python 3.12 `.venv`. Configure Webots
 and build the bridge as described in [quick start](../docs/quick_start.md).

@@ -18,6 +18,7 @@ from .ui import TrackerUi
 from .video_receiver import VideoReceiverWorker
 from .visual_servo import VisualCommand, rate_command_from_errors, visual_command
 
+from eo_runtime.host import enable_high_resolution_timer
 from eo_runtime.paths import project_root
 ROOT = project_root()
 
@@ -28,6 +29,7 @@ def main() -> int:
     parser.add_argument("--tracker", choices=("csrt", "kcf"))
     arguments = parser.parse_args()
     config = load_config(arguments.config, ROOT)
+    enable_high_resolution_timer()  # 1 ms Windows timer for receive/command loops; no-op elsewhere
     cv2.setNumThreads(config.opencv_threads)
 
     workers = [VideoReceiverWorker(camera, config) for camera in config.cameras]

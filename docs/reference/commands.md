@@ -1,7 +1,7 @@
 # Command reference
 
-Use the source root and its `.venv/bin/python`, after [installation](../getting-started/installation.md).
-Prefix Python paths below with `.venv/bin/python`. Each command accepts `--help`;
+Use the source root and its `python`, after [installation](../getting-started/installation.md).
+Prefix Python paths below with `python`. Each command accepts `--help`;
 subcommands also accept it. No manual environment exports are required.
 [Configuration](configuration.md) owns settings/endpoints; [protocols](protocols.md)
 owns units, ports and application semantics. A successful send is not an ACK.
@@ -13,7 +13,7 @@ owns units, ports and application semantics. A successful send is not an ACK.
 | scripts/configure.py | --webots-home PATH; --webots-source PATH for offline ancestry; --check for offline receipt validation | Verify actual eligible runtime; setup writes .local/runtime.json and generated aircraft. Omitted home reuses an existing local receipt; first setup requires --webots-home. [Runtime](../runtime.md) |
 | scripts/preflight.py | setup, build, check, run NAME, manual, tracker; --config PATH only for tracker; --timing-profile baseline_25fps or camera_50fps | Operation-specific prerequisites, no scene launch. NAME only belongs to run. Port checks are snapshots |
 | scripts/check_world_assets.py | WORLD... (all non-hidden checkout worlds if omitted); --no-network; --cache-dir PATH; --webots-home PATH; --timeout seconds; --write-json NEW_FILE | Declared local/remote PROTO availability, no cache writes; exits 0 OK, 1 unavailable, 2 invalid request. [Asset check](../how-to/check-world-assets.md) |
-| scripts/build.py | --jobs N (4, positive) | Release builds in build/udp_rtp and build/eo_net_bridge; runs both native CTest suites |
+| scripts/build.py | --jobs N (4, positive); --config Release (default), Debug or RelWithDebInfo; --skip-tests | Builds build/udp_rtp and build/eo_net_bridge with GCC (Ubuntu) or MSVC (Windows); the bridge is libeo_net_bridge.so or eo_net_bridge.dll; runs both native CTest suites |
 | -m unittest discover -s tests -v | Normal suite | Git-independent source/runtime tests. Optional app modules skip without tracker extra; skips are not tracker validation |
 
 ## Simulator and apps
@@ -70,7 +70,7 @@ explicitly select Tracker, and observe status as in the [rate tutorial](../tutor
 | fov | --camera 1,2,3 and --degrees required; 1/2 accept configured presets, Camera 3 is deliberately refused |
 | inject-bad | --count repetitions (1); deliberately sends malformed/unsafe probes; inspect refusal counters |
 
-The sender persists sequence in /tmp per checkout **name**. Coordinate one writer;
+The sender persists sequence in the system temporary folder (`/tmp` on Ubuntu, `%TEMP%` on Windows) per checkout **name**. Coordinate one writer;
 --reset-sequence is correct only after rig restart. MOVE ends by silence so the
 rig must decay; CLI exit 0 reports sending, not motion acceptance. Finish with
 independent OP1 STOP (console Space then Q) for tower/wheels and Manual authority.
@@ -96,7 +96,6 @@ and [complete-frame tutorial](../tutorials/receive-streams.md); do not enable
 | tools/assets/build_animated_mavic.py (scripts/build_animated_mavic.py) | --source PATH, otherwise normal checksum-pinned Webots cache entry; regenerates protos/generated/AnimatedMavic.proto. Normal users use configure |
 | tools/worlds/compute_viewpoint.py (scripts/compute_viewpoint.py) | --position X Y Z required; --target X Y Z or --decode AX AY AZ ANGLE; --field-of-view vertical radians (π/4). Computes/decodes main Viewpoint only |
 | tools/worlds/generate_timing_profile_world.py (scripts/generate_timing_profile_world.py) | --profile NAME and --output PATH required; --source PATH (worlds/multi_drone.wbt). Writes timing overlay; normal launcher handles temporary relative paths safely |
-| scripts/build_network.sh | Compatibility wrapper for tools/native/build_network.sh; normal users use scripts/build.py |
 
 Check probe/helper help before use. Scorers and low-level generation tools can
 replace reports/files; they are not all protected like launch outputs.

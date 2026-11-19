@@ -2,15 +2,16 @@
 
 Complete [installation](../getting-started/installation.md), including optional
 SUMO/sumo-tools, and stop owned simulators/receivers. In every terminal use the
-source root and `.venv/bin/python`. Copy the supported stock layout without
+source root and `python`. Copy the supported stock layout without
 forking its controllers; use a new destination and preserve any existing one:
 
-```bash
-test ! -e worlds/my_city.wbt && test ! -e config/scenarios/my_city.yaml && test ! -e config/my_city.yaml
-cp --no-clobber worlds/moving_cars.wbt worlds/my_city.wbt
-cp --no-clobber config/scenarios/moving_cars.yaml config/scenarios/my_city.yaml
+```shell
+python -c "from pathlib import Path; taken = [p for p in ('worlds/my_city.wbt', 'config/scenarios/my_city.yaml', 'config/my_city.yaml') if Path(p).exists()]; raise SystemExit(f'Already exists: {taken}' if taken else 0)"
+cp worlds/moving_cars.wbt worlds/my_city.wbt
+cp config/scenarios/moving_cars.yaml config/scenarios/my_city.yaml
 ```
 
+These commands are the same in bash and PowerShell. Run them one at a time.
 If the first command fails, stop and choose an unused name; do not overwrite.
 In worlds/my_city.wbt change only `--example=moving_cars` to `--example=my_city`
 and `--scenario=moving_cars` to `--scenario=my_city`. Keep model DEFs, provenance,
@@ -24,9 +25,9 @@ in the world must all be present. Partial copies, mismatched controller names,
 missing DEFs or a different network fail; this does not support arbitrary SUMO
 road graphs. A copied drone scene needs its two arguments updated in the same way.
 
-```bash
-.venv/bin/python scripts/preflight.py run my_city
-.venv/bin/python -m unittest discover -s tests -v
+```shell
+python scripts/preflight.py run my_city
+python -m unittest discover -s tests -v
 ```
 
 Expect preflight success including SUMO/network/TraCI prerequisites. To prove
@@ -38,14 +39,14 @@ inspection. No built-in world/config changes are needed. Ports must be free.
 
 Terminal 2, receiver first:
 
-```bash
-.venv/bin/python examples/receive_streams.py --expected-sim-duration 32 --timeout 90 --output outputs/my_city_receive_01
+```shell
+python examples/receive_streams.py --expected-sim-duration 32 --timeout 90 --output outputs/my_city_receive_01
 ```
 
 After READY, Terminal 1:
 
-```bash
-.venv/bin/python scripts/run_example.py my_city --truth --duration 32 --quit --output outputs/my_city_run_01
+```shell
+python scripts/run_example.py my_city --truth --duration 32 --quit --output outputs/my_city_run_01
 ```
 
 Prediction before inspection: connected-lane traffic enters and turns; five car
@@ -60,8 +61,8 @@ stock-fixture limitation. The ten-car default is unchanged.
 
 After both processes exit:
 
-```bash
-.venv/bin/python scripts/check_scenario_run.py my_city outputs/my_city_run_01 --write-json outputs/my_city_check_01.json
+```shell
+python scripts/check_scenario_run.py my_city outputs/my_city_run_01 --write-json outputs/my_city_check_01.json
 ```
 
 Expect every run/receiver check true: 800 complete matched frames per camera,

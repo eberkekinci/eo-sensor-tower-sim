@@ -85,8 +85,9 @@ def context_from_status(manual_endpoint: str, status: dict[str, Any]) -> Display
 
 def static_information(context: DisplayContext) -> list[str]:
     """The stationary operator reference. Kept independently testable."""
-    world = context.world.rsplit("/", 1)[-1]
-    run_parts = context.run.rstrip("/").split("/")
+    # Accept Windows separators too; the display always shows forward slashes.
+    world = context.world.replace("\\", "/").rsplit("/", 1)[-1]
+    run_parts = context.run.replace("\\", "/").rstrip("/").split("/")
     run = context.run if len(context.run) <= 36 else "…/" + "/".join(run_parts[-2:])
     authority = (
         "AUTO authority: tracker-window Space/acquire -> TRACKER; clear/loss -> MANUAL"

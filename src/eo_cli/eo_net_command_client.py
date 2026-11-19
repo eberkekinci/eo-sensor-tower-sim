@@ -6,6 +6,7 @@ import argparse
 import math
 import socket
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -23,7 +24,7 @@ DEFAULT_RATE_HZ = 125.0
 
 
 def endpoint() -> tuple[str, int]:
-    document = yaml.safe_load((PROJECT_ROOT / "config" / "network.yaml").read_text())
+    document = yaml.safe_load((PROJECT_ROOT / "config" / "network.yaml").read_text(encoding="utf-8"))
     channel = document["network"]["inbound"]["command_channel"]
     return channel["bind_host"], channel["port"]
 
@@ -39,7 +40,7 @@ def endpoint() -> tuple[str, int]:
 #
 # Observed exactly that way: a `sweep` run reached seq 1488, and the `center`
 # that followed it was refused. The refusal was correct; the client was wrong.
-SEQ_STATE = Path("/tmp") / f"eo_net_command_seq_{PROJECT_ROOT.name}"
+SEQ_STATE = Path(tempfile.gettempdir()) / f"eo_net_command_seq_{PROJECT_ROOT.name}"
 
 
 class Client:
@@ -53,13 +54,13 @@ class Client:
     @staticmethod
     def _load_sequence() -> int:
         try:
-            return max(1, int(SEQ_STATE.read_text().strip()) + 1)
+            return max(1, int(SEQ_STATE.read_text(encoding="utf-8").strip()) + 1)
         except (OSError, ValueError):
             return 1
 
     def _save_sequence(self) -> None:
         try:
-            SEQ_STATE.write_text(str(self.seq))
+            SEQ_STATE.write_text(str(self.seq), encoding="utf-8")
         except OSError as error:              # never fail a run over a cache file
             print(f"warning: could not persist the command sequence: {error}")
 

@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+from eo_runtime.host import enable_ansi_console, ignore_udp_connreset
 from eo_runtime.paths import project_root
 ROOT = project_root()
 from eo_operator.config import load_operator_config
@@ -26,6 +27,7 @@ class Console:
         if host != "127.0.0.1" or not 1 <= port <= 65535:
             raise ValueError("manual console requires 127.0.0.1 and port 1..65535")
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        ignore_udp_connreset(self.socket)  # scene not running yet must not raise on Windows
         self.socket.setblocking(False)
         self.address, self.clock = (host, port), clock
         self.codec = codec or load_operator_codec("op1")
@@ -89,6 +91,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=config.port)
     args = parser.parse_args()
     console = Console(args.host, args.port, codec=load_operator_codec(config.codec))
+    enable_ansi_console()  # VT escapes on legacy Windows consoles; no-op elsewhere
     display = TerminalDisplay(
         f"{args.host}:{args.port}",
         refresh_hz=config.display_refresh_hz,

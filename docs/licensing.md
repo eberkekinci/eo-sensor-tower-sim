@@ -29,7 +29,7 @@ check the original asset terms before redistributing any stock model files.
 
 ## Python dependencies
 
-PyYAML 6.0.3 uses the MIT license. NumPy 2.0.2 uses BSD-3-Clause, with additional
+PyYAML 6.0.3 uses the MIT license. NumPy 2.5.4 uses BSD-3-Clause, with additional
 notices for libraries included in its binary wheels. These dependencies are
 installed through pip and are not vendored here. Their distributed license
 texts apply to those packages.

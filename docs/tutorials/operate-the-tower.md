@@ -1,18 +1,18 @@
 # Operate the manual example
 
 Finish [installation](../getting-started/installation.md), then open two terminals
-at the source directory. Use its `.venv/bin/python` in each. The
+at the source directory. Use its `python` in each. The
 [manual-control README](../../example_apps/manual_control/README.md) lists all keys.
 In Terminal 1:
 
-```bash
-.venv/bin/python scripts/run_example.py single_drone --duration 120 --quit
+```shell
+python scripts/run_example.py single_drone --duration 120 --quit
 ```
 
 Terminal 2:
 
-```bash
-.venv/bin/python scripts/manual_console.py
+```shell
+python scripts/manual_console.py
 ```
 
 Wait for connected, advancing simulation feedback and actual runtime/world

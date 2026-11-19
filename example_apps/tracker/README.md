@@ -10,10 +10,10 @@ appearance algorithm, gains, controls and UI behavior.
 From the checkout, complete [installation](../../docs/getting-started/installation.md), including
 the native bridge build, then install the optional extra into the same `.venv`:
 
-```bash
-.venv/bin/python -m pip install -e '.[tracker]'
-.venv/bin/python -m pip check
-.venv/bin/python scripts/preflight.py tracker
+```shell
+python -m pip install -e ".[tracker]"
+python -m pip check
+python scripts/preflight.py tracker
 ```
 
 The extra reads the existing OpenCV-contrib pin from `requirements.txt` in this
@@ -24,13 +24,13 @@ No PYTHONPATH or manual environment exports are needed.
 Use the source root in each terminal. Follow [first run](../../docs/getting-started/first-run.md)
 for duration, outputs and simulator/console lifetime. Run one simulator at a time:
 
-```bash
+```shell
 # Terminal 1
-.venv/bin/python scripts/run_example.py single_drone --tracker-input measurements
+python scripts/run_example.py single_drone --tracker-input measurements
 # Terminal 2
-.venv/bin/python scripts/run_example_tracker.py
+python scripts/run_example_tracker.py
 # Optional terminal 3: independent authority/status and STOP
-.venv/bin/python scripts/manual_console.py
+python scripts/manual_console.py
 ```
 
 The tracker window retains its `EO Tracker 10.5A` title and single-camera layout.
@@ -83,13 +83,13 @@ to build your own client; shared measurement projection/PID/feedforward, offsets
 and authority remain in `src/eo_tracking/`. The examples use the default EOT1/EOM2
 interfaces; custom codecs need a corresponding client adapter.
 
-Run `.venv/bin/python -m unittest discover -s tests -p 'test_tracker_*.py' -v`
+Run `python -m unittest discover -s tests -p 'test_tracker_*.py' -v`
 after installing the extra. Without it the OpenCV/UI tests explicitly skip;
 skips do not certify tracker operation. See the [interface contract](../../docs/interface_contract.md),
 [tracking reference](../../docs/reference/tracking-control.md), [integration](../../docs/tracker_integration.md)
 and [app overview](../README.md) for extension boundaries and ports.
 
-The maintainer smoke `.venv/bin/python tools/validation/check_example_tracker.py
+The maintainer smoke `python tools/validation/check_example_tracker.py
 --output outputs/tracker_check_NEW` runs two real clients in sequence against one
 owned simulator and verifies accepted measurements, restart, invalidation and a
 safe final state. It refuses an existing output; it is not a visual or long

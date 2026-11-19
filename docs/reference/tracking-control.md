@@ -308,9 +308,9 @@ Run the public [measurement](../tutorials/measurement-control.md) and
 refusal, replay/future/unsafe input refusal, clear, expiry/decay, STOP barrier and
 final Manual/zero state. Logs retain each phase. For deterministic math/edge cases:
 
-```bash
-.venv/bin/python -m unittest discover -s tests -p test_tracking_control.py -v
-.venv/bin/python -m unittest discover -s tests -p test_tracking_offsets.py -v
+```shell
+python -m unittest discover -s tests -p test_tracking_control.py -v
+python -m unittest discover -s tests -p test_tracking_offsets.py -v
 ```
 
 The tests exercise stationary-camera-rotation zero FF, true LOS motion, missing

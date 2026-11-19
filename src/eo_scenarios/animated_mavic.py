@@ -44,12 +44,13 @@ def transform(source: str) -> str:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source',type=Path,default=Path.home()/'.cache/Cyberbotics/Webots/assets'/hashlib.sha1(SOURCE_URL.encode()).hexdigest())
+    from eo_runtime.host import webots_cache_dir
+    parser.add_argument('--source',type=Path,default=webots_cache_dir()/hashlib.sha1(SOURCE_URL.encode()).hexdigest())
     args = parser.parse_args()
     data = args.source.read_bytes()
     if hashlib.sha256(data).hexdigest() != SOURCE_SHA256:
         raise SystemExit('Upstream Mavic source checksum mismatch; review before regenerating')
-    (ROOT/'protos/generated/AnimatedMavic.proto').write_text(transform(data.decode()))
+    (ROOT/'protos/generated/AnimatedMavic.proto').write_text(transform(data.decode()), encoding="utf-8")
 
 
 if __name__ == '__main__': main()

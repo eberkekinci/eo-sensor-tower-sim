@@ -2,7 +2,7 @@
 
 Finish [base installation](../getting-started/installation.md), including
 configure and the native build. OpenCV is **not** required. Open both terminals
-at the source directory and use its `.venv/bin/python`. Close any tracker or
+at the source directory and use its `python`. Close any tracker or
 monitor you started: this receiver uses all video ports and all eight non-video
 output ports in the [endpoint table](../reference/protocols.md). It sends no
 movement commands. If someone else is using a port, coordinate with them before
@@ -10,14 +10,14 @@ starting the receiver.
 
 Terminal 1, start the consumer before the rig, with a new output name:
 
-```bash
-.venv/bin/python examples/receive_streams.py --output outputs/receive_NEW --expected-sim-duration 8 --timeout 40
+```shell
+python examples/receive_streams.py --output outputs/receive_NEW --expected-sim-duration 8 --timeout 40
 ```
 
 Wait for `READY`. Terminal 2, promptly start the full baseline:
 
-```bash
-.venv/bin/python scripts/run_example.py single_drone --headless --quit --duration 8 --output outputs/receive_rig_NEW
+```shell
+python scripts/run_example.py single_drone --headless --quit --duration 8 --output outputs/receive_rig_NEW
 ```
 
 Expected: both exit 0. Receiver `summary.json` reports every check true,
@@ -41,8 +41,8 @@ and decoded values for **all non-video samples**. `camera1/2/3.yuyv` each stores
 the first matched complete 655,360-byte frame; adjacent JSON stores source frame
 sequence, timestamp, camera, actual FOV, SSRC/PT and geometry. To examine luma:
 
-```bash
-.venv/bin/python - <<'PY'
+```shell
+python - <<'PY'
 import json, numpy as np
 from pathlib import Path
 root = Path('outputs/receive_NEW')

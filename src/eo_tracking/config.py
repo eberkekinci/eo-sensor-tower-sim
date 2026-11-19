@@ -32,7 +32,7 @@ class TrackingConfig:
 
 def load_tracking_config(root: Path) -> TrackingConfig:
     path = root / 'config/tracking_control.json'
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or set(data) != {f.name for f in fields(TrackingConfig)}:
         raise ValueError(f'{path}: missing or unknown tracking control keys')
     if data['input_mode'] not in ('measurements', 'rates'):

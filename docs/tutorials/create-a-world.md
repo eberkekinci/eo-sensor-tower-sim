@@ -3,7 +3,7 @@
 Complete [installation](../getting-started/installation.md), including the editable
 `.venv`, eligible Webots, generated aircraft and native build. Base installation
 is sufficient; OpenCV and SUMO are unnecessary for this tutorial. Use the source
-root as CWD and `.venv/bin/python` in **every terminal**. Run one simulator at a
+root as CWD and `python` in **every terminal**. Run one simulator at a
 time; close only clients you own that bind the [receiver ports](../reference/protocols.md).
 No environment exports, Git initialization or controller copies are required.
 
@@ -11,10 +11,10 @@ No environment exports, Git initialization or controller copies are required.
 
 In Terminal 1:
 
-```bash
-.venv/bin/python scripts/scaffold_world.py my_example
-.venv/bin/python scripts/preflight.py run my_example
-.venv/bin/python -m unittest discover -s tests -v
+```shell
+python scripts/scaffold_world.py my_example
+python scripts/preflight.py run my_example
+python -m unittest discover -s tests -v
 ```
 
 Creation prints `worlds/my_example.wbt` and `config/scenarios/my_example.yaml`.
@@ -35,13 +35,14 @@ DEFs or any tower device. The scaffold target DEF is `TARGET_MY_EXAMPLE`.
 
 Before editing, copy the two new files to an unused ignored backup directory:
 
-```bash
-mkdir -p outputs/authoring_backups
-cp --no-clobber worlds/my_example.wbt outputs/authoring_backups/my_example.original.wbt
-cp --no-clobber config/scenarios/my_example.yaml outputs/authoring_backups/my_example.original.yaml
+```shell
+mkdir outputs/authoring_backups_01
+cp worlds/my_example.wbt outputs/authoring_backups_01/my_example.original.wbt
+cp config/scenarios/my_example.yaml outputs/authoring_backups_01/my_example.original.yaml
 ```
 
-Check the backup names were unused; use a new suffix if they already exist.
+These commands are the same in bash and PowerShell. If `mkdir` reports that the
+directory exists, choose a new suffix so earlier backups are never overwritten.
 Replace the fleet entry in `config/scenarios/my_example.yaml` with:
 
 ```yaml
@@ -75,15 +76,15 @@ No aircraft physics or tracker controls determine this path.
 
 In Terminal 2 start the complete-frame/metadata/all-telemetry receiver first:
 
-```bash
-.venv/bin/python examples/receive_streams.py --expected-sim-duration 12 --timeout 75 --output outputs/my_example_receive_01
+```shell
+python examples/receive_streams.py --expected-sim-duration 12 --timeout 75 --output outputs/my_example_receive_01
 ```
 
 Wait for `READY`. In Terminal 1:
 
-```bash
-.venv/bin/python scripts/preflight.py run my_example
-.venv/bin/python scripts/run_example.py my_example --duration 12 --quit --truth --output outputs/my_example_run_01
+```shell
+python scripts/preflight.py run my_example
+python scripts/run_example.py my_example --duration 12 --quit --truth --output outputs/my_example_run_01
 ```
 
 Webots opens in fast mode with project wall pacing. Before looking, the
@@ -109,8 +110,8 @@ stream, exact timestamp/sequence progression and zero loss/decode/join errors.
 
 After both exit:
 
-```bash
-.venv/bin/python scripts/check_scenario_run.py my_example outputs/my_example_run_01 --write-json outputs/my_example_check_01.json
+```shell
+python scripts/check_scenario_run.py my_example outputs/my_example_run_01 --write-json outputs/my_example_check_01.json
 ```
 
 Require exit 0 and all `checks` true. This verifies the 0..12 s / 8 ms truth
@@ -200,7 +201,7 @@ any mount, anchor, vehicle or camera.
 
 For a new placement, predict the visible direction/zero/occlusion before opening
 Webots; confirm in each affected camera/LRF view and main view. Use
-`.venv/bin/python scripts/compute_viewpoint.py --position -16 -11 7 --target 10 0 2`
+`python scripts/compute_viewpoint.py --position -16 -11 7 --target 10 0 2`
 to compute a **main Viewpoint** axis-angle; it does not aim sensor cameras. Changing
 Viewpoint does not change sensor fields. New mounts/physics need matching world
 or PROTO edits and affected boresight/physics/control/timing validation.

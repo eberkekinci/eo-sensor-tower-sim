@@ -3,17 +3,20 @@
 Use an eligible Webots build from [runtime setup](runtime.md), fast mode,
 project-owned pacing and the complete scene/sensor load. Simulation timestamps
 and sequence numbers determine cadence; monotonic wall time measures pacing.
-The tested platform is Ubuntu 24.04 x86-64 with Python 3.12 and SUMO 1.18.0.
+The reference platform is Ubuntu 24.04 x86-64 with Python 3.12 and SUMO 1.18.0.
+The build, automated and short integration checks run identically on Windows
+10/11 x64. The kernel-timestamped arrival gates use Linux `SO_TIMESTAMPNS`, so
+timing acceptance is certified on Ubuntu only; Windows runs are non-certifying.
 
 ## Build and automated checks
 
 From the source root after [installation](getting-started/installation.md):
 
-```bash
-.venv/bin/python scripts/configure.py --check
-.venv/bin/python scripts/build.py
-.venv/bin/python scripts/preflight.py check
-.venv/bin/python -m unittest discover -s tests -v
+```shell
+python scripts/configure.py --check
+python scripts/build.py
+python scripts/preflight.py check
+python -m unittest discover -s tests -v
 ```
 
 The build command runs both native suites. Normal Python checks cover source/doc
@@ -26,9 +29,9 @@ for being absent from the distributor allowlist.
 
 Distributor checks are separate and never silently skip unreviewed source:
 
-```bash
-.venv/bin/python -m unittest discover -s tools/release/tests -v
-.venv/bin/python tools/release/package_release.py --check
+```shell
+python -m unittest discover -s tools/release/tests -v
+python tools/release/package_release.py --check
 ```
 
 The first uses disposable Git fixtures to test strict export policy. The second
@@ -47,10 +50,10 @@ prove complete network reception.
 
 Use a new output name for each attempt:
 
-```bash
-.venv/bin/python scripts/run_example.py single_drone --headless --quit --duration 8 --output outputs/check_single
-.venv/bin/python scripts/run_example.py multi_drone --headless --quit --duration 8 --output outputs/check_multi
-.venv/bin/python scripts/run_example.py moving_cars --headless --quit --duration 8 --output outputs/check_city
+```shell
+python scripts/run_example.py single_drone --headless --quit --duration 8 --output outputs/check_single
+python scripts/run_example.py multi_drone --headless --quit --duration 8 --output outputs/check_multi
+python scripts/run_example.py moving_cars --headless --quit --duration 8 --output outputs/check_city
 ```
 
 Each eight-second baseline run must produce and deliver 200 frames per camera,
@@ -60,21 +63,21 @@ and `webots.log`: no drops, consumer/sender errors, invalidations or warnings;
 emitter active and clean shutdown. Short runs do not replace long acceptance.
 
 Start a receiver in another terminal before launching an example to check
-observed timestamps, sequences and local packet spacing:
+observed timestamps, sequences and local packet spacing. `--kernel-timestamps`
+and `--arrival-score-json` are Linux-only; on Windows omit both, and the monitor
+records non-certifying user-space arrival times:
 
-```bash
-.venv/bin/python scripts/eo_net_monitor.py --duration 35 --quiet --kernel-timestamps \
-  --expected-sim-duration 8 --arrival-score-json outputs/check_receivers/arrival_score.json \
-  --csv outputs/check_receivers/summary.csv --samples-csv outputs/check_receivers/samples.csv
+```shell
+python scripts/eo_net_monitor.py --duration 35 --quiet --kernel-timestamps --expected-sim-duration 8 --arrival-score-json outputs/check_receivers/arrival_score.json --csv outputs/check_receivers/summary.csv --samples-csv outputs/check_receivers/samples.csv
 ```
 
 Require exact 25/125 Hz embedded cadence, consecutive sequences and no malformed
 datagrams. For complete video, use three independent native receivers with the
-generated per-camera SDP files, for example:
+generated per-camera SDP files, for example (the receiver is
+`rtp4175_receiver.exe` on Windows):
 
-```bash
-build/udp_rtp/rtp4175_receiver --sdp-in outputs/check_single/operator/cam1_rgb.sdp \
-  --socket-buffer 8388608 --count 200 --duration 35
+```shell
+build/udp_rtp/rtp4175_receiver --sdp-in outputs/check_single/operator/cam1_rgb.sdp --socket-buffer 8388608 --count 200 --duration 35
 ```
 
 Use the corresponding Camera 2/3 SDP files in separate receivers and start all
@@ -88,16 +91,15 @@ packets. Receiver idle timeouts before/after streaming are not packet loss.
 Run the probe first, then the simulator in another terminal. The probe owns
 gimbal telemetry port 5714, so do not run the general monitor concurrently:
 
-```bash
-.venv/bin/python scripts/probe_moving_cars_control.py outputs/control_check/probe --timeout 50
-.venv/bin/python scripts/run_example.py moving_cars --tracker-input rates --headless --quit \
-  --duration 20 --output outputs/control_check/run
+```shell
+python scripts/probe_moving_cars_control.py outputs/control_check/probe --timeout 50
+python scripts/run_example.py moving_cars --tracker-input rates --headless --quit --duration 20 --output outputs/control_check/run
 ```
 
 After both exit:
 
-```bash
-.venv/bin/python scripts/score_moving_cars_control.py outputs/control_check/run outputs/control_check/probe
+```shell
+python scripts/score_moving_cars_control.py outputs/control_check/run outputs/control_check/probe
 ```
 
 Require Tracker authority, motor motion, command-loss decay, finite-rate FOV
@@ -109,33 +111,31 @@ preserve unrelated processes.
 
 Measure sustained unpaced capacity separately:
 
-```bash
-.venv/bin/python scripts/run_example.py moving_cars --unpaced --headless --quit \
-  --duration 240 --output outputs/capacity_check
+```shell
+python scripts/run_example.py moving_cars --unpaced --headless --quit --duration 240 --output outputs/capacity_check
 ```
 
 Require RTF ≥1.0 and verify the output emitter is bypassed. Traffic must reach
 its configured sustained load; a brief startup run can overestimate capacity.
 
-For a scored 120-second paced run, start the kernel-timestamped receiver first:
+The scored paced gates certify timing on Ubuntu only, because they need kernel
+receive timestamps. For a scored 120-second paced run, start the
+kernel-timestamped receiver first:
 
-```bash
-.venv/bin/python scripts/eo_net_monitor.py --duration 135 --quiet --kernel-timestamps \
-  --expected-sim-duration 120 --arrival-score-json outputs/paced_check/arrival_score.json \
-  --csv outputs/paced_check/monitor_summary.csv
+```shell
+python scripts/eo_net_monitor.py --duration 135 --quiet --kernel-timestamps --expected-sim-duration 120 --arrival-score-json outputs/paced_check/arrival_score.json --csv outputs/paced_check/monitor_summary.csv
 ```
 
 In another terminal:
 
-```bash
-.venv/bin/python scripts/run_example.py moving_cars --headless --quit --duration 120 \
-  --output outputs/paced_check/run
+```shell
+python scripts/run_example.py moving_cars --headless --quit --duration 120 --output outputs/paced_check/run
 ```
 
 After both exit, score the combined evidence:
 
-```bash
-.venv/bin/python scripts/score_moving_cars_pacing.py outputs/paced_check/run
+```shell
+python scripts/score_moving_cars_pacing.py outputs/paced_check/run
 ```
 
 Repeat with fresh output directories and durations 600/1800 seconds, receiver

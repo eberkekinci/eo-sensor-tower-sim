@@ -32,7 +32,11 @@
 #include <stdint.h>
 
 #if defined(_WIN32)
-#  define EO_NET_API __declspec(dllexport)
+#  if defined(EO_NET_BRIDGE_BUILDING)
+#    define EO_NET_API __declspec(dllexport)
+#  else
+#    define EO_NET_API __declspec(dllimport)
+#  endif
 #else
 #  define EO_NET_API __attribute__((visibility("default")))
 #endif

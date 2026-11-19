@@ -1,0 +1,75 @@
+# Windows build and test. Ubuntu is verified on the maintainer workstation, and
+# Webots is not installed here yet (a nightly Webots job will follow), so this
+# covers everything that does not need the simulator: MSVC native build and
+# CTest suites, the Python unit tests and the release-source check.
+name: windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            example_apps/tracker/requirements.txt
+
+      # The project requires one checkout-local .venv whose Python minor
+      # version matches the interpreter that runs the tests.
+      - name: Create the checkout-local environment
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --upgrade pip
+          .venv\Scripts\python -m pip install -e ".[tracker]"
+
+      - name: Build native code (MSVC) and run both CTest suites
+        run: .venv\Scripts\python scripts/build.py --jobs 4
+
+      - name: Check the Windows bridge artifact
+        run: |
+          if (-not (Test-Path build\eo_net_bridge\eo_net_bridge.dll)) {
+            throw "build\eo_net_bridge\eo_net_bridge.dll was not produced"
+          }
+          $so = Get-ChildItem -Path build -Recurse -Filter *.so -ErrorAction SilentlyContinue
+          if ($so) { throw "Unexpected .so files on Windows: $($so.FullName -join ', ')" }
+          Get-Item build\eo_net_bridge\eo_net_bridge.dll | Format-List FullName, Length
+
+      # tests/test_portability.py fails any project text I/O that would use
+      # the Windows cp1252 default instead of an explicit UTF-8 encoding.
+      - name: Python unit tests
+        run: .venv\Scripts\python -m unittest discover -s tests -v
+
+      - name: Release tooling tests
+        run: .venv\Scripts\python -m unittest discover -s tools/release/tests -v
+
+      - name: Reviewed release-source check
+        run: .venv\Scripts\python tools/release/package_release.py --check
+
+      - name: Upload CTest logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ctest-logs
+          path: build/**/Testing/Temporary/LastTest*.log
+          if-no-files-found: ignore

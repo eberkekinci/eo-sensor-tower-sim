@@ -3,27 +3,32 @@ from __future__ import annotations
 import importlib.util
 import importlib.metadata
 import json
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 from pathlib import Path
 import site
 import re
 import sys
+
+# The bootstrap cannot import the project yet, so it spells the checkout-local
+# interpreter itself (eo_runtime.host.venv_python_hint is the shared version).
+VENV_PYTHON = ".venv\\Scripts\\python" if sys.platform == "win32" else ".venv/bin/python"
 
 def add_project_venv_site_packages(project_root: Path) -> None:
     """Process editable .pth files and prioritize compatible project dependencies."""
     root = Path(project_root).resolve()
     version = f"python{sys.version_info.major}.{sys.version_info.minor}"
     cfg = root / ".venv/pyvenv.cfg"
-    match = re.search(r"(?m)^version\s*=\s*(\d+)\.(\d+)", cfg.read_text()) if cfg.is_file() else None
+    match = re.search(r"(?m)^version\s*=\s*(\d+)\.(\d+)", cfg.read_text(encoding="utf-8")) if cfg.is_file() else None
     if match is None or tuple(map(int, match.groups())) != sys.version_info[:2]:
         raise RuntimeError(f"Missing compatible project .venv for {version} under {root}. "
-                           "Create it with this Python version and run .venv/bin/python -m pip install -e .")
+                           f"Create it with this Python version and run {VENV_PYTHON} -m pip install -e .")
     candidates = (root / ".venv/lib" / version / "site-packages",
                   root / ".venv/Lib/site-packages")
     directory = next((p for p in candidates if p.is_dir()), None)
     if directory is None:
         raise RuntimeError(f"Missing compatible project .venv for {version} under {root}. "
-                           "Create it with this Python version and run .venv/bin/python -m pip install -e .")
+                           f"Create it with this Python version and run {VENV_PYTHON} -m pip install -e .")
     site.addsitedir(str(directory))
     # addsitedir evaluates editable .pth files, but normally appends dependencies
     # after system packages. The common exact project pins must take priority.
@@ -33,20 +38,32 @@ def add_project_venv_site_packages(project_root: Path) -> None:
     expected = root / "src/eo_runtime/__init__.py"
     if spec is None or spec.origin is None or Path(spec.origin).resolve() != expected:
         raise RuntimeError(f"Missing or wrong editable EO install for {root}. "
-                           "Run .venv/bin/python -m pip install -e . in this checkout.")
+                           f"Run {VENV_PYTHON} -m pip install -e . in this checkout.")
+
+def file_url_path(url: str) -> Path:
+    """Local path of a file URL, as pip records an editable source.
+
+    url2pathname maps file:///D:/a/x to D:\\a\\x on Windows and is a plain
+    unquote on POSIX. Taking the URL path directly would give /D:/a/x, which
+    Windows reads as a folder on the current drive.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme != "file":
+        raise ValueError(f"not a file URL: {url!r}")
+    return Path(url2pathname(parsed.path))
 
 def check_python_dependencies(project_root: Path) -> None:
     """Check this editable distribution and the single common exact-pin authority."""
     try:
         distribution = importlib.metadata.distribution("eo-sensor-tower-sim")
         direct = json.loads(distribution.read_text("direct_url.json") or "{}")
-        source = Path(unquote(urlparse(direct.get("url", "")).path)).resolve()
+        source = file_url_path(direct.get("url", "")).resolve()
         if not direct.get("dir_info", {}).get("editable") or source != project_root.resolve():
             raise ValueError("editable source points elsewhere")
-    except (importlib.metadata.PackageNotFoundError, ValueError, TypeError) as error:
-        raise RuntimeError("Missing or wrong editable EO install. Run .venv/bin/python -m pip install -e . "
+    except (importlib.metadata.PackageNotFoundError, ValueError, TypeError, OSError) as error:
+        raise RuntimeError(f"Missing or wrong editable EO install. Run {VENV_PYTHON} -m pip install -e . "
                            f"from {project_root}.") from error
-    for line in (project_root / "requirements.txt").read_text().splitlines():
+    for line in (project_root / "requirements.txt").read_text(encoding="utf-8").splitlines():
         pin = line.split("#", 1)[0].strip()
         if not pin:
             continue
@@ -57,13 +74,13 @@ def check_python_dependencies(project_root: Path) -> None:
             actual = "missing"
         if actual != expected:
             raise RuntimeError(f"Python dependency {name}=={expected} required; found {actual}. "
-                               "Run .venv/bin/python -m pip install -e .")
+                               f"Run {VENV_PYTHON} -m pip install -e .")
     try:
         __import__("yaml")
         __import__("numpy")
     except (ImportError, OSError) as error:
         raise RuntimeError(f"Python dependency cannot load: {error}. "
-                           "Repair .venv with .venv/bin/python -m pip install -e .") from error
+                           f"Repair .venv with {VENV_PYTHON} -m pip install -e .") from error
 
 def bootstrap_project(project_root: Path) -> None:
     try:

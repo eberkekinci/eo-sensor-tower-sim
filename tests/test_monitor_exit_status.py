@@ -16,6 +16,7 @@ import eo_cli.eo_net_monitor as monitor  # noqa: E402
 
 
 class MonitorExitStatusTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "SO_TIMESTAMPNS kernel timestamps are Linux-only")
     def test_received_stream_with_failed_arrival_gate_returns_failure(self) -> None:
         for minimum_ns, expected_exit in ((1_000_000, 1), (7_000_000, 0)):
             with self.subTest(minimum_ns=minimum_ns), tempfile.TemporaryDirectory() as directory:
@@ -35,7 +36,17 @@ class MonitorExitStatusTests(unittest.TestCase):
                         patch.object(sys, "stdout", io.StringIO()):
                     code = monitor.main()
                 self.assertEqual(code, expected_exit)
-                self.assertEqual(json.loads(output.read_text())["status"], "FAIL" if expected_exit else "PASS")
+                self.assertEqual(json.loads(output.read_text(encoding="utf-8"))["status"], "FAIL" if expected_exit else "PASS")
+
+    def test_kernel_timestamps_are_refused_off_linux_as_non_certifying(self) -> None:
+        arguments = ["eo_net_monitor.py", "--duration", "0", "--kernel-timestamps"]
+        with patch.object(sys, "argv", arguments), patch.object(monitor.sys, "platform", "win32"), \
+                patch.object(monitor, "load_endpoints") as endpoints, patch.object(sys, "stderr", io.StringIO()) as error:
+            with self.assertRaises(SystemExit) as raised:
+                monitor.main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("non-certifying", error.getvalue())
+        endpoints.assert_not_called()
 
 
 if __name__ == "__main__":

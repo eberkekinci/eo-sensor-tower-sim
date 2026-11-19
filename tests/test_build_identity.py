@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 from eo_runtime.paths import set_project_root
 set_project_root(ROOT)
 from eo_cli import configure  # noqa: E402
+from eo_runtime import host  # noqa: E402
 from eo_runtime.build_policy import BuildPolicy, ancestry_receipt, compatible_run  # noqa: E402
 
 POLICY = configure.configured_build()
@@ -28,38 +29,64 @@ class BuildIdentityTests(unittest.TestCase):
         self.assertEqual(len(MINIMUM), 40)
         self.assertEqual(len(POLICY.validated_commit), 40)
 
+    @staticmethod
+    def fake_home(temporary: str, commit: str = MINIMUM) -> tuple[Path, Path]:
+        """A Webots folder with this OS's executable and the commit identity."""
+        home = Path(temporary).resolve()
+        executable = host.webots_executable(home)
+        executable.parent.mkdir(parents=True, exist_ok=True)
+        executable.touch()
+        (home / "resources").mkdir()
+        (home / "resources/commit.txt").write_text(commit + "\n", encoding="utf-8")
+        return home, executable
+
     def test_installed_identity_is_actual_commit_not_the_minimum(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            home = Path(temporary)
-            (home / "resources").mkdir()
-            (home / "webots").touch()
+            home, executable = self.fake_home(temporary)
             for commit, version_text in ((MINIMUM, f"Webots version: R2025a Nightly Build 29/9/2026 {MINIMUM}"),
                                          (LATER, f"Webots version: R2025a Nightly Build 10/11/2026 {LATER}"),
                                          (LATER, "Webots version: R2025a")):
                 with self.subTest(version=version_text):
-                    (home / "resources/commit.txt").write_text(commit + "\n")
+                    (home / "resources/commit.txt").write_text(commit + "\n", encoding="utf-8")
                     version = subprocess.CompletedProcess(["webots", "--version"], 0, version_text, "")
-                    with patch.object(configure.shutil, "which", return_value=str(home / "webots")), \
+                    with patch.object(configure.shutil, "which", return_value=str(executable)), \
                             patch.object(configure.subprocess, "run", return_value=version):
                         actual = configure.verify_webots(home)
                     self.assertEqual(actual["commit"], commit)
                     self.assertEqual(actual["release_family"], "R2025a")
 
-    def test_wrong_family_version_commit_and_system_command_are_refused(self) -> None:
+    def test_wrong_family_or_commit_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            home = Path(temporary)
-            (home / "resources").mkdir()
-            (home / "webots").touch()
-            (home / "resources/commit.txt").write_text(MINIMUM)
+            home, executable = self.fake_home(temporary)
             for version_text in (f"Webots version: R2025a Nightly Build 10/11/2026 {LATER}",
                                  f"Webots version: R2025b Nightly Build 10/11/2026 {MINIMUM}"):
-                with patch.object(configure.shutil, "which", return_value=str(home / "webots")), \
+                with patch.object(configure.shutil, "which", return_value=str(executable)), \
                         patch.object(configure.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, version_text, "")), \
-                        self.assertRaises(ValueError):
+                        self.assertRaisesRegex(ValueError, "webots --version"):
                     configure.verify_webots(home)
+
+    @unittest.skipIf(sys.platform == "win32", "Windows launches the verified webots.exe by absolute path, not via PATH")
+    def test_system_command_must_resolve_to_the_selected_home(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            home, _executable = self.fake_home(temporary)
             with patch.object(configure.shutil, "which", return_value="/other/webots"), \
                     self.assertRaisesRegex(ValueError, "system webots command"):
                 configure.verify_webots(home)
+
+    def test_windows_records_the_verified_executable_by_absolute_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(host, "is_windows", lambda platform=None: True):
+            home, executable = self.fake_home(temporary)
+            self.assertEqual(executable, home / "msys64/ucrt64/bin/webots.exe")
+            executable.with_name("webots-bin.exe").write_bytes(b"binary")
+            version = subprocess.CompletedProcess([], 0, f"Webots version: R2025a Nightly Build 29/9/2026 {MINIMUM}", "")
+            with patch.object(configure.shutil, "which", return_value=None), \
+                    patch.object(configure.subprocess, "run", return_value=version) as run:
+                actual = configure.verify_webots(home)
+        self.assertEqual(run.call_args.args[0], [str(executable), "--version"])
+        self.assertEqual(actual["webots_command"], str(executable))
+        self.assertEqual(sorted(actual["installation_sha256"]),
+                         ["msys64/ucrt64/bin/webots-bin.exe", "msys64/ucrt64/bin/webots.exe"])
 
     def test_minimum_is_accepted_without_network_or_git(self) -> None:
         with patch.object(configure.urllib.request, "urlopen", side_effect=AssertionError("network")):
@@ -94,15 +121,15 @@ class BuildIdentityTests(unittest.TestCase):
             local = Path(temporary) / "runtime.json"
             actual = {"webots_home": temporary, "commit": LATER, "release_family": "R2025a",
                       "webots_command": temporary + "/webots", "version": "Webots version: R2025a"}
-            local.write_text(json.dumps({**actual, "compatibility": ancestry_receipt(POLICY, LATER, "github_compare")}))
+            local.write_text(json.dumps({**actual, "compatibility": ancestry_receipt(POLICY, LATER, "github_compare")}), encoding="utf-8")
             with patch.object(configure, "LOCAL", local), \
                     patch.object(configure, "verify_webots", return_value=actual), \
                     patch.object(configure.urllib.request, "urlopen", side_effect=AssertionError("network")):
                 self.assertEqual(configure.read_local()["commit"], LATER)
-                local.write_text(json.dumps({**actual, "commit": MINIMUM}))
+                local.write_text(json.dumps({**actual, "commit": MINIMUM}), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "changed since setup"):
                     configure.read_local()
-                local.write_text(json.dumps(actual))
+                local.write_text(json.dumps(actual), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "missing or stale"):
                     configure.read_local()
 
@@ -111,7 +138,7 @@ class BuildIdentityTests(unittest.TestCase):
             local = Path(directory) / "runtime.json"
             actual = {"webots_home":directory, "commit":MINIMUM, "release_family":"R2025a",
                       "installation_sha256":{"webots":"new"}}
-            local.write_text(json.dumps({**actual,"installation_sha256":{"webots":"old"}}))
+            local.write_text(json.dumps({**actual,"installation_sha256":{"webots":"old"}}), encoding="utf-8")
             with patch.object(configure, "LOCAL", local), patch.object(configure, "verify_webots", return_value=actual):
                 with self.assertRaisesRegex(ValueError, "files changed.*fingerprints"):
                     configure.read_local()
@@ -134,7 +161,7 @@ class BuildIdentityTests(unittest.TestCase):
             git("init", "--quiet")
             path = repo / "identity"
             def commit(text):
-                path.write_text(text)
+                path.write_text(text, encoding="utf-8")
                 git("add", "identity")
                 git("commit", "--quiet", "-m", text)
                 return git("rev-parse", "HEAD")

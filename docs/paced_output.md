@@ -50,7 +50,9 @@ domain; a simulation timestamp minus wall time is not an end-to-end latency.
 `simulation.realtime_pacing.arrival_spacing.enforced: true` makes the supported
 spacing check mandatory. The scored run requires live emitter counters and a
 passing arrival score for every delivered EOT1 stream. Linux `SO_TIMESTAMPNS`
-captures kernel UDP receive timestamps for this diagnostic gate.
+captures kernel UDP receive timestamps for this diagnostic gate, so it is scored
+on Ubuntu only; Windows has no kernel receive timestamps and its runs are
+non-certifying.
 
 Application receive-loop timestamps can bunch when a receiver wakes late even
 if packets reached the kernel separately. Kernel timestamps describe local

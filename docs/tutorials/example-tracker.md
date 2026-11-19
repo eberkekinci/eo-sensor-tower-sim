@@ -3,10 +3,10 @@
 Complete [base installation](../getting-started/installation.md), configure and
 native build, then install the extra in the **same** `.venv`:
 
-```bash
-.venv/bin/python -m pip install -e '.[tracker]'
-.venv/bin/python -m pip check
-.venv/bin/python scripts/preflight.py tracker
+```shell
+python -m pip install -e ".[tracker]"
+python -m pip check
+python scripts/preflight.py tracker
 ```
 
 Use source root CWD in each terminal. A working desktop/OpenGL/OpenCV window
@@ -16,13 +16,13 @@ Stop your own monitor/native receiver/previous tracker: this app owns all three
 video/metadata ports and payload IMU 5710. Preserve other owners. OP1 console can
 coexist and supplies independent STOP. Do not run the finite control demo with it.
 
-```bash
+```shell
 # Terminal 1
-.venv/bin/python scripts/run_example.py single_drone --tracker-input measurements --duration 180 --quit
+python scripts/run_example.py single_drone --tracker-input measurements --duration 180 --quit
 # Terminal 2
-.venv/bin/python scripts/manual_console.py
+python scripts/manual_console.py
 # Terminal 3
-.venv/bin/python scripts/run_example_tracker.py --output outputs/tracker_walkthrough_NEW
+python scripts/run_example_tracker.py --output outputs/tracker_walkthrough_NEW
 ```
 
 Wait for live selected-camera video and connected console status. Before
@@ -71,9 +71,9 @@ evidence with the shared EOM2 controller. See the [app code map](../../example_a
 
 Repeatable nonvisual checks (run serially, with free endpoints):
 
-```bash
-.venv/bin/python -m unittest discover -s tests -p 'test_tracker_*.py' -v
-.venv/bin/python tools/validation/check_example_tracker.py --output outputs/tracker_restart_NEW
+```shell
+python -m unittest discover -s tests -p 'test_tracker_*.py' -v
+python tools/validation/check_example_tracker.py --output outputs/tracker_restart_NEW
 ```
 
 The maintainer smoke launches one owned rig and two consecutive real clients,

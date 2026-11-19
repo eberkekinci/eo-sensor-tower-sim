@@ -33,18 +33,18 @@ class AuthoringTests(unittest.TestCase):
 
     def copy_city(self):
         self.world = self.root / "worlds/my_city.wbt"
-        self.world.write_text((ROOT / "worlds/moving_cars.wbt").read_text().replace(
+        self.world.write_text((ROOT / "worlds/moving_cars.wbt").read_text(encoding="utf-8").replace(
             "--example=moving_cars", "--example=my_city").replace(
-            "--scenario=moving_cars", "--scenario=my_city"))
+            "--scenario=moving_cars", "--scenario=my_city"), encoding="utf-8")
         self.scenario = self.root / "config/scenarios/my_city.yaml"
         shutil.copy2(ROOT / "config/scenarios/moving_cars.yaml", self.scenario)
 
     def test_copied_city_preflight_initializes_traffic_pedestrians_and_sumo(self):
         self.copy_city()
-        data = yaml.safe_load(self.scenario.read_text())
+        data = yaml.safe_load(self.scenario.read_text(encoding="utf-8"))
         data["traffic"].update(seed=7, step_ms=40, max_vehicles=5, traci_port=8874)
         data["pedestrians"][0]["speed_m_s"] = 1.5
-        self.scenario.write_text(yaml.safe_dump(data))
+        self.scenario.write_text(yaml.safe_dump(data), encoding="utf-8")
         with patch.object(configure, "read_local", return_value={"webots_home":"/eligible"}), \
                 patch.object(preflight, "check_controller_python"), \
                 patch.object(preflight, "require_world_assets"), \
@@ -58,24 +58,24 @@ class AuthoringTests(unittest.TestCase):
         run_example.apply_traffic_settings(self.world, result["traffic"])
         from eo_scenarios.moving_cars import apply_pedestrians
         apply_pedestrians(self.world, result["pedestrians"])
-        self.assertIn('"--speed=1.5"', self.world.read_text())
-        self.assertIn("  seed 7", self.world.read_text())
+        self.assertIn('"--speed=1.5"', self.world.read_text(encoding="utf-8"))
+        self.assertIn("  seed 7", self.world.read_text(encoding="utf-8"))
 
     def test_partial_city_copies_fail_instead_of_ignoring_settings(self):
         self.copy_city()
-        original = yaml.safe_load(self.scenario.read_text())
+        original = yaml.safe_load(self.scenario.read_text(encoding="utf-8"))
         for missing in ("traffic", "pedestrians"):
             with self.subTest(missing=missing):
                 data = dict(original); del data[missing]
-                self.scenario.write_text(yaml.safe_dump(data))
+                self.scenario.write_text(yaml.safe_dump(data), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, "together"):
                     declares_city_scene(self.scenario, self.world)
-        self.scenario.write_text(yaml.safe_dump(original))
-        source = self.world.read_text()
+        self.scenario.write_text(yaml.safe_dump(original), encoding="utf-8")
+        source = self.world.read_text(encoding="utf-8")
         for text in (source.replace("SumoInterface {", "OtherInterface {"),
                      source.replace("city_net", "city_traffic_net"),
                      source.replace("# END EO PEDESTRIANS", "# removed")):
-            self.world.write_text(text)
+            self.world.write_text(text, encoding="utf-8")
             with self.assertRaises(ValueError):
                 declares_city_scene(self.scenario, self.world)
 
@@ -86,12 +86,12 @@ class AuthoringTests(unittest.TestCase):
 
     def test_unrenamed_arguments_missing_or_duplicate_defs_are_refused(self):
         self.copy_city()
-        original = self.world.read_text()
+        original = self.world.read_text(encoding="utf-8")
         for text in (original.replace("--scenario=my_city", "--scenario=moving_cars"),
                      original.replace("DEF DRONE_CITY_TARGET", "DEF WRONG_TARGET"),
                      original + "\nDEF DRONE_CITY_TARGET Solid {}\n",
                      original.replace('controller "eo_scene_supervisor"', '# controller "eo_scene_supervisor"')):
-            self.world.write_text(text)
+            self.world.write_text(text, encoding="utf-8")
             with self.assertRaises(ValueError):
                 validate_world_bindings(self.world, "my_city", ("DRONE_CITY_TARGET",))
 
@@ -102,10 +102,10 @@ class AuthoringTests(unittest.TestCase):
             scenario = self.root / "config/scenarios/my_example.yaml"
             self.assertFalse(declares_city_scene(scenario, world))
             for end in (4.0, 2.0):
-                data = yaml.safe_load(scenario.read_text())
+                data = yaml.safe_load(scenario.read_text(encoding="utf-8"))
                 data["air_targets"]["fleet"][0]["motion"].update(
                     start_m=[18., -4., 3.], end_m=[18., end, 3.], speed_m_s=2.)
-                scenario.write_text(yaml.safe_dump(data))
+                scenario.write_text(yaml.safe_dump(data), encoding="utf-8")
                 fleet = load_fleet(self.root, "my_example")
                 validate_world_bindings(world, "my_example", tuple(m.def_name for m in fleet.members))
                 leg = (end + 4) / 2

@@ -10,12 +10,12 @@ duration/output and recovery details. Use the source root in each terminal.
 
 In terminal 1 start the simulator, then in terminal 2 start the console:
 
-```bash
+```shell
 # Terminal 1
-.venv/bin/python scripts/run_example.py single_drone
+python scripts/run_example.py single_drone
 # Terminal 2
-.venv/bin/python scripts/preflight.py manual
-.venv/bin/python scripts/manual_console.py
+python scripts/preflight.py manual
+python scripts/manual_console.py
 ```
 
 `--host` and `--port` take their defaults from `config/operator.json`.
@@ -54,7 +54,7 @@ and `webots.log`; this app does not create its own run log.
 Change a client interaction here; change shared authority/safety in `eo_operator`
 or `eo_tracking`, not in a UI. Use the [packet contract](../../docs/interface_contract.md)
 to write a replacement console. Validate with
-`.venv/bin/python -m unittest discover -s tests -p test_manual_console.py -v`
+`python -m unittest discover -s tests -p test_manual_console.py -v`
 and a live simulator check. See [example apps](../README.md) for process/port ownership.
 
 A copyable [operation/reconnect walkthrough](../../docs/tutorials/operate-the-tower.md)

@@ -2,9 +2,9 @@
 
 From the installed source root:
 
-```bash
-.venv/bin/python scripts/scaffold_world.py my_example
-.venv/bin/python scripts/preflight.py run my_example
+```shell
+python scripts/scaffold_world.py my_example
+python scripts/preflight.py run my_example
 ```
 
 Next, follow [create and edit a world](../../docs/tutorials/create-a-world.md).

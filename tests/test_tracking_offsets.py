@@ -177,7 +177,7 @@ class Offsets(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp);(root/'config').mkdir()
                 data=asdict(CFG);data[name]=value
-                (root/'config/tracking_control.json').write_text(json.dumps(data))
+                (root/'config/tracking_control.json').write_text(json.dumps(data), encoding="utf-8")
                 with self.assertRaises(ValueError):load_tracking_config(root)
 
 if __name__ == '__main__': unittest.main()

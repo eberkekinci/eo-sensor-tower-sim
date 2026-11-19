@@ -1,7 +1,7 @@
 # Record and check a run
 
 Finish [installation](../getting-started/installation.md), including native build.
-Use the source root and its `.venv/bin/python` in both terminals. This recipe
+Use the source root and its `python` in both terminals. This recipe
 records a small baseline integration check, with local truth and complete stream
 verification. It does not certify pacing or tracking accuracy. Run one rig and
 one receiver; close only clients you own that conflict with its
@@ -9,24 +9,24 @@ one receiver; close only clients you own that conflict with its
 
 ## Capture a finite baseline
 
-Finish `.venv/bin/python scripts/preflight.py run single_drone` before starting
+Finish `python scripts/preflight.py run single_drone` before starting
 the finite receiver, especially with a cold [asset cache](check-world-assets.md).
 Choose unused paths for each attempt. Terminal 1, receiver first:
 
-```bash
-.venv/bin/python examples/receive_streams.py --expected-sim-duration 8 --timeout 40 --output outputs/record_receive_01
+```shell
+python examples/receive_streams.py --expected-sim-duration 8 --timeout 40 --output outputs/record_receive_01
 ```
 
 Wait for READY. Terminal 2:
 
-```bash
-.venv/bin/python scripts/run_example.py single_drone --truth --headless --quit --duration 8 --output outputs/record_rig_01
+```shell
+python scripts/run_example.py single_drone --truth --headless --quit --duration 8 --output outputs/record_rig_01
 ```
 
 After **both** exit, Terminal 2:
 
-```bash
-.venv/bin/python scripts/check_scenario_run.py single_drone outputs/record_rig_01 --write-json outputs/record_check_01.json
+```shell
+python scripts/check_scenario_run.py single_drone outputs/record_rig_01 --write-json outputs/record_check_01.json
 ```
 
 Require all three exits 0 and every `checks` value true in receiver summary.json

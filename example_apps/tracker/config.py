@@ -9,6 +9,8 @@ from typing import Any
 
 import yaml
 
+from eo_runtime.host import default_bridge_library_path
+
 
 class TrackerConfigError(ValueError):
     """A tracker configuration is missing, inconsistent, or unsafe."""
@@ -137,7 +139,7 @@ def load_config(
         raise TrackerConfigError("tracker.ui.opencv_threads must be between 1 and 4.")
     if not math.isfinite(display_scale) or display_scale <= 0:
         raise TrackerConfigError("tracker.ui.display_scale must be finite and positive.")
-    bridge = Path(_require(value["native"], "library_path", "tracker.native"))
+    bridge = Path(value["native"].get("library_path") or default_bridge_library_path())
     if not bridge.is_absolute():
         bridge = root / bridge
     calibration_log=Path(_require(value["logging"],"calibration_log","tracker.logging"))

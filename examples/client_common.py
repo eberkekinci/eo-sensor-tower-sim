@@ -15,6 +15,7 @@ bootstrap_project(ROOT)
 
 from eo_network import wire
 from eo_operator.protocol import OperatorRequest, encode, decode_status
+from eo_runtime.host import ignore_udp_connreset
 
 DECODERS = {
     "payload_imu": (wire.MessageType.PAYLOAD_IMU, wire.decode_imu),
@@ -62,6 +63,7 @@ class OperatorPeer:
     def __init__(self, endpoint):
         self.endpoint = endpoint
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        ignore_udp_connreset(self.socket)  # Windows: no reset error if the scene is not up
         self.socket.setblocking(False)
         # Local monotonic time is a restart-safe sequence seed, NOT sample time.
         self.seq = time.monotonic_ns()

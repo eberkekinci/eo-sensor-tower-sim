@@ -1,33 +1,32 @@
 """Operation-specific prerequisite checks; never starts a scene or takes its ports."""
 from __future__ import annotations
 
-import configparser
 import importlib
 import importlib.metadata
 import json
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import socket
 import subprocess
 import sys
 
+from eo_runtime import host
 from eo_runtime.assets import require_world_assets
 
 
 def require_free_endpoints(endpoints: list[tuple[str, int]], kind: int = socket.SOCK_DGRAM) -> None:
     probes = []
     try:
-        for host, port in endpoints:
+        for address, port in endpoints:
             probe = socket.socket(socket.AF_INET, kind)
             probes.append(probe)
             try:
-                probe.bind((host, port))
+                probe.bind((address, port))
             except OSError as error:
                 raise ValueError(f"Cannot bind required {'UDP' if kind == socket.SOCK_DGRAM else 'TCP'} "
-                                 f"port {host}:{port}: {error}. Preserve its owner; close only your own "
+                                 f"port {address}:{port}: {error}. Preserve its owner; close only your own "
                                  "conflicting client/scene or change both endpoint configurations.") from error
     finally:
         for probe in probes:
@@ -36,21 +35,30 @@ def require_free_endpoints(endpoints: list[tuple[str, int]], kind: int = socket.
 
 def require_native(path: Path) -> None:
     from eo_network.backends.native import _load_library
+    mismatch = host.wrong_platform_library(Path(path))
+    if mismatch:
+        raise ValueError(f"Native bridge unavailable: {mismatch}")
     try:
         _load_library(path)
     except (RuntimeError, OSError, AttributeError) as error:
         raise ValueError(f"Native bridge unavailable or incompatible at {path}: {error}. "
-                         "Run .venv/bin/python scripts/build.py.") from error
+                         f"{host.build_hint()}") from error
 
 
 def check_build_tools() -> None:
-    for name in ("cmake", "ctest", "make", "c++"):
+    windows = host.is_windows()
+    # CMake drives MSVC itself on Windows; make and c++ exist only on Unix.
+    for name in ("cmake", "ctest") if windows else ("cmake", "ctest", "make", "c++"):
         if shutil.which(name) is None:
-            raise ValueError(f"Missing native build prerequisite {name}; on Ubuntu install cmake g++ make.")
+            raise ValueError(f"Missing native build prerequisite {name}; {host.build_tools_install_hint()}.")
     version = subprocess.run(["cmake", "--version"], check=True, capture_output=True, text=True).stdout
     match = re.search(r"version (\d+)\.(\d+)", version)
     if match is None or tuple(map(int, match.groups())) < (3, 20):
         raise ValueError("Native build requires CMake 3.20 or newer.")
+    if windows:
+        if host.find_msvc() is None:
+            raise ValueError("No Visual Studio C++ toolset found; " + host.build_tools_install_hint() + ".")
+        return
     probe = subprocess.run(["c++", "-std=c++20", "-x", "c++", "-fsyntax-only", "-"],
                            input="#include <span>\nint main() { std::span<int> s; return s.size(); }\n",
                            capture_output=True, text=True)
@@ -59,14 +67,12 @@ def check_build_tools() -> None:
 
 
 def check_controller_python() -> None:
-    # Webots R2025a uses its General/pythonCommand preference (python3 default).
-    settings = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "Cyberbotics/Webots-R2025a.conf"
-    config = configparser.ConfigParser(interpolation=None)
-    config.read(settings)
-    command = config.get("%General", "pythonCommand", fallback="python3")
-    argv = shlex.split(command)
+    # Webots R2025a uses its General/pythonCommand preference (python3 default
+    # on Linux, python on Windows).
+    command, argv = host.webots_python_command()
     if not argv:
-        raise ValueError("Webots Python command is empty; set Preferences > General > Python command to python3.")
+        raise ValueError("Webots Python command is empty; set Preferences > General > Python command "
+                         "to your Python 3.12+ interpreter.")
     try:
         result = subprocess.run([*argv, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
                                 check=True, capture_output=True, text=True, timeout=10)
@@ -103,7 +109,7 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
     local = read_local()
     check_controller_python()
     if not (root / "protos/generated/AnimatedMavic.proto").is_file():
-        raise ValueError("Generated Mavic asset is missing; run .venv/bin/python scripts/configure.py without --check.")
+        raise ValueError(f"Generated Mavic asset is missing; run {host.venv_python_hint()} scripts/configure.py without --check.")
     acquisition = load_acquisition_config(root, timing_profile)
     load_control_config(root, acquisition)
     network = load_network_config(root, acquisition.cameras)
@@ -122,7 +128,7 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
     if network.backend == "udp_rtp":
         require_native(Path(network.backend_settings["library_path"]))
     elif network.video:
-        raise ValueError("Video requires the native udp_rtp backend; run .venv/bin/python scripts/build.py.")
+        raise ValueError(f"Video requires the native udp_rtp backend. {host.build_hint()}")
     endpoints = [(operator.bind_host, operator.port)]
     if network.enabled:
         endpoints.append((network.command_channel.bind_host, network.command_channel.port))
@@ -137,10 +143,10 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
 def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fps") -> None:
     from tracker.config import load_config
     settings = load_config(config, root, timing_profile)
-    hint = "Install the optional tracker with .venv/bin/python -m pip install -e '.[tracker]'"
+    hint = f'Install the optional tracker with {host.venv_python_hint()} -m pip install -e ".[tracker]"'
     try:
         cv2 = importlib.import_module("cv2")
-        pin = (root / "example_apps/tracker/requirements.txt").read_text().strip().split("==")[1]
+        pin = (root / "example_apps/tracker/requirements.txt").read_text(encoding="utf-8").strip().split("==")[1]
         if importlib.metadata.version("opencv-contrib-python") != pin:
             raise ValueError(hint)
         for name in ("TrackerCSRT_create", "TrackerKCF_create"):
@@ -153,7 +159,7 @@ def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fp
     endpoints += [(settings.command_host, port) for port in settings.metadata_ports]
     endpoints.append((settings.payload_imu_host, settings.payload_imu_port))
     require_free_endpoints(endpoints)
-    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    if host.requires_display_environment() and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         raise ValueError("Tracker needs a desktop graphics display, including --headless-seconds; use a desktop terminal or Xvfb.")
 
 
@@ -168,7 +174,7 @@ def check_operation(root: Path, operation: str, example: str | None = None,
     elif operation == "tracker":
         check_tracker(root, config or root / "example_apps/tracker/config/tracker.yaml", timing_profile)
     elif operation == "check":
-        require_native(root / "build/eo_net_bridge/libeo_net_bridge.so")
+        require_native(host.default_bridge_library_path(root))
     elif operation == "manual":
         from eo_operator.config import load_operator_config
         load_operator_config(root)

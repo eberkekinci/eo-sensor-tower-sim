@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Final
 
+from eo_runtime.host import monotonic_ns as host_monotonic_ns
+
 NS_PER_MS: Final = 1_000_000
 NS_PER_S: Final = 1_000_000_000
 WAIT_STRATEGIES: Final = frozenset({"sleep_then_spin", "sleep_only"})
@@ -144,7 +146,7 @@ class AbsoluteDeadlinePacer:
     def __init__(
         self,
         config: PacerConfig,
-        clock: Callable[[], int] = time.monotonic_ns,
+        clock: Callable[[], int] = host_monotonic_ns,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.config = config

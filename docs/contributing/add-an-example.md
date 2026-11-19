@@ -40,10 +40,10 @@ steps. They prepare a source archive for review; publishing comes afterward.
    for enumeration. Git-free source remains valid for normal authoring but
    requires a separate maintainer Git-root fixture for export review.
 
-```bash
-.venv/bin/python -m unittest discover -s tools/release/tests -v
-.venv/bin/python tools/release/package_release.py --check
-.venv/bin/python scripts/package_release.py --output outputs/contribution_review/source.tar.gz
+```shell
+python -m unittest discover -s tools/release/tests -v
+python tools/release/package_release.py --check
+python scripts/package_release.py --output outputs/contribution_review/source.tar.gz
 ```
 
 Require successful checks, then inspect the adjacent source.tar.gz.json: the

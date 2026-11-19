@@ -9,6 +9,7 @@ from typing import Any, Final, Mapping
 import yaml
 
 from eo_acquisition import device_table as dt
+from eo_runtime.host import default_bridge_library_path
 
 from .rtp_clock import RTP_TIMESTAMP_MODULUS, RtpClock
 
@@ -345,7 +346,7 @@ def load_network_config(project_root: Path,
     config = build_network_config(document, cameras)
     if config.backend == "udp_rtp":
         settings = dict(config.backend_settings)
-        library = Path(settings.get("library_path", "build/eo_net_bridge/libeo_net_bridge.so")).expanduser()
+        library = Path(settings.get("library_path") or default_bridge_library_path()).expanduser()
         settings["library_path"] = str(library if library.is_absolute() else Path(project_root).resolve() / library)
         config = replace(config, backend_settings=settings)
     return config

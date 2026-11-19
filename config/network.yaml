@@ -8,8 +8,7 @@ network:
   command_protocol: "eot1"            # inbound: your bytes -> commands
 
   backends:
-    udp_rtp:
-      library_path: "build/eo_net_bridge/libeo_net_bridge.so"
+    udp_rtp: {}                       # library_path omitted: this OS's build/eo_net_bridge library
     pure_python: {}
 
   transport:

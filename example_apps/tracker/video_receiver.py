@@ -10,6 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
+from eo_runtime.host import wrong_platform_library
+
 from .config import CameraConfig, TrackerConfig
 
 _OK, _TIMEOUT = 0, -8
@@ -82,8 +84,11 @@ class VideoReceiverWorker:
     ) -> None:
         if arrival_history_capacity < 0:
             raise ValueError("arrival_history_capacity must not be negative")
+        mismatch = wrong_platform_library(config.library_path)
+        if mismatch:
+            raise VideoReceiverError(mismatch)
         if not config.library_path.exists():
-            raise VideoReceiverError(f"native bridge missing: {config.library_path}; run scripts/build_network.sh")
+            raise VideoReceiverError(f"native bridge missing: {config.library_path}; run python scripts/build.py")
         self.camera, self.config, self.slot = camera, config, LatestFrameSlot()
         self._library = ctypes.CDLL(str(config.library_path))  # CDLL releases the GIL.
         self._library.eo_rtp_video_receiver_create.argtypes = [ctypes.POINTER(_Config), ctypes.POINTER(ctypes.c_int)]
