@@ -232,7 +232,7 @@ class ProtocolTest(unittest.TestCase):
             console.socket.close()
             source.close()
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via msvcrt")
+    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via a fake console buffer")
     def test_real_pty_arrows_and_shift_not_vehicle_or_center(self):
         import pty
         master, slave = pty.openpty()
@@ -260,7 +260,7 @@ class ProtocolTest(unittest.TestCase):
         finally:
             console.socket.close()
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via msvcrt")
+    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via a fake console buffer")
     def test_i_variants_through_real_terminal_to_upward_command(self):
         import pty
         master, slave = pty.openpty()
@@ -278,25 +278,51 @@ class ProtocolTest(unittest.TestCase):
             os.close(master)
 
 
-class WindowsKeyTest(unittest.TestCase):
-    """The msvcrt branch, driven by a fake module so it runs on every OS."""
+SHIFT, LEFT_CTRL = 0x0010, 0x0008
+VK_LEFT, VK_UP, VK_ESCAPE, VK_SHIFT, VK_F1 = 0x25, 0x26, 0x1B, 0x10, 0x70
 
-    def read_keys(self, characters: str) -> list:
-        pending = list(characters)
-        fake = type("FakeMsvcrt", (), {"kbhit": staticmethod(lambda: bool(pending)),
-                                       "getwch": staticmethod(lambda: pending.pop(0))})
+
+def down(virtual_key: int, char: str = "\x00", state: int = 0, repeat: int = 1):
+    return (True, virtual_key, char, state, repeat)
+
+
+class WindowsKeyTest(unittest.TestCase):
+    """The Win32 console branch, driven by a fake input buffer so it runs on every OS."""
+
+    def read_keys(self, records: list) -> list:
+        pending = list(records)
+        console = type("FakeConsole", (), {"pending": lambda self: len(pending),
+                                           "read": lambda self: pending.pop(0)})()
         terminal = type("Tty", (), {"isatty": lambda self: True})()
         keys = []
-        with patch.dict(sys.modules, {"msvcrt": fake}), patch.object(sys, "platform", "win32"), \
-                patch("sys.stdin", terminal):
-            reader = mc.KeyReader()
-            while pending:
-                keys.append(reader.read(0.0))
-        return keys
+        with patch.object(sys, "platform", "win32"), patch("sys.stdin", terminal):
+            reader = mc.KeyReader(windows_console=console)
+            while True:
+                key = reader.read(0.0)
+                if key is None and not pending:
+                    return keys
+                keys.append(key)
 
     def test_arrows_escape_and_letters(self):
-        self.assertEqual(self.read_keys("\xe0H\xe0K\x1bJq"),
+        self.assertEqual(self.read_keys([down(VK_UP), down(VK_LEFT), down(VK_ESCAPE, "\x1b"),
+                                         down(0x4A, "J", SHIFT), down(0x51, "q")]),
                          [mc.Key("UP"), mc.Key("LEFT"), mc.Key("ESC"), mc.Key("j", shift=True), mc.Key("q")])
+
+    def test_shift_and_ctrl_arrows_keep_their_modifiers(self):
+        self.assertEqual(self.read_keys([down(VK_UP, state=SHIFT), down(VK_LEFT, state=LEFT_CTRL)]),
+                         [mc.Key("UP", shift=True), mc.Key("LEFT", ctrl=True)])
+
+    def test_releases_modifiers_function_keys_and_other_events_are_skipped(self):
+        records = [down(VK_SHIFT, state=SHIFT), None, down(VK_F1),
+                   (False, VK_UP, "\x00", SHIFT, 1), down(VK_UP, state=SHIFT)]
+        self.assertEqual(self.read_keys(records), [mc.Key("UP", shift=True)])
+
+    def test_repeat_count_yields_each_press(self):
+        self.assertEqual(self.read_keys([down(VK_LEFT, state=SHIFT, repeat=3)]),
+                         [mc.Key("LEFT", shift=True)] * 3)
+
+    def test_turkish_dotted_capital_i_is_shifted_i(self):
+        self.assertEqual(self.read_keys([down(0x49, "İ", SHIFT)]), [mc.Key("i", shift=True)])
 
     def test_non_interactive_stdin_is_refused(self):
         terminal = type("Pipe", (), {"isatty": lambda self: False})()
@@ -449,7 +475,7 @@ class DisplayTest(unittest.TestCase):
                          "[WARNING] manual: stale sequence")
         self.assertIn("manual: stale sequence", output.getvalue())
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via msvcrt")
+    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via a fake console buffer")
     def test_split_utf8_character_preserves_following_arrow(self):
         import pty
         master, slave = pty.openpty()
@@ -465,7 +491,7 @@ class DisplayTest(unittest.TestCase):
             terminal.close()
             os.close(master)
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via msvcrt")
+    @unittest.skipIf(sys.platform == "win32", "POSIX pseudo-terminals only; Windows keys are tested via a fake console buffer")
     def test_malformed_utf8_does_not_swallow_stop(self):
         import pty
         master, slave = pty.openpty()

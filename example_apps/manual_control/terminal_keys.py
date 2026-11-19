@@ -28,6 +28,76 @@ class Key:
         return Key(name, shift=char.isupper())
 
 
+# Win32 console key events. msvcrt.getwch() gives Shift+Arrow the same code as
+# a plain arrow, so the console reads key events itself to see modifiers.
+_VK_ARROWS = {0x25: "LEFT", 0x26: "UP", 0x27: "RIGHT", 0x28: "DOWN"}
+_VK_ESCAPE = 0x1B
+_SHIFT_PRESSED = 0x0010
+_CTRL_PRESSED = 0x0004 | 0x0008          # RIGHT_CTRL_PRESSED | LEFT_CTRL_PRESSED
+_KEY_EVENT = 0x0001
+
+
+def key_from_console_event(key_down: bool, virtual_key: int, char: str,
+                           control_state: int) -> Key | None:
+    """Translate one Win32 console KEY_EVENT_RECORD into a `Key`.
+
+    Key releases, bare modifier keys and unbound function keys give None.
+    Arrows take Shift/Ctrl from the control-key state captured with the event;
+    printable keys keep the existing case-based Shift.
+    """
+    if not key_down:
+        return None
+    if virtual_key in _VK_ARROWS:
+        return Key(_VK_ARROWS[virtual_key], shift=bool(control_state & _SHIFT_PRESSED),
+                   ctrl=bool(control_state & _CTRL_PRESSED))
+    if virtual_key == _VK_ESCAPE:
+        return Key("ESC")
+    if not char or char == "\x00" or "\ud800" <= char <= "\udfff":
+        return None                      # modifier/function key or surrogate half
+    return Key.from_char(char)
+
+
+class _WindowsConsoleInput:
+    """Nonblocking access to the Win32 console input buffer through ctypes."""
+
+    def __init__(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        class KeyEventRecord(ctypes.Structure):
+            _fields_ = [("bKeyDown", wintypes.BOOL), ("wRepeatCount", wintypes.WORD),
+                        ("wVirtualKeyCode", wintypes.WORD), ("wVirtualScanCode", wintypes.WORD),
+                        ("UnicodeChar", wintypes.WCHAR), ("dwControlKeyState", wintypes.DWORD)]
+
+        class EventUnion(ctypes.Union):
+            _fields_ = [("KeyEvent", KeyEventRecord), ("_size", ctypes.c_byte * 16)]
+
+        class InputRecord(ctypes.Structure):
+            _fields_ = [("EventType", wintypes.WORD), ("Event", EventUnion)]
+
+        self._ctypes, self._wintypes, self._record_type = ctypes, wintypes, InputRecord
+        self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._handle = self._kernel32.GetStdHandle(-10)    # STD_INPUT_HANDLE
+
+    def pending(self) -> int:
+        count = self._wintypes.DWORD(0)
+        if not self._kernel32.GetNumberOfConsoleInputEvents(self._handle, self._ctypes.byref(count)):
+            raise OSError(self._ctypes.get_last_error(), "GetNumberOfConsoleInputEvents failed")
+        return count.value
+
+    def read(self) -> tuple[bool, int, str, int, int] | None:
+        """One record as (key_down, virtual_key, char, control_state, repeat), or None if not a key."""
+        record, read = self._record_type(), self._wintypes.DWORD(0)
+        if not self._kernel32.ReadConsoleInputW(self._handle, self._ctypes.byref(record), 1,
+                                                self._ctypes.byref(read)):
+            raise OSError(self._ctypes.get_last_error(), "ReadConsoleInputW failed")
+        if read.value != 1 or record.EventType != _KEY_EVENT:
+            return None                  # mouse, focus, resize and menu events
+        event = record.Event.KeyEvent
+        return (bool(event.bKeyDown), event.wVirtualKeyCode, event.UnicodeChar,
+                event.dwControlKeyState, max(1, event.wRepeatCount))
+
+
 class KeyReader:
     """Single-keypress reader for Windows and POSIX terminals.
 
@@ -37,21 +107,24 @@ class KeyReader:
 
     On POSIX, modified arrows arrive as CSI sequences carrying a modifier
     parameter (`ESC [ 1 ; 2 A` is Shift+Up), which is how Shift and Ctrl are
-    detected for keys that have no upper-case form. Windows `msvcrt` does not
-    report modifiers on arrows at all, so on Windows the Shift tier is reached
-    through upper-case I/J/K/L.
+    detected for keys that have no upper-case form. On Windows the reader takes
+    key events from the console input buffer, whose control-key state carries
+    Shift and Ctrl for arrows (`msvcrt` drops them).
     """
 
-    def __init__(self) -> None:
+    def __init__(self, windows_console=None) -> None:
         self.windows = sys.platform == "win32"
         self._restore = None
         self._pending = bytearray()
+        self._repeats: list[Key] = []
         self._fd = -1
         if not sys.stdin.isatty():
             raise SystemExit(
                 "manual_console needs an interactive terminal (stdin is not a TTY)."
             )
-        if not self.windows:
+        if self.windows:
+            self._console = windows_console or _WindowsConsoleInput()
+        else:
             import termios
             import tty
             self._termios, self._tty = termios, tty
@@ -82,18 +155,19 @@ class KeyReader:
         return self._read_posix(timeout_s)
 
     def _read_windows(self, timeout_s: float) -> Key | None:
-        import msvcrt
+        if self._repeats:                               # rest of a repeat-count record
+            return self._repeats.pop()
         deadline = time.monotonic() + timeout_s
         while True:
-            if msvcrt.kbhit():
-                char = msvcrt.getwch()
-                if char in ("\x00", "\xe0"):            # arrow / function prefix
-                    name = {"H": "UP", "P": "DOWN", "K": "LEFT", "M": "RIGHT"}.get(
-                        msvcrt.getwch())
-                    return Key(name) if name else None
-                if char == "\x1b":                      # Esc: same STOP key as POSIX
-                    return Key("ESC")
-                return Key.from_char(char)
+            while self._console.pending():
+                record = self._console.read()
+                if record is None:
+                    continue
+                *event, repeat = record
+                key = key_from_console_event(*event)
+                if key is not None:
+                    self._repeats = [key] * (repeat - 1)
+                    return key
             if time.monotonic() >= deadline:
                 return None
             time.sleep(0.002)
