@@ -127,6 +127,10 @@ def score(directory: Path) -> dict:
                        "cam3_mono": duration * 25, "lrf_range": duration * 25,
                        "payload_imu": duration * 125, "vehicle_imu": duration * 125,
                        "pan_tilt_state": duration * 125, "gimbal_state": duration * 125}
+    # The static frame tree repeats on its own integer step grid, from the first step.
+    geometry_period_s = float(yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))[
+        "network"]["outbound"]["telemetry"]["sensor_geometry"]["period_s"])
+    expected_counts["sensor_geometry"] = math.ceil(expected_steps / round(geometry_period_s * 1000 / step_ms))
     if arrival is not None:
         required_wire = {f"{name}_metadata" if name.startswith("cam") else name:
                          int(count) for name, count in expected_counts.items()}

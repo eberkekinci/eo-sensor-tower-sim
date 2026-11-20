@@ -37,6 +37,8 @@ from eo_network import (  # noqa: E402
     verify_enum_coverage,
 )
 from eo_network.backends import BackendError, build_backend  # noqa: E402
+from eo_network.senders import SENSOR_GEOMETRY_STREAM, SensorGeometrySample  # noqa: E402
+from eo_runtime.geometry import load_tower_geometry  # noqa: E402
 from eo_network.protocol import (  # noqa: E402
     ProtocolLoadError,
     describe as describe_protocol,
@@ -122,6 +124,8 @@ class SensorNetworkController(Robot):
                 min_spacing_ms=self.timing_profile.emitter_min_spacing_ms)
             self.control = load_control_config(PROJECT_ROOT, self.acquisition)
             self.network = load_network_config(PROJECT_ROOT, self.acquisition.cameras)
+            # The tower structure the launcher wrote into the world, from the same files.
+            self.geometry = load_tower_geometry(PROJECT_ROOT)
         except (ConfigError, TimingProfileError, NetworkConfigError, EmitterConfigError, ValueError) as error:
             raise RuntimeError(f"EO configuration is invalid: {error}") from error
         # Console printing happens synchronously in DiagnosticLog.record(), including
@@ -143,6 +147,12 @@ class SensorNetworkController(Robot):
             raise RuntimeError(
                 "network.enabled is false in config/network.yaml; EO requires it."
             )
+        steps = self.network.sensor_geometry_period_s * 1000.0 / self.time_step_ms
+        if abs(steps - round(steps)) > 1e-9:
+            raise RuntimeError(
+                "network.outbound.telemetry.sensor_geometry.period_s must be a whole number "
+                f"of {self.time_step_ms} ms simulation steps.")
+        self.geometry_period_steps = round(steps)
         # The RTP clock must divide the timing grid exactly or timestamps drift
         # sub-tick over a long run. Checked here, at startup, not assumed.
         self.network.clock.assert_exact_grid(self.time_step_ms, "simulation step")
@@ -353,6 +363,10 @@ class SensorNetworkController(Robot):
                     self.rate_adapter.apply(setpoint)
                     # Gimbal state shares this step's scheduled release.
                     batch.append((GIMBAL_STATE_STREAM, self.gimbal.report()))
+                if step_index % self.geometry_period_steps == 0:
+                    # Static, so only repeated for clients that start late. An
+                    # integer step grid keeps the cadence exact (no float drift).
+                    batch.append((SENSOR_GEOMETRY_STREAM, SensorGeometrySample(now, self.geometry)))
 
                 if self.emitter is not None:
                     self.emitter.submit(step_index, batch)

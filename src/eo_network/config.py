@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Final, Mapping
@@ -19,7 +20,7 @@ from .rtp_clock import RTP_TIMESTAMP_MODULUS, RtpClock
 REQUIRED_VIDEO_STREAMS: Final = dt.CAMERA_NAMES
 REQUIRED_TELEMETRY_STREAMS: Final = (
     dt.STREAM_PAYLOAD_IMU, dt.STREAM_VEHICLE_IMU, dt.STREAM_LRF,
-    dt.STREAM_PAN_TILT, "gimbal_state",
+    dt.STREAM_PAN_TILT, "gimbal_state", "sensor_geometry",
 )
 
 #: Ports below this are privileged on POSIX and are never a deliberate choice here.
@@ -94,6 +95,9 @@ class NetworkConfig:
     diagnostics_capacity: int
     diagnostics_echo: bool
     stats_interval_s: float
+    #: Simulation seconds between sensor_geometry messages; the data is static,
+    #: so the repeat only lets late or restarted clients pick it up.
+    sensor_geometry_period_s: float = 1.0
 
     def video_for_camera_id(self, camera_id: int) -> VideoStreamSettings | None:
         for settings in self.video.values():
@@ -281,7 +285,7 @@ def build_network_config(document: Mapping[str, Any],
         raise NetworkConfigError(
             f"network.outbound.telemetry is missing required stream(s) "
             f"{', '.join(missing)}. The network interface requires payload IMU, vehicle IMU, LRF, "
-            f"joint state and gimbal state on the network."
+            f"joint state, gimbal state and sensor geometry on the network."
         )
     telemetry: dict[str, Endpoint] = {}
     telemetry_enabled: set[str] = set()
@@ -295,6 +299,13 @@ def build_network_config(document: Mapping[str, Any],
         telemetry[name] = Endpoint(host, port)
         if _bool(entry.get("enabled", True), f"{where}.enabled"):
             telemetry_enabled.add(name)
+
+    where = "network.outbound.telemetry.sensor_geometry.period_s"
+    geometry_period_s = _require(telemetry_section["sensor_geometry"], "period_s",
+                                 "network.outbound.telemetry.sensor_geometry")
+    if (isinstance(geometry_period_s, bool) or not isinstance(geometry_period_s, (int, float))
+            or not math.isfinite(geometry_period_s) or not 0.1 <= geometry_period_s <= 60.0):
+        raise NetworkConfigError(f"{where}: must be a number of seconds in 0.1..60.")
 
     inbound = _require(root, "inbound", "network")
     channel = _require(inbound, "command_channel", "network.inbound")
@@ -325,6 +336,7 @@ def build_network_config(document: Mapping[str, Any],
         diagnostics_capacity=int(diagnostics.get("capacity", 4096)),
         diagnostics_echo=bool(diagnostics.get("echo", False)),
         stats_interval_s=float(diagnostics.get("stats_interval_s", 1.0)),
+        sensor_geometry_period_s=float(geometry_period_s),
     )
 
 

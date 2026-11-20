@@ -15,10 +15,13 @@ All rotations use radians unless a field explicitly says degrees.
 | vehicle IMU | vehicle | rigid; moves with vehicle, independently of gimbal |
 
 The anchors locate joint centers in the preceding body; they are not additional
-translations to apply twice. Mechanical bodies/anchors are defined by
-`protos/EoSensorTower.proto` and `config/gimbal.yaml`. Sensor parent-to-child
-translations/rotations are in `config/sensors.yaml`. The table is a frame map,
-not permission to edit one mirror without validating the other.
+translations to apply twice. `config/gimbal.yaml` (tower base, anchors, axes,
+sensor head) and `config/sensors.yaml` (sensor mounts) own this structure:
+`scripts/run_example.py` writes it into the EoSensorTower fields of the world it
+runs, the scene Supervisor stops a run whose world differs, and the simulator
+publishes the same frame tree on the **sensor_geometry** stream
+([protocol](protocols.md#sensor-geometry)). Clients should read that stream
+instead of copying the numbers below, which are the shipped defaults.
 
 | Device name (fixed) | Type | Frame; parent-to-child mount translation m |
 |---|---|---|

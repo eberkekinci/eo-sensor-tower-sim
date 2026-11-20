@@ -108,6 +108,8 @@ class SceneSupervisor(Supervisor):
         self.vehicle = self.getFromDef("PIONEER_3AT")
         tower = self.getFromDef("EO_SENSOR_TOWER")
         self.sensor_head = tower.getFromProtoDef("SENSOR_HEAD") if tower is not None else None
+        if tower is not None:
+            self._verify_tower_geometry(tower)
         # The first five fixed SUMO slots are the model-diversity acceptance set.
         # Other examples have no such DEFs and retain their truth layout.
         self.traffic_nodes = []
@@ -144,6 +146,29 @@ class SceneSupervisor(Supervisor):
         if os.environ.get("EO_SCENE_TRUTH", "0").strip() == "1":
             self._open_truth_log()
 
+
+    def _verify_tower_geometry(self, tower) -> None:
+        """The scene must be the structure the simulator publishes (config owns it).
+
+        The launcher writes the configured geometry into the world it runs; a
+        world opened directly uses the PROTO defaults, which can differ once the
+        configuration changes. Refuse to run rather than publish a wrong tree.
+        """
+        from eo_runtime.geometry import geometry_mismatches
+
+        def read(name: str):
+            field = tower.getField(name)
+            if field is None:
+                raise RuntimeError(f"EoSensorTower has no {name} field.")
+            return field.getSFRotation() if name == "rotation" or name.endswith("Rotation") else field.getSFVec3f()
+
+        problems = geometry_mismatches(PROJECT_ROOT, read)
+        if problems:
+            raise RuntimeError(
+                "EO tower geometry in this world differs from config/gimbal.yaml and "
+                "config/sensors.yaml, so the published sensor_geometry would be wrong: "
+                + "; ".join(problems) + ". Launch through scripts/run_example.py, which "
+                "writes the configured geometry into the world.")
     def _open_truth_log(self) -> None:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
         fields = ["sim_time_s"]

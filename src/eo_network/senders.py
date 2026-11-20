@@ -43,6 +43,7 @@ __all__ = [
     "TelemetrySender", "VideoStreamSender", "build_network_outputs",
     "LIMIT_STATE_CODES", "SAFETY_STATE_CODES", "UNKNOWN_ENUM_CODE",
     "verify_enum_coverage", "TELEMETRY_RECORD_KINDS", "GIMBAL_STATE_STREAM",
+    "SENSOR_GEOMETRY_STREAM", "SensorGeometrySample", "SensorGeometrySender",
 ]
 
 
@@ -311,6 +312,42 @@ class GimbalStateSender(ConsumerBase):
         self.sender.close()
 
 
+@dataclass(frozen=True)
+class SensorGeometrySample:
+    """One scheduled publication of the configured frame tree."""
+
+    sim_timestamp: float
+    values: proto.SensorGeometryValues
+
+
+class SensorGeometrySender(ConsumerBase):
+    'The tower frame tree, repeated at a low rate so late clients receive it.'
+
+    def __init__(self, sender: DatagramSender, clock: RtpClock,
+                 diagnostics: DiagnosticLog,
+                 telemetry_protocol: proto.TelemetryProtocol | None = None,
+                 router: ChannelRouter | None = None) -> None:
+        self.sender = sender
+        self.clock = clock
+        self.diagnostics = diagnostics
+        self.protocol = telemetry_protocol or _default_protocol()
+        self.router = router if router is not None else ChannelRouter()
+        self.sent = 0
+        self._seq = 0
+
+    def consume(self, sample: SensorGeometrySample) -> None:
+        nanoseconds = sim_time_ns(sample.sim_timestamp)
+        self._seq += 1
+        record = proto.TelemetryRecord(
+            kind=proto.KIND_SENSOR_GEOMETRY, stream=SENSOR_GEOMETRY_STREAM, seq=self._seq,
+            sim_time_ns=nanoseconds, rtp_timestamp=self.clock.ticks_for_ns(nanoseconds),
+            values=sample.values)
+        self.sent += _dispatch(self.protocol, record, self.sender, self.router)
+
+    def close(self) -> None:
+        self.sender.close()
+
+
 def _enum_value(value: Any) -> str:
     return str(getattr(value, "value", value))
 
@@ -324,6 +361,7 @@ TELEMETRY_RECORD_KINDS: Final = {
 }
 
 GIMBAL_STATE_STREAM: Final = "gimbal_state"
+SENSOR_GEOMETRY_STREAM: Final = "sensor_geometry"
 
 
 @dataclass
@@ -449,6 +487,18 @@ def build_network_outputs(backend: TransportBackend, config: NetworkConfig,
     else:
         disabled_consumers[GIMBAL_STATE_STREAM] = DisabledStreamConsumer(
             GIMBAL_STATE_STREAM)
+
+    if SENSOR_GEOMETRY_STREAM in config.telemetry_enabled:
+        endpoint = config.telemetry[SENSOR_GEOMETRY_STREAM]
+        sender = backend.open_datagram_sender(endpoint.host, endpoint.port)
+        telemetry_senders[SENSOR_GEOMETRY_STREAM] = SensorGeometrySender(
+            sender, config.clock, diagnostics, telemetry_protocol, router)
+        router.add(SENSOR_GEOMETRY_STREAM, sender)
+        diagnostics.record(0.0, SENSOR_GEOMETRY_STREAM, EVENT_STREAM_OPENED,
+                           f"{description} to {endpoint}")
+    else:
+        disabled_consumers[SENSOR_GEOMETRY_STREAM] = DisabledStreamConsumer(
+            SENSOR_GEOMETRY_STREAM)
 
     return NetworkOutputs(
         backend=backend, config=config, fov=fov,

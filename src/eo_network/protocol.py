@@ -19,8 +19,10 @@ KIND_ENCODER: Final = "encoder"
 KIND_LRF: Final = "lrf"
 KIND_GIMBAL_STATE: Final = "gimbal_state"
 KIND_CAMERA_METADATA: Final = "camera_metadata"
+KIND_SENSOR_GEOMETRY: Final = "sensor_geometry"
 
-KINDS: Final = (KIND_IMU, KIND_ENCODER, KIND_LRF, KIND_GIMBAL_STATE, KIND_CAMERA_METADATA)
+KINDS: Final = (KIND_IMU, KIND_ENCODER, KIND_LRF, KIND_GIMBAL_STATE, KIND_CAMERA_METADATA,
+                KIND_SENSOR_GEOMETRY)
 
 
 # ---------------------------------------------------------------------------
@@ -118,6 +120,36 @@ class CameraMetadataValues:
     active_fov_rad: float
     ssrc: int
     payload_type: int
+
+
+@dataclass(frozen=True)
+class GeometryFrameValues:
+    """One rigid frame of the tower, relative to its parent frame.
+
+    The child's pose in the parent is `translation_m` then `rotation_xyzw` (a unit
+    quaternion, x/y/z/w). `joint_axis` is None for a fixed mount; for a revolute
+    joint it is the unit axis, in the frame's own axes, about which the joint
+    angle of the same name (`pan`, `tilt` on the pan/tilt stream) is applied
+    after the static transform. Frame names and axes follow `docs/frames.md`.
+    """
+
+    name: str
+    parent: str
+    translation_m: tuple[float, float, float]
+    rotation_xyzw: tuple[float, float, float, float]
+    joint_axis: tuple[float, float, float] | None = None
+
+
+@dataclass(frozen=True)
+class SensorGeometryValues:
+    """The tower's frame tree, published so clients never hard-code mounts.
+
+    `version` changes whenever any frame changes, so a client can detect a new
+    structure without comparing every number. Parents precede children.
+    """
+
+    version: int
+    frames: tuple[GeometryFrameValues, ...]
 
 
 @dataclass(frozen=True)
@@ -240,6 +272,15 @@ class TelemetryProtocol(Protocol):
         """
         ...
 
+    def decode(self, datagram: bytes, channel: str) -> TelemetryRecord | None:  # pragma: no cover - optional
+        """Client side: turn one datagram received on `channel` back into a record.
+
+        Optional for the simulator, which only encodes; a client that selects the
+        same protocol uses it so both peers share one layout. Return None to
+        ignore a datagram; raise `ProtocolError` for a malformed one.
+        """
+        ...
+
     def extra_channels(self) -> Iterable[str]:  # pragma: no cover - optional
         """Channel names beyond the standard streams, opened at startup."""
         ...
@@ -304,6 +345,14 @@ class TelemetryProtocolBase:
     def encode(self, record: TelemetryRecord) -> Iterable[Datagram]:
         """EOT1, so `super().encode(record)` keeps the project default."""
         return default_telemetry_protocol().encode(record)
+
+    def decode(self, datagram: bytes, channel: str) -> TelemetryRecord | None:
+        """EOT1, so `super().decode(...)` keeps the default for unchanged channels.
+
+        A protocol that changes a record's bytes in `encode` must change them
+        here too, or its clients will read the wrong layout.
+        """
+        return default_telemetry_protocol().decode(datagram, channel)
 
     def extra_channels(self) -> Iterable[str]:
         return ()
@@ -399,6 +448,21 @@ def load_command_protocol(spec: str, key: str = "network.command_protocol") -> C
             f"decode(datagram) -> CommandRequest | None."
         )
     return instance
+
+
+def telemetry_decoder(protocol: Any, spec: str, key: str = "network.protocol"):
+    """The client-side `decode` of a telemetry protocol, or a clear refusal.
+
+    Clients use the protocol the simulator was configured with; there is no
+    silent EOT1 fallback, because that would read another layout as garbage.
+    """
+    decoder = getattr(protocol, "decode", None)
+    if not callable(decoder):
+        raise ProtocolLoadError(
+            f"{key}: {spec!r} ({type(protocol).__name__}) has no decode(datagram, channel), "
+            f"so a client cannot read its telemetry. Add decode to the protocol, or "
+            f"subclass TelemetryProtocolBase to keep EOT1 for unchanged channels.")
+    return decoder
 
 
 def describe(protocol: Any) -> str:

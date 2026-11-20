@@ -6,6 +6,26 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- Added the sensor_geometry telemetry stream (EOT1 type 7, port 5715, every
+  1 s from the first step): the tower's frame tree with joint axes, so clients
+  never hard-code mounts. config/gimbal.yaml and config/sensors.yaml now own the
+  tower structure: the launcher writes it into the run's world, preflight refuses
+  a world that sets those fields, and the scene Supervisor stops a world whose
+  geometry differs. Telemetry codecs gained an optional client-side
+  `decode(datagram, channel)`; EOT1 decodes every type and TelemetryProtocolBase
+  delegates to it, so a custom layout reaches clients that load network.protocol.
+- Added the operator station example (scripts/run_operator_station.py): the
+  manual console and the measurement tracker in one process. The terminal takes
+  the console's keys plus tracker keys (Enter acquire, Backspace clear, [ ] box,
+  Tab algorithm, 1/2/3 camera) and shows status; one window shows the selected
+  camera with the acquisition box, tracked box, image-offset aim point and
+  authority. The terminal also shows the latest laser-rangefinder range (port
+  5712, decoded with network.protocol) with freshness and no-return/out-of-range states, and the window
+  marks where the laser lands, computed from sensor_geometry, with a warning
+  when it is outside the tracked box. The window accepts only STOP/quit. Each run writes
+  station_events.csv and measurement_summary.json; --headless-seconds gives an
+  unattended run that needs no display. Existing checkouts must re-run
+  `python -m pip install -e ".[tracker]"` to pick up the new package.
 - Added native Windows 10/11 x64 support alongside Ubuntu from one codebase.
   scripts/build.py replaces the shell build scripts and builds the bridge in each
   system's own format (eo_net_bridge.dll / libeo_net_bridge.so). Setup, launch,

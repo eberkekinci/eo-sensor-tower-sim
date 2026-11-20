@@ -114,9 +114,16 @@ required mirror was applied in Webots; a YAML-only min edit never changes that
 node field. This recipe tightens an unused envelope; actual boresight/FOV and
 geometry are identical to the immediately preceding confirmed 60° trial.
 
-For mount/physics changes, consult the reference's explicit mirror mapping.
-Moving sensors.yaml.imus.vehicle_imu.mount.translation_m alone does not move
-the IMU; its flattened vehicle z=0.34 is tower 0.28 + local PROTO 0.06.
+Tower structure is different: sensor mounts, pan/tilt anchors and axes, the
+sensor-head translation and the tower-base pose apply from config/gimbal.yaml and
+config/sensors.yaml (the reference's GEO rows). scripts/run_example.py writes them
+into the run's world and the simulator publishes the same frame tree on
+sensor_geometry, so the devices and every client that reads that stream move
+together; for example lrf.lrf_range.mount.translation_m moves the LRF and the
+operator station's laser mark. Do not set those fields in a world: preflight
+refuses it, and the scene Supervisor stops a directly opened world whose fields
+differ from configuration. Physical/visual sizes and inertias still follow the
+reference's mirror mapping.
 Changing random_seed alone does not reseed analytic paths or WorldInfo.
 Base/mast masses are unwired declarations, not physical masses. Such settings
 are not working YAML knobs and must not be presented as tested tunables.

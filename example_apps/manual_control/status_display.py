@@ -11,7 +11,7 @@ import shutil
 import sys
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, TextIO
+from typing import Any, Callable, Sequence, TextIO
 
 
 ENTER_SCREEN = "\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H"
@@ -83,12 +83,18 @@ def context_from_status(manual_endpoint: str, status: dict[str, Any]) -> Display
     )
 
 
-def static_information(context: DisplayContext) -> list[str]:
-    """The stationary operator reference. Kept independently testable."""
+def short_identity(context: DisplayContext) -> tuple[str, str]:
+    """World file name and a shortened results path for the information region."""
     # Accept Windows separators too; the display always shows forward slashes.
     world = context.world.replace("\\", "/").rsplit("/", 1)[-1]
     run_parts = context.run.replace("\\", "/").rstrip("/").split("/")
     run = context.run if len(context.run) <= 36 else "…/" + "/".join(run_parts[-2:])
+    return world, run
+
+
+def static_information(context: DisplayContext) -> list[str]:
+    """The stationary operator reference. Kept independently testable."""
+    world, run = short_identity(context)
     authority = (
         "AUTO authority: tracker-window Space/acquire -> TRACKER; clear/loss -> MANUAL"
         if context.authority_policy == "AUTOMATIC" else
@@ -106,10 +112,25 @@ def static_information(context: DisplayContext) -> list[str]:
     ]
 
 
+def compact_information(context: DisplayContext) -> list[str]:
+    """The information region for a 14-23 row terminal."""
+    full = static_information(context)
+    return [
+        full[0], full[1], full[3], full[4],
+        "Keys: arrows/IJKL aim; WASD vehicle; +/- zoom; Space/Q stop; M/T override",
+    ]
+
+
 def dynamic_status(status: dict[str, Any], *, connected: bool,
                    zoom_camera: int, latest_notice: str,
-                   latest_warning: str) -> list[str]:
-    """Render every requested live field without terminal control sequences."""
+                   latest_warning: str,
+                   acquire_hint: str = "acquire target in tracker window",
+                   extra_rows: Sequence[str] = ()) -> list[str]:
+    """Render every requested live field without terminal control sequences.
+
+    `extra_rows` are a client's own status lines; they sit after TRAFFIC so
+    the notice and alert rows stay last and the plain-text row indices hold.
+    """
     mode = str(status.get("mode", "?")).upper()
     sim = _number(status.get("sim_time_s"), width=9, precision=3)
     manual_age = _number(status.get("manual_age_s"), precision=2)
@@ -158,7 +179,7 @@ def dynamic_status(status: dict[str, Any], *, connected: bool,
         elif mode == "TRACKER":
             next_action = "clear/loss returns Manual"
         elif status.get("auto_tracker_armed"):
-            next_action = "acquire target in tracker window"
+            next_action = acquire_hint
         else:
             next_action = "clear + reacquire target to resume"
     else:
@@ -188,6 +209,7 @@ def dynamic_status(status: dict[str, Any], *, connected: bool,
         f"STATE    centre {centering} | safety {safety} | console age {manual_age}s",
         f"HEALTH   workers {streams}/{expected} | queue {depth}/{capacity} | drops {drops} | errors {errors}",
         f"TRAFFIC  video frames {frames} | telemetry {datagrams} | malformed/dropped inputs {malformed}",
+        *extra_rows,
         f"NOTICE   {latest_notice or '--'}",
         f"ALERT    {latest_warning or '--'}",
     ]
@@ -200,9 +222,18 @@ class TerminalDisplay:
                  non_tty_interval_s: float, stream: TextIO = sys.stdout,
                  clock: Callable[[], float] = time.monotonic,
                  size_provider: Callable[[], tuple[int, int]] | None = None,
-                 is_tty: bool | None = None) -> None:
+                 is_tty: bool | None = None,
+                 title: str = "EO operator console",
+                 information: Callable[[DisplayContext], list[str]] = static_information,
+                 compact: Callable[[DisplayContext], list[str]] = compact_information,
+                 acquire_hint: str = "acquire target in tracker window") -> None:
         if refresh_hz <= 0 or non_tty_interval_s <= 0:
             raise ValueError("display timing must be positive")
+        # Another client (the operator station) supplies its own key reference
+        # and status rows; the defaults are the manual console's.
+        self.title, self.information, self.compact = title, information, compact
+        self.acquire_hint = acquire_hint
+        self.extra_rows: tuple[str, ...] = ()
         self.manual_endpoint = manual_endpoint
         self.refresh_period_s = 1.0 / refresh_hz
         self.non_tty_interval_s = non_tty_interval_s
@@ -241,7 +272,7 @@ class TerminalDisplay:
             self._redraw_static()
         else:
             self._write(
-                f"EO operator console started | OP1 {self.manual_endpoint} | "
+                f"{self.title} started | OP1 {self.manual_endpoint} | "
                 "simulator identity pending\n")
 
     def note(self, level: str, message: str) -> None:
@@ -285,15 +316,11 @@ class TerminalDisplay:
         width, height = self.size_provider()
         self.size = max(20, int(width)), max(8, int(height))
         width, height = self.size
-        full = static_information(self.context)
+        full = self.information(self.context)
         if height >= 24:
             lines = full
         elif height >= 14:
-            lines = [
-                full[0],
-                full[1], full[3], full[4],
-                "Keys: arrows/IJKL aim; WASD vehicle; +/- zoom; Space/Q stop; M/T override",
-            ]
+            lines = self.compact(self.context)
         else:
             lines = [full[0], "Terminal is too small; enlarge it for the full key/status display"]
         # Reserve at least two physical rows for live state and the warning.
@@ -329,6 +356,8 @@ class TerminalDisplay:
             "STATE": CYAN,
             "HEALTH": GREEN,
             "TRAFFIC": GREEN,
+            "STATION": GREEN,
+            "CLIENT": GREEN,
             "NOTICE": CYAN,
             "ALERT": RED if not rest.rstrip().endswith("--") else YELLOW,
         }.get(label.rstrip(), "")
@@ -337,9 +366,7 @@ class TerminalDisplay:
     def _render_tty(self, status: dict[str, Any], connected: bool,
                     zoom_camera: int) -> None:
         width, height = self.size
-        lines = dynamic_status(status, connected=connected, zoom_camera=zoom_camera,
-                               latest_notice=self.latest_notice,
-                               latest_warning=self.latest_warning)
+        lines = self._dynamic(status, connected, zoom_camera)
         available = max(1, height - self.status_row + 1)
         # Always retain the warning row on a short terminal.
         if len(lines) > available:
@@ -376,18 +403,25 @@ class TerminalDisplay:
         changed = signature != self.last_plain_signature
         if not changed and now < self.next_plain_heartbeat:
             return
-        lines = dynamic_status(status, connected=connected, zoom_camera=zoom_camera,
-                               latest_notice=self.latest_notice,
-                               latest_warning=self.latest_warning)
+        lines = self._dynamic(status, connected, zoom_camera)
         # Concise, one physical line. Routine numeric motion is heartbeat-only.
-        self._write(" | ".join((lines[0], lines[1], lines[4], lines[11], lines[-1])) + "\n")
+        self._write(" | ".join((lines[0], lines[1], lines[4], lines[11],
+                                *self.extra_rows, lines[-1])) + "\n")
         self.last_plain_signature = signature
         self.next_plain_heartbeat = now + self.non_tty_interval_s
 
+    def _dynamic(self, status: dict[str, Any], connected: bool, zoom_camera: int) -> list[str]:
+        return dynamic_status(status, connected=connected, zoom_camera=zoom_camera,
+                              latest_notice=self.latest_notice,
+                              latest_warning=self.latest_warning,
+                              acquire_hint=self.acquire_hint, extra_rows=self.extra_rows)
+
     def update(self, status: dict[str, Any], *, connected: bool,
-               zoom_camera: int, force: bool = False) -> None:
+               zoom_camera: int, force: bool = False,
+               extra_rows: Sequence[str] = ()) -> None:
         if not self.started:
             self.start()
+        self.extra_rows = tuple(extra_rows)
         self._ingest(status, connected)
         now = self.clock()
         new_context = context_from_status(self.manual_endpoint, status)

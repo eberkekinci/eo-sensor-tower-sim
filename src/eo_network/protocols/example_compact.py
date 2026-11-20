@@ -189,9 +189,16 @@ class CompactTelemetryProtocol(TelemetryProtocolBase):
                 _LIMIT_CODES.get(values.pan_limit_state, _UNKNOWN_CODE))
             return (Datagram(frame(MSG_GIMBAL_STATE, record.seq, flags, payload)),)
 
-        # Camera metadata: this protocol has no message for it. Returning nothing
-        # is the clean way to opt out of a record kind.
+        # Camera metadata and sensor geometry: this protocol has no message for
+        # them. Returning nothing is the clean way to opt out of a record kind.
         return ()
+
+    def decode(self, datagram: bytes, channel: str) -> TelemetryRecord | None:
+        # Without this override the inherited EOT1 decode would read these bytes
+        # as a malformed EOT1 message; say what is actually going on instead.
+        raise ProtocolError(
+            "encode_only",
+            "example_compact is a lossy encode-only demonstration; it has no client decode.")
 
 
 class CompactCommandProtocol(CommandProtocolBase):

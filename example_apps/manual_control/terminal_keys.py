@@ -120,7 +120,7 @@ class KeyReader:
         self._fd = -1
         if not sys.stdin.isatty():
             raise SystemExit(
-                "manual_console needs an interactive terminal (stdin is not a TTY)."
+                "This console needs an interactive terminal (stdin is not a TTY)."
             )
         if self.windows:
             self._console = windows_console or _WindowsConsoleInput()

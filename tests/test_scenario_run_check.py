@@ -37,8 +37,8 @@ class ScenarioRunCheckTests(unittest.TestCase):
         fields = ["stream","capacity","published","consumed","depth","high_water_mark","dropped_oldest","consumer_errors"]
         with (self.run / "operator/queue_stats.csv").open("w", encoding="utf-8", newline="") as f:
             w=csv.DictWriter(f,fieldnames=fields);w.writeheader()
-            for name in ("cam1_rgb","cam2_mono","cam3_mono","payload_imu","vehicle_imu","pan_tilt_state","gimbal_state","lrf_range"):
-                count=1 if name.startswith("cam") or name=="lrf_range" else 5
+            for name in ("cam1_rgb","cam2_mono","cam3_mono","payload_imu","vehicle_imu","pan_tilt_state","gimbal_state","lrf_range","sensor_geometry"):
+                count=1 if name.startswith("cam") or name in ("lrf_range","sensor_geometry") else 5
                 w.writerow(dict(stream=name,capacity=8,published=count,consumed=count,depth=0,high_water_mark=1,dropped_oldest=0,consumer_errors=0))
         (self.run / "operator/network_summary.txt").write_text("\n".join((
             "pipeline_shutdown_clean: True","command_thread_joined_cleanly: True",

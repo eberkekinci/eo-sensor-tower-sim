@@ -44,7 +44,11 @@ The LRF encoder overrides only `kind=='lrf'` and explicitly calls
 `<4sBQQdB`: ELRF magic, version 1, uint64 original seq, uint64 original capture
 simulation ns, float64 range metres, uint8 flag (0/1), little-endian. Offsets are
 0,4,5,13,21,29. `decode_lrf` returns LrfPacket; false+infinity is representable.
-No checksum is provided by this example; EOT1 has CRC32. Use its paired decoder.
+No checksum is provided by this example; EOT1 has CRC32. Use its paired decoder:
+`TimestampedLrfProtocol.decode(datagram, "lrf_range")` returns the same
+TelemetryRecord and delegates every other channel to EOT1, so a client that loads
+network.protocol (the operator station does) reads ELRF with no client edit.
+A codec that changes a message in `encode` must change it in `decode` too.
 
 ERAT command is 29 bytes `<4sBQdd`: ERAT magic at 0, version 1 at 4, uint64 seq
 at 5, float64 pan/tilt rad/s at 13/21, little-endian. `encode_rate_command` pairs

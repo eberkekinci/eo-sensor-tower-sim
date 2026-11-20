@@ -124,6 +124,10 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
     fleet = load_fleet(root, example)
     validate_world_bindings(world, example, tuple(member.def_name for member in fleet.members))
     validate_pan_world(root, operator, example)
+    # Configuration owns the tower structure; the launcher writes it into the world.
+    from eo_runtime.geometry import check_world_geometry, tower_proto_fields
+    tower_proto_fields(root)
+    check_world_geometry(world)
     assets = require_world_assets(root, [world], webots_home=Path(local["webots_home"]))
     if network.backend == "udp_rtp":
         require_native(Path(network.backend_settings["library_path"]))
@@ -140,7 +144,9 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
                 traffic=traffic, pedestrians=pedestrians, sumo=sumo, assets=assets)
 
 
-def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fps") -> None:
+def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fps",
+                  require_display: bool = True) -> None:
+    """OpenCV contrib, the bridge and free receive ports; a display unless the caller opens no window."""
     from tracker.config import load_config
     settings = load_config(config, root, timing_profile)
     hint = f'Install the optional tracker with {host.venv_python_hint()} -m pip install -e ".[tracker]"'
@@ -159,8 +165,23 @@ def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fp
     endpoints += [(settings.command_host, port) for port in settings.metadata_ports]
     endpoints.append((settings.payload_imu_host, settings.payload_imu_port))
     require_free_endpoints(endpoints)
-    if host.requires_display_environment() and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    if (require_display and host.requires_display_environment()
+            and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))):
         raise ValueError("Tracker needs a desktop graphics display, including --headless-seconds; use a desktop terminal or Xvfb.")
+
+
+def check_station(root: Path, config: Path, timing_profile: str = "baseline_25fps",
+                  headless: bool = False) -> None:
+    """The tracker's receive-side checks plus the OP1 profile the console half sends to."""
+    from eo_operator.config import load_operator_config
+    load_operator_config(root)
+    # The station's headless run opens no window, so it needs no display.
+    check_tracker(root, config, timing_profile, require_display=not headless)
+    from operator_station.telemetry_receiver import load_client_decoder, load_telemetry_endpoint
+    # The station decodes LRF and geometry with the simulator's codec; it must have decode().
+    load_client_decoder(root)
+    endpoints = [load_telemetry_endpoint(root, channel) for channel in ("lrf_range", "sensor_geometry")]
+    require_free_endpoints([(item.host, item.port) for item in endpoints if item.enabled])
 
 
 def check_operation(root: Path, operation: str, example: str | None = None,
@@ -173,6 +194,8 @@ def check_operation(root: Path, operation: str, example: str | None = None,
         return check_run(root, example, timing_profile)
     elif operation == "tracker":
         check_tracker(root, config or root / "example_apps/tracker/config/tracker.yaml", timing_profile)
+    elif operation == "station":
+        check_station(root, config or root / "example_apps/tracker/config/tracker.yaml", timing_profile)
     elif operation == "check":
         require_native(host.default_bridge_library_path(root))
     elif operation == "manual":
