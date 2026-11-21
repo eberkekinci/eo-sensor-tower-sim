@@ -71,7 +71,7 @@ def context_from_status(manual_endpoint: str, status: dict[str, Any]) -> Display
     profile = str(identity.get("profile", "awaiting simulator identity"))
     policy = status.get("authority_policy")
     if not isinstance(policy, str):
-        policy = "EXPLICIT" if "rates input" in profile else "AUTOMATIC"
+        policy = "AUTOMATIC"  # the tower reports its configured policy in every status
     return DisplayContext(
         manual_endpoint=str(endpoints.get("manual", manual_endpoint)),
         tracker_endpoint=str(endpoints.get("tracker", "awaiting simulator")),

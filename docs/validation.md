@@ -89,11 +89,12 @@ packets. Receiver idle timeouts before/after streaming are not packet loss.
 ## Control regression
 
 Run the probe first, then the simulator in another terminal. The probe owns
-gimbal telemetry port 5714, so do not run the general monitor concurrently:
+gimbal telemetry port 5714 and Camera 1 metadata port 5601, so do not run the
+general monitor, a tracker or the operator station concurrently:
 
 ```shell
 python scripts/probe_moving_cars_control.py outputs/control_check/probe --timeout 50
-python scripts/run_example.py moving_cars --tracker-input rates --headless --quit --duration 20 --output outputs/control_check/run
+python scripts/run_example.py moving_cars --headless --quit --duration 20 --output outputs/control_check/run
 ```
 
 After both exit:
@@ -102,8 +103,13 @@ After both exit:
 python scripts/score_moving_cars_control.py outputs/control_check/run outputs/control_check/probe
 ```
 
-Require Tracker authority, motor motion, command-loss decay, finite-rate FOV
-slew, refusal of the deliberately unsafe rate, all-stop and clean shutdown.
+The probe sends EOM2 measurements of a constant off-centre synthetic pixel
+against live Camera 1 metadata; trackers never command motor rates. Require
+automatic Tracker authority from the first valid measurement, pan motion from
+the tower PID, measurement expiry then timeout decay to zero after silence,
+finite-rate FOV slew from one EOT1 FOV request, refusal of exactly one
+unsupported-bearing measurement with every other tracker packet applied, OP1
+all-stop to Manual and clean shutdown.
 Do not stop another operator process to obtain a pass; use free ports and
 preserve unrelated processes.
 

@@ -34,10 +34,12 @@ See [codec API](codec-api.md).
 
 ## 2. Inputs, outputs, frames and sequence spaces
 
-EOM2 is a target bearing and optional target angular motion. EOT1 MOVE is already
-a pan/tilt motor-rate demand and bypasses this PID. Both pass authority and
-gimbal safety. `--tracker-input measurements|rates` selects the input adapter for
-one run; it does not change timing or grant Tracker authority in rate mode.
+EOM2 is a target bearing and optional target angular motion. It is the only
+way a tracker influences tower motion: trackers never command motor rates, and
+the tracker port refuses EOT1 MOVE, CENTER and STOP (`wrong_profile`). This PID
+turns measurements into rates inside the tower process, upstream of authority
+and gimbal safety. Trackers may also send EOT1 FOV requests (zoom), which pass
+the same authority.
 
 For EOM2 copy `frame_seq`, capture `sim_time_ns`, camera and actual FOV from a
 complete [RTP/metadata match](protocols.md#video-and-matched-frame-metadata).
@@ -153,9 +155,7 @@ payload gyro; projects the residual rotation's apparent image rates. This
 compensates vehicle/base rotation, without using vehicle IMU or a translation model.
 
 The optional measurement app buffers 64 gyro samples; its shared producer has
-the 0.16 s FF horizon. The **legacy rate app** also has its own gyro propagation
-helper with app-configured 0.080 s horizon / 0.012 s gap: it is not the shared
-PID algorithm. Do not apply its axis remapping/horizon to EOM2. Selected-video
+the 0.16 s FF horizon. Selected-video
 wall staleness (0.16 s) in the external UI is a silence watchdog, not a sample
 clock. It clears when video or matched metadata stops progressing.
 
@@ -224,8 +224,7 @@ barrier; valid tracker packets in that step can consume sequence space but
 cannot move. STOP breaks remaining manual processing and consumes its batch's
 manual sequence range. See [authority and safety](../concepts/authority-and-safety.md)
 for automatic arming, explicit override and clear/reacquisition ordering.
-Startup is Manual/zero. Rates always need explicit Tracker authority. Measurement
-mode initially arms automatic acquisition; fresh valid tracking acquires it.
+Startup is Manual/zero. The default policy initially arms automatic acquisition; fresh valid tracking acquires it.
 Explicit Manual/Tracker, STOP/FREEZE and manual tower commands disarm automatic
 acquisition. A fresh false track rearms it, then a later fresh true track can
 reacquire. Explicit T resumes independently. No client may bypass motor safety.
@@ -241,7 +240,6 @@ and NaN/infinity. '+' means finite strictly positive; '≥0' includes zero.
 
 | Key | Default | Type, range / unit | Applied by / effect |
 |---|---|---|---|
-| input_mode | measurements | string measurements/rates | tower adapter; launcher --tracker-input overrides for one run |
 | measurement_codec | eom2 | nonempty string; valid alias/module:Class | input codec selection; installed encode/decode required |
 | gyro_initial_enabled | true | boolean | measurement example app's initial G state; actual packet flag controls core |
 | kp | [8,8] | two + numbers, s⁻¹ | PID proportional residual |
@@ -271,19 +269,19 @@ Related configuration files: `operator.json` automatic_tracker_authority/loopbac
 leases/wheel limits/zoom speed; `gimbal.yaml` input envelopes/timeout/decay/limits/
 motors; `network.yaml` endpoints/codecs/diagnostics/RTP identity; `pipeline.yaml`
 queues/workers/emitter. The app's `tracker.yaml` owns UI/appearance settings,
-legacy rate gains/leases and app gyro buffer/horizon. Its legacy `tracking.*`
-gains do not tune the EOM2 core PID. [Configuration ownership](../configuration.md)
+endpoints and the app's gyro receive buffer; it has no gains, so it cannot tune
+the EOM2 core PID. [Configuration ownership](../configuration.md)
 and [codec API](codec-api.md) link the rest without duplicating their definitions.
 
 ## 10. Diagnostics and runnable evidence
 
 OP1 status exposes measurement validity, authority reason/arming, packet/capture
 age, camera/FOV/frame context, offsets (px/deg), PID residual and saturation,
-gyro/FF flags. Absence is null (or missing in rate mode), not zero. `metadata_fresh`
+gyro/FF flags. Absence is null, not zero. `metadata_fresh`
 does not alone mean tracking_valid; mode and live measurement also matter.
 `tracking_error_deg` is the current image residual, not ground-truth tracking
-error. `target_deg` is the temporary Manual nudge destination and can be null
-throughout rate-based tracking. Ground-truth tracking-error reporting is deferred.
+error. `target_deg` is the temporary Manual nudge destination and is null
+throughout tracking. Ground-truth tracking-error reporting is deferred.
 
 Output paths under the simulator run:
 
@@ -303,8 +301,7 @@ OP1 sequence/verbs before some semantic refusals. Network receiver 'accepted'
 counts decoded/drained packets, not motor acceptance. Projection_unavailable can
 occur after tracker_applied if gyro coverage fails. Interpret these layers together.
 
-Run the public [measurement](../tutorials/measurement-control.md) and
-[rate](../tutorials/rate-control.md) demos for actual-socket acquisition, Manual
+Run the public [measurement](../tutorials/measurement-control.md) demo for actual-socket acquisition, Manual
 refusal, replay/future/unsafe input refusal, clear, expiry/decay, STOP barrier and
 final Manual/zero state. Logs retain each phase. For deterministic math/edge cases:
 

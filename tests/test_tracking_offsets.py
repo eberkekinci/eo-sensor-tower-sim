@@ -156,7 +156,7 @@ class Offsets(unittest.TestCase):
             self.assertAlmostEqual(actual[0],.3)
             self.assertAlmostEqual(actual[1],-.2)
 
-    def test_rates_profile_refuses_offsets(self):
+    def test_base_operator_control_refuses_offsets(self):
         op = build()
         op.step(.008,(0,0),[request(1,'OFFSET_RESET')],[])
         self.assertEqual(op.stats['rejected'],1)
@@ -179,5 +179,15 @@ class Offsets(unittest.TestCase):
                 data=asdict(CFG);data[name]=value
                 (root/'config/tracking_control.json').write_text(json.dumps(data), encoding="utf-8")
                 with self.assertRaises(ValueError):load_tracking_config(root)
+
+    def test_retired_input_mode_key_is_rejected(self):
+        # Rate mode is gone: a stale input_mode key must fail loudly, not be ignored.
+        from dataclasses import asdict
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'config').mkdir()
+            data={**asdict(CFG),'input_mode':'measurements'}
+            (root/'config/tracking_control.json').write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,'unknown tracking control keys'):
+                load_tracking_config(root)
 
 if __name__ == '__main__': unittest.main()

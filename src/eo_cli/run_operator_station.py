@@ -1,7 +1,7 @@
 """Launch the operator station: manual console and measurement tracker in one app.
 
 Commands and simulator status use this terminal; the window shows the selected
-camera and its symbology. Start the simulator with --tracker-input measurements.
+camera and its symbology. Start the simulator first (scripts/run_example.py NAME).
 """
 from __future__ import annotations
 import argparse

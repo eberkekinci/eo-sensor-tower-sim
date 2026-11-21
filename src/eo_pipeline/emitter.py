@@ -14,9 +14,11 @@ from typing import Any, Callable, Final, Mapping
 
 from eo_runtime.wall_pacer import (  # noqa: E402
     NS_PER_MS,
+    NS_PER_S,
     AbsoluteDeadlinePacer,
     PacerConfig,
     RunInvalidated,
+    recovery_limit,
 )
 
 #: Nominal-interval fraction below which the analyzer scores an interval as the
@@ -44,6 +46,8 @@ class EmitterConfig:
     max_pending_batches: int
     wait_strategy: str
     invalidation_threshold_ns: int
+    interruption_recovery_limit: int = 0
+    interruption_recovery_window_ns: int = 0
 
     def __post_init__(self) -> None:
         if self.step_period_ns <= 0:
@@ -87,6 +91,8 @@ class EmitterConfig:
             # floor is meant to slew, so an ordinary render stall is spread while a
             # genuine interruption is not absorbed silently.
             full_catch_up_threshold_ns=self.invalidation_threshold_ns // 2,
+            interruption_recovery_limit=self.interruption_recovery_limit,
+            interruption_recovery_window_ns=self.interruption_recovery_window_ns,
         )
 
 
@@ -102,13 +108,20 @@ class EmitterStats:
     max_pending_depth: int = 0
     max_release_lateness_ns: int = 0
     max_starvation_wait_ns: int = 0
+    # Set by the first interruption and never cleared, even after recovery.
     invalidated: bool = False
+    recoveries: int = 0
+    recovery_discarded_batches: int = 0
+    # The recovery allowance ran out and the release thread stopped.
+    gave_up: bool = False
 
     def summary(self) -> str:
         return (
             f"emitter: batches={self.released_batches} samples={self.released_samples} "
             f"late={self.late_releases} starved={self.starved_releases} "
             f"dropped={self.dropped_batches} max_depth={self.max_pending_depth} "
+            f"recoveries={self.recoveries} "
+            f"recovery_discarded={self.recovery_discarded_batches} "
             f"max_lateness_ms={self.max_release_lateness_ns / NS_PER_MS:.6f} "
             f"max_starvation_ms={self.max_starvation_wait_ns / NS_PER_MS:.6f}"
         )
@@ -222,7 +235,10 @@ class PacedEmitter:
                     release_ns = self._pacer.wait_for(self._pacer_index(index))
                 except RunInvalidated:
                     self.stats.invalidated = True
+                    self.stats.gave_up = True
                     return
+                if self._pacer.recoveries > self.stats.recoveries:
+                    index = self._recover(index, release_ns)
                 batch = self._await_batch(index)
                 if batch is None:
                     if self._stopping:
@@ -244,6 +260,26 @@ class PacedEmitter:
                 index += 1
         except BaseException as error:
             self._error = error
+
+    def _recover(self, index: int, release_ns: int) -> int:
+        """After an interruption, resume with the newest buffered batch.
+
+        Older buffered batches are stale and discarded (counted), so the output
+        neither bursts nor carries the backlog as permanent latency.
+        """
+        self.stats.invalidated = True
+        self.stats.recoveries = self._pacer.recoveries
+        with self._condition:
+            if not self._pending:
+                return index
+            newest = max(self._pending)
+            for stale in [item for item in self._pending if item < newest]:
+                del self._pending[stale]
+                self.stats.recovery_discarded_batches += 1
+        if newest > index:
+            self._pacer.reanchor(self._pacer_index(newest), release_ns)
+            return newest
+        return index
 
     def _await_batch(self, index: int) -> list[Any] | None:
         """Take batch `index`, waiting if the producer has not reached it yet."""
@@ -313,7 +349,8 @@ def build_emitter_config(
     if not isinstance(section, Mapping):
         raise EmitterConfigError("pipeline.emitter must be a mapping.")
     required = ("enabled", "latency_steps", "min_spacing_ms", "sender_spacing_fraction", "max_pending_batches",
-                "wait_strategy", "large_overrun_invalidation_ms")
+                "wait_strategy", "large_overrun_invalidation_ms", "interruption_recovery_limit",
+                "interruption_recovery_window_s")
     missing = [key for key in required if section.get(key) is None]
     if missing:
         raise EmitterConfigError(
@@ -331,6 +368,11 @@ def build_emitter_config(
         wait_strategy=str(section["wait_strategy"]),
         invalidation_threshold_ns=int(
             round(float(section["large_overrun_invalidation_ms"]) * NS_PER_MS)
+        ),
+        interruption_recovery_limit=recovery_limit(
+            section["interruption_recovery_limit"], "pipeline.emitter"),
+        interruption_recovery_window_ns=int(
+            round(float(section["interruption_recovery_window_s"]) * NS_PER_S)
         ),
     )
 

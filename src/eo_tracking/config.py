@@ -8,7 +8,6 @@ from pathlib import Path
 @dataclass(frozen=True)
 class TrackingConfig:
     gyro_initial_enabled: bool
-    input_mode: str
     measurement_codec: str
     kp: tuple[float, float]
     ki: tuple[float, float]
@@ -35,8 +34,6 @@ def load_tracking_config(root: Path) -> TrackingConfig:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or set(data) != {f.name for f in fields(TrackingConfig)}:
         raise ValueError(f'{path}: missing or unknown tracking control keys')
-    if data['input_mode'] not in ('measurements', 'rates'):
-        raise ValueError(f'{path}: input_mode must be measurements or rates')
     if not isinstance(data['measurement_codec'], str) or not data['measurement_codec']:
         raise ValueError(f'{path}: measurement_codec must be a non-empty string')
     pairs = ('kp', 'ki', 'kd', 'max_rate_rad_s', 'max_acceleration_rad_s2')
@@ -45,7 +42,7 @@ def load_tracking_config(root: Path) -> TrackingConfig:
             if type(value) is not bool:
                 raise ValueError(f'{path}: gyro_initial_enabled requires boolean')
             continue
-        if name in ('input_mode', 'measurement_codec'):
+        if name == 'measurement_codec':
             continue
         values = value if name in pairs else [value]
         if not isinstance(values, list) or (name in pairs and len(values) != 2):

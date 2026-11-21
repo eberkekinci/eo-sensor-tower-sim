@@ -9,7 +9,7 @@ from eo_acquisition import device_table as dt
 from eo_acquisition.config_loader import AcquisitionConfig
 from eo_gimbal_control.commands import (
     CenterCommand, Command, CommandRejected, FovCommand, MovementCommand,
-    StopCommand, resolve_fov, validate_envelope, validate_movement,
+    StopCommand, resolve_fov, validate_envelope,
 )
 from eo_gimbal_control.safety import GimbalCommandController
 from eo_gimbal_control.config import GimbalControlConfig, AxisLimits
@@ -75,18 +75,20 @@ class OperatorControl:
         self.wheel_rates = [0.0, 0.0]
 
     def _offset_request(self, args: tuple[str, ...], reset: bool = False) -> None:
-        self._refuse("image offsets require the measurement profile")
+        """Hook for image-offset requests; TrackingOperatorControl implements it."""
+        self._refuse("image offsets require tracking control")
 
     def _refuse(self, message: str) -> None:
         self.stats["rejected"] += 1
         self._set_message(message, "warning")
 
     def _tracker(self, command: Command, now: float, allow: bool) -> None:
+        """Apply a tracker FOV request. Trackers never command tower motion."""
+        if not isinstance(command, FovCommand):
+            self._refuse("tracker: motion commands are not accepted from trackers")
+            return
         rejection = validate_envelope(command, now, self.last_tracker_seq)
-        if rejection is None and isinstance(command, MovementCommand):
-            rejection = validate_movement(command, self.acquisition.pan_motor,
-                                           self.acquisition.tilt_motor)
-        if rejection is None and isinstance(command, FovCommand):
+        if rejection is None:
             resolved = resolve_fov(command, self.acquisition.cameras)
             if isinstance(resolved, CommandRejected):
                 rejection = resolved
@@ -100,8 +102,7 @@ class OperatorControl:
             self.stats["tracker_ignored_manual"] += 1
             return
         self._submit(command, now)
-        if isinstance(command, FovCommand):
-            self.fov_targets_rad[command.camera_id] = command.fov_rad
+        self.fov_targets_rad[command.camera_id] = command.fov_rad
         self.stats["tracker_applied"] += 1
 
     def _manual(self, request: OperatorRequest, now: float, positions: tuple[float, float]) -> bool:

@@ -32,6 +32,10 @@ simulation:
     max_catch_up_per_step_ns: 0
     full_catch_up_threshold_ms: 20
     large_overrun_invalidation_ms: 250
+    # After an interruption the run stays invalidated, but pacing re-anchors and
+    # continues; more than this many interruptions within the window stops it.
+    interruption_recovery_limit: 5
+    interruption_recovery_window_s: 60
     startup_guard_band_s: 5.0
 
     acceptance_limits_approved: true

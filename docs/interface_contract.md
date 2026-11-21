@@ -5,5 +5,6 @@ pixels, metadata matching, all EOT1/EOM2/OP1 fields, clocks, sequences and loss.
 See [frames and units](reference/frames-and-units.md),
 [tracking control](reference/tracking-control.md),
 [receive streams](tutorials/receive-streams.md),
-[measurement input](tutorials/measurement-control.md) and
-[direct rates](tutorials/rate-control.md) for runnable clients.
+and [measurement input](tutorials/measurement-control.md) for runnable clients.
+Trackers send EOM2 measurements and may request zoom with EOT1 FOV; the tracker
+port refuses EOT1 MOVE, CENTER and STOP, so no tracker can command motor rates.

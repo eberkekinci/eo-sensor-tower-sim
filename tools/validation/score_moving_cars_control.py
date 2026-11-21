@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Score a live moving_cars rate-control probe against operator and network logs."""
+"""Score a live moving_cars measurement-control probe against operator and network logs."""
 from __future__ import annotations
 
 import argparse
@@ -41,20 +41,25 @@ def score(run_dir: Path, probe_dir: Path) -> dict:
     checks = {
         "compatible_system_webots": is_webots_command(identity["command"][0])
                                     and compatible_run(identity, policy),
-        "rate_command_profile": identity["example"] == "moving_cars"
-                                and identity["tracker_input"] == "rates",
+        "measurement_input_profile": identity["example"] == "moving_cars"
+                                     and operator["profile"] == "measurement",
+        # A fresh valid measurement acquires TRACKER automatically; the probe
+        # never sends OP1 MODE, so this proves the automatic authority policy.
         "tracker_authority_observed": probe["mode_confirmed"]
-                                      and "TRACKER" in probe["operator_modes"],
+                                      and "TRACKER" in probe["operator_modes"]
+                                      and stats.get("authority_auto_tracker", 0) >= 1,
         "movement_applied": probe["peak_commanded_pan_rate_rad_s"] > 0.1
                             and probe["pan_change_rad"] > 0.3,
-        "timeout_decay": probe["settled_peak_commanded_pan_rate_rad_s"] < 0.01,
+        "timeout_decay": stats.get("tracking_expired", 0) >= 1
+                         and probe["timeout_decay_observed"]
+                         and probe["settled_peak_commanded_pan_rate_rad_s"] < 0.01,
         "camera_1_fov_slew": math.isclose(probe["fov_cam1_final_deg"], 60.0,
                                            abs_tol=0.1),
-        "one_invalid_rate_refused": probe["bad_sent"]
-                                    and polled == probe["move_sent"]
-                                    and polled - stats["tracker_valid"] == 1,
-        "all_valid_tracker_commands_applied": stats["tracker_valid"]
-                                               == stats["tracker_applied"] == applied,
+        "one_invalid_measurement_refused": probe["bad_sent"]
+                                           and polled == probe["tracker_sent"]
+                                           and polled - stats["tracker_valid"] == 1,
+        "all_valid_tracker_inputs_applied": stats["tracker_valid"]
+                                            == stats["tracker_applied"] == applied,
         "operator_all_stop": probe["stop_sent"]
                              and operator["final"]["mode"] == "MANUAL",
         "clean_pipeline_shutdown": "pipeline_shutdown_clean: True" in network,
@@ -66,14 +71,16 @@ def score(run_dir: Path, probe_dir: Path) -> dict:
         "metrics": {
             "commands_polled": polled,
             "tracker_applied": applied,
-            "invalid_rate_refused_before_motor_safety": polled - applied,
+            "measurements_sent": probe["measurements_sent"],
+            "invalid_measurement_refused_before_motor_safety": polled - applied,
+            "tracking_expired": stats.get("tracking_expired", 0),
             "pan_change_rad": probe["pan_change_rad"],
             "settled_peak_commanded_pan_rate_rad_s":
                 probe["settled_peak_commanded_pan_rate_rad_s"],
             "fov_cam1_final_deg": probe["fov_cam1_final_deg"],
         },
         "note": "Existing manual_console PINGs can increase the aggregate operator "
-                "refused count; the one-command EOT1 gap isolates the invalid rate.",
+                "refused count; the one-packet tracker gap isolates the invalid measurement.",
     }
 
 

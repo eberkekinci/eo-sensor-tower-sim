@@ -1,5 +1,4 @@
 {
-  "input_mode": "measurements",
   "measurement_codec": "eom2",
   "gyro_initial_enabled": true,
   "kp": [8.0, 8.0],

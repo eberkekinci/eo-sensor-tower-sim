@@ -257,15 +257,27 @@ class SceneSupervisor(Supervisor):
                 step_index += 1
                 if step_index == 1:
                     self.pacer.start()
+                recoveries = self.pacer.recoveries
                 try:
                     self.pacer.wait_for(step_index)
                 except RunInvalidated as error:
-                    invalidated = error
-                    print(f"[scene] RUN INVALIDATED: {error}")
+                    invalidated = invalidated or error
+                    print(f"[scene] RUN INVALIDATED: {error}; recovery allowance "
+                          f"({self.pacer.config.interruption_recovery_limit} within "
+                          f"{self.pacer.config.interruption_recovery_window_ns / 1e9:g} s) used up.")
                     if not self.continue_after_pacing_invalidation:
                         break
                     print("[scene] visual scene: continuing unpaced.")
                     self.pacing_active = False
+                else:
+                    if self.pacer.recoveries > recoveries:
+                        error = self.pacer.interruptions[-1]
+                        invalidated = invalidated or error
+                        print(f"[scene] RUN INVALIDATED: {error}; pacing resumed "
+                              f"(recovery {self.pacer.recoveries}, at most "
+                              f"{self.pacer.config.interruption_recovery_limit} within "
+                              f"{self.pacer.config.interruption_recovery_window_ns / 1e9:g} s).",
+                              flush=True)
             if self.getTime() >= self.duration_s:
                 break
         self.run_end_ns = host_monotonic_ns()

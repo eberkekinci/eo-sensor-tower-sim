@@ -23,7 +23,7 @@ Use the source root in each terminal and run one simulator at a time:
 
 ```shell
 # Terminal 1
-python scripts/run_example.py single_drone --tracker-input measurements
+python scripts/run_example.py single_drone
 # Terminal 2: commands and status
 python scripts/run_operator_station.py
 ```

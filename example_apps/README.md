@@ -8,7 +8,7 @@ joint-limit protection and physics.
 | App | Demonstrates | Install |
 |---|---|---|
 | [Manual control](manual_control/README.md) | OP1 requests/status, nudges, vehicle pulses, zoom, offsets and safe stop | `python -m pip install -e .` |
-| [OpenCV tracker](tracker/README.md) | Three continuous RTP receivers, selected-camera appearance tracking, capture metadata and EOM2 measurements; optional legacy direct rates | `python -m pip install -e ".[tracker]"` |
+| [OpenCV tracker](tracker/README.md) | Three continuous RTP receivers, selected-camera appearance tracking, capture metadata and EOM2 measurements (never motor rates) | `python -m pip install -e ".[tracker]"` |
 | [Operator station](operator_station/README.md) | The console and the measurement tracker in one process: terminal commands/status with the LRF range, one video window with symbology and a laser mark from the published sensor geometry, a run timeline | `python -m pip install -e ".[tracker]"` |
 
 Run commands from the checkout with its Python 3.12 `.venv`. Configure Webots

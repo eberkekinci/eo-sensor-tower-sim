@@ -1,4 +1,8 @@
-'EO integration controller: every stream on the network, commands off it.'
+'''EO integration controller base: every stream on the network, commands off it.
+
+Not a standalone controller. TowerController (eo_tower_controller) subclasses it
+and replaces tracker-command handling, so trackers never command motor rates.
+'''
 
 from __future__ import annotations
 
@@ -413,6 +417,10 @@ class SensorNetworkController(Robot):
                 f"paced_emitter_released_samples: {self.emitter.stats.released_samples}",
                 f"paced_emitter_dropped_batches: {self.emitter.stats.dropped_batches}",
                 f"paced_emitter_invalidated: {self.emitter.stats.invalidated}",
+                f"paced_emitter_interruption_recoveries: {self.emitter.stats.recoveries}",
+                f"paced_emitter_recovery_discarded_batches: "
+                f"{self.emitter.stats.recovery_discarded_batches}",
+                f"paced_emitter_gave_up: {self.emitter.stats.gave_up}",
                 f"paced_emitter_min_release_interval_ms: {minimum_ms:.6f}",
                 f"paced_emitter_stacked_pairs: {stacked}"]
 
@@ -480,11 +488,11 @@ class SensorNetworkController(Robot):
             raise RuntimeError("EO pipeline shutdown did not join every worker.")
         if emitter_error is not None:
             raise RuntimeError(f"EO paced emitter failed: {emitter_error}") from emitter_error
+        # A recovered interruption leaves the run invalidated (reported above and
+        # refused by the scorers) but the output kept flowing, so it is not an
+        # emitter failure. Running out of recoveries stopped the output: that is.
         if not emitter_joined or (self.emitter is not None and
                                   (self.emitter.stats.dropped_batches or
-                                   self.emitter.stats.invalidated)):
+                                   self.emitter.stats.gave_up)):
             raise RuntimeError("EO paced emitter did not complete cleanly; see network_summary.txt.")
 
-
-if __name__ == "__main__":
-    SensorNetworkController().run()

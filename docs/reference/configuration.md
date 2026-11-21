@@ -59,7 +59,6 @@ are explicit without repeating them hundreds of times.
 | SC | src/eo_scenarios/targets.py load_fleet/build_fleet → scene Supervisor scripted pose writes | restart rig; test_targets/test_single_drone/test_scenario_authoring, check_scenario_run + GUI; scenario tutorial owns motion meanings |
 | CITY | eo_scenarios.paths.declares_city_scene, eo_cli.run_example.load/apply_traffic_settings, moving_cars.load/apply_pedestrians → temporary world fields/stock SUMO and pedestrian controllers | restart rig; test_moving_cars_traffic/test_moving_cars_pedestrians/test_scenario_authoring; actual active pose/gait evidence required; copied names supported |
 | APP | example_apps/tracker/config.py load_config → existing tracker UI/receivers/sender; restart tracker | test_tracker_*; optional OpenCV, endpoint cross-checks with network.yaml; no Webots mirror |
-| LEG | same tracker loader → tracker.app/visual_servo legacy direct-rate mode only | restart tracker; legacy gains/axis signs do not tune EOM2 shared PID; test_tracker_visual_servo |
 
 ## Mirrors and frames that need special care
 
@@ -306,6 +305,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `pipeline.emitter.max_pending_batches` | number; `64` | integer ≥1 batches | E | — |
 | `pipeline.emitter.wait_strategy` | string; `"sleep_only"` | sleep_only or sleep_then_spin via pacer (baseline sleep_only) | E | — |
 | `pipeline.emitter.large_overrun_invalidation_ms` | number; `250` | ms >step through pacer; converted integer ns | E | — |
+| `pipeline.emitter.interruption_recovery_limit` | number; `5` | integer ≥0; after an interruption the run stays invalidated but output resumes on a re-anchored grid with the newest batch (stale backlog discarded, no burst); more than this many interruptions within the window stops the emitter; 0 stops on the first | E | — |
+| `pipeline.emitter.interruption_recovery_window_s` | number; `60` | wall seconds >0 when the limit is >0; trailing window for the limit | E | — |
 
 ### config/propeller_animation.json
 
@@ -548,6 +549,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `simulation.realtime_pacing.max_catch_up_per_step_ns` | number; `0` | ns integer 0≤value<step; 0 disables limiting | W | — |
 | `simulation.realtime_pacing.full_catch_up_threshold_ms` | number; `20` | ms ≥0; nonzero below invalidation when rate limiting | W | — |
 | `simulation.realtime_pacing.large_overrun_invalidation_ms` | number; `250` | ms > selected step; PacerConfig validates converted ns | W | — |
+| `simulation.realtime_pacing.interruption_recovery_limit` | number; `5` | integer ≥0; after an interruption the run stays invalidated but scene pacing re-anchors at the late step and continues (no catch-up burst); more than this many within the window ends recovery (validation runs stop, interactive runs continue unpaced); 0 stops on the first | W | — |
+| `simulation.realtime_pacing.interruption_recovery_window_s` | number; `60` | wall seconds >0 when the limit is >0; trailing window for the limit | W | — |
 | `simulation.realtime_pacing.startup_guard_band_s` | number; `5.0` | seconds ≥0 declared; ordinary launcher/city scorer do not apply a startup exclusion | D | — |
 | `simulation.realtime_pacing.acceptance_limits_approved` | boolean; `true` | boolean / descriptive policy; ordinary launcher does not execute desktop inhibition/restoration or startup guard; scorer does not consume approval flag | S | — |
 | `simulation.realtime_pacing.acceptance_limits.max_abs_cumulative_drift_ms` | number; `100.0` | ms ≥0; acceptance-test limits; not motion limits enforced by the loader | S | — |
@@ -596,7 +599,6 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
-| `input_mode` | string; `"measurements"` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
 | `measurement_codec` | string; `"eom2"` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
 | `gyro_initial_enabled` | boolean; `true` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
 | `kp` | array; `[8.0,8.0]` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
@@ -644,36 +646,16 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `tracker.ui.opencv_threads` | number; `1` | integer 1..4 | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.commands.host` | string; `"127.0.0.1"` | string matching network outbound or inbound counterpart | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.commands.port` | number; `5820` | integer matching corresponding network endpoint | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.commands.heartbeat_hz` | number; `50.0` | Hz >0 | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.commands.manual_lease_s` | number; `0.12` | seconds >0 and <gimbal timeout | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.commands.manual_pan_rate_rad_s` | number; `0.1` | rad/s finite >0 and ≤pan command max | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.commands.manual_tilt_rate_rad_s` | number; `0.08` | rad/s finite >0 and ≤tilt command max | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.commands.history_capacity` | number; `4096` | integer entries >0 | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.safety.selected_video_stale_timeout_s` | number; `0.16` | seconds finite ≥3 camera periods and <gimbal timeout | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.tracking.algorithm` | string; `"csrt"` | csrt or kcf | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.tracking.box_min_size_px` | number; `16` | integer pixels >0 intended; only cast by loader | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.tracking.box_max_fraction` | number; `0.95` | fraction (0,1] intended; only cast by loader | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.tracking.kp_pan` | number; `12.0` | s⁻¹ finite ≥0, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.tracking.kp_tilt` | number; `12.0` | s⁻¹ finite ≥0, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.tracking.deadband_px` | number; `4.0` | pixels finite ≥0, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.tracking.max_pan_rate_rad_s` | number; `1.8` | rad/s finite ≥0 and ≤gimbal cap, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.tracking.max_tilt_rate_rad_s` | number; `1.4` | rad/s finite ≥0 and ≤gimbal cap, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.tracking.pan_slew_rad_s2` | number; `30.0` | rad/s² finite ≥0, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.tracking.tilt_slew_rad_s2` | number; `24.0` | rad/s² finite ≥0, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.tracking.smoothing_alpha` | number; `0.9` | fraction (0,1], legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.payload_gyro.host` | string; `"127.0.0.1"` | string matching network outbound or inbound counterpart | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.payload_gyro.port` | number; `5710` | integer matching corresponding network endpoint | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.payload_gyro.initial_enabled` | boolean; `false` | boolean intended (loader coerces); legacy app initial G, measurement app uses core gyro_initial_enabled | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.payload_gyro.initial_enabled` | boolean; `false` | boolean intended (loader coerces); UI's initial G indicator until the measurement app applies core gyro_initial_enabled | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.payload_gyro.buffer_capacity` | number; `64` | integer samples ≥2 | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.payload_gyro.max_horizon_s` | number; `0.08` | seconds, max_sample_gap≤horizon≤video stale timeout; legacy propagation | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.payload_gyro.max_sample_gap_s` | number; `0.012` | seconds 0<gap≤horizon; shared EOM2 has independent core gap | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.payload_gyro.pan_axis` | string; `"z"` | x/y/z string, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.payload_gyro.pan_sign` | number; `1` | integer −1 or +1, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.payload_gyro.tilt_axis` | string; `"y"` | x/y/z string, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.payload_gyro.tilt_sign` | number; `-1` | integer −1 or +1, legacy only | LEG | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.logging.calibration_log` | string; `"outputs/tracker/calibration_frames.csv"` | path string; launcher overrides into unique output (legacy writer) | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.logging.event_log` | string; `"outputs/tracker/tracker_events.csv"` | path string; launcher overrides into unique output (measurement summary directory) | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.logging.queue_capacity` | number; `4096` | integer rows >0 (legacy async log writers) | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.logging.queue_capacity` | number; `4096` | integer rows >0 (operator station async event log) | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 
 ## Mechanical and mount mirror table
 

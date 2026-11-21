@@ -80,10 +80,11 @@ and evidence out of distributed source.
 For clean input expect no unexplained warnings/errors, no pacing invalidation,
 bounded empty queues and clean shutdown. Control refusal demonstrations inject
 specific malformed/unsafe packets on purpose: correlate their diagnostics with
-the [measurement](../tutorials/measurement-control.md) or [rate](../tutorials/rate-control.md)
+the [measurement](../tutorials/measurement-control.md) demonstration
 phase, rather than calling them unexplained corruption. Capture every failed
-attempt separately. An interactive run can continue visually after invalidation;
-a successful visual check does not turn that run into a timing pass.
+attempt separately. After a short interruption a run re-anchors its pacing and
+keeps streaming (see [paced output](../paced_output.md)); it stays invalidated,
+and a successful visual check does not turn that run into a timing pass.
 
 Use **simulation** timestamp differences and sequences for cadence, matching and
 measurement freshness. Kernel receive times measure local arrival; application

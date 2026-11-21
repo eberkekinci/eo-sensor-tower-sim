@@ -2,7 +2,16 @@
 
 Continue work in this repository, `eo-sensor-tower-sim`. The original
 `simulation_workspace` is a preserved historical workspace; leave it unchanged.
-No next feature session has been selected. Read [project rules](project.md),
+On 2026-11-21 the owner selected a planned series: tracker interface, swappable
+track controller and an offline tracking debugger. Step 01 (branch
+`remove-rate-mode`) removed rate mode: trackers send EOM2 measurements and may
+request zoom with EOT1 FOV, and the tracker port always refuses EOT1 MOVE,
+CENTER and STOP. The internal motion-command/safety layer, OP1 authority and
+measurement behaviour are unchanged; the moving_cars control check now runs on
+measurements. The same branch makes a short pacing interruption recoverable:
+the run stays invalidated, but pacing and output re-anchor and continue (more
+than 5 within 60 s ends recovery). The next step is the swappable track
+controller, with the current PID as its bit-identical default. Read [project rules](project.md),
 [requirements](../requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 

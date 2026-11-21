@@ -41,13 +41,14 @@ def main():
         old = 'protocol: "eot1"'
         new = 'protocol: "eo_network.protocols.example_timestamped:TimestampedLrfProtocol"'
         old_command = 'command_protocol: "eot1"'
-        new_command = 'command_protocol: "eo_network.protocols.example_timestamped:RateCommandProtocol"'
         if data.count(old) != 2 or data.count(old_command) != 1:
             # protocol: also occurs inside command_protocol:. Match complete lines below.
             raise ValueError("expected the default EOT1 codec settings; no config was changed")
+        # Only the telemetry codec changes. The tracker command seam stays EOT1:
+        # trackers send EOM2 measurements and EOT1 FOV requests, never rates.
         lines = data.splitlines(keepends=True)
-        config.write_text("".join(line.replace(old_command, new_command) if line.lstrip().startswith(old_command)
-                                  else line.replace(old, new) if line.lstrip().startswith(old) else line for line in lines), encoding="utf-8")
+        config.write_text("".join(line.replace(old, new) if line.lstrip().startswith(old) else line
+                                  for line in lines), encoding="utf-8")
         (backup / "manifest.json").write_text(json.dumps({"source": str(ROOT), "network_sha256": hashlib.sha256((backup / "network.yaml").read_bytes()).hexdigest()}, indent=2) + "\n", encoding="utf-8")
         print(f"Prepared {destination}; create its own .venv, configure and build. Original source untouched.")
     else:
@@ -56,7 +57,7 @@ def main():
         if hashlib.sha256(backup.read_bytes()).hexdigest() != manifest["network_sha256"]:
             raise ValueError("backup checksum differs; preserve and inspect it")
         shutil.copy2(backup, destination / "config/network.yaml")
-        print("Restored exact original config; restart the fixture and use --mode rates / --lrf-codec eot1.")
+        print("Restored exact original config; restart the fixture and use --lrf-codec eot1.")
     return 0
 
 

@@ -23,7 +23,7 @@ own its endpoints. UDP sends have no acknowledgement of motor application.
 | out | pan_tilt_state | 5713 | 125 Hz / EOT1 type 4 |
 | out | gimbal_state | 5714 | 125 Hz / EOT1 type 5 |
 | out | sensor_geometry | 5715 | every `period_s` (1 s) / EOT1 type 7 |
-| in | tracker input | 5820 | EOM2 by default; EOT1 in rate mode |
+| in | tracker input | 5820 | EOM2 measurements; EOT1 FOV requests only |
 | request/reply | manual | 5800 | OP1 requests and JSON status, loopback only |
 
 Samples start at 8 ms (125 Hz) or 40 ms (25 Hz). Acquisition/metadata streams
@@ -215,32 +215,35 @@ after authority arbitration. They are not EOM2/EOT1 sender acknowledgements.
 Upstream refusals appear in operator/network diagnostics, not necessarily in
 `rejected_commands` here. Preserve each sequence namespace separately.
 
-### Direct commands
+### EOT1 commands (tracker port: FOV only)
+
+Trackers never command motor rates. On the tracker port the rig accepts EOM2
+measurements and EOT1 **FOV** requests only; EOT1 MOVE, STOP and CENTER decode
+but are always refused as `wrong_profile` (counted in the network summary's
+inbound reasons) and never reach authority or the motors. The command kinds keep
+their wire numbers so existing encoders and decoders stay compatible. The tower's
+internal motion commands (from its track controller and manual console) use the
+safety layer directly, not this wire format.
 
 Payload order: uint8 opcode, uint8 camera_id, uint16 reserved (encoder writes
 zero; decoder ignores it), float64 pan_rate_rad_s, tilt_rate_rad_s, fov_rad.
-Unused fields are zero when encoded normally. Opcodes: 1 MOVE (both rates),
-2 STOP (tower rates zero), 3 CENTER (local controlled centering), 4 FOV (camera
-1/2 configured preset only). STOP is not a position hold or a vehicle stop.
+Unused fields are zero when encoded normally. Opcodes: 1 MOVE, 2 STOP, 3 CENTER
+(all refused from trackers), 4 FOV (camera 1/2 configured preset only).
 OP1 STOP independently stops tower and wheels and returns Manual.
 
-MOVE must be finite and within pan [-2.0944,2.0944] rad/s and tilt
-[-1.5708,1.5708] rad/s. Out-of-range values are refused, never clamped at input.
 FOV must match an eligible preset within 1e-6 rad; Camera 3 requests are refused.
-All tracker command kinds share a monotonic sequence space. Invalid commands
-do not consume it; valid-but-ignored Manual commands do. Prefer sequences below
-2^63 to remain representable in signed diagnostic fields. Coordinate one writer
-per stream; restarting at 1 during a run is a replay. The CLI persists sequence
-state; its `--reset-sequence` is appropriate only after restarting the rig.
+FOV is subject to Tracker authority, like measurements. EOT1 FOV and EOM2 share
+one monotonic tracker sequence space. Invalid packets do not consume it;
+valid-but-ignored Manual packets do. Prefer sequences below 2^63 to remain
+representable in signed diagnostic fields.
+Coordinate one writer per stream; restarting at 1 during a run is a replay. The
+CLI persists sequence state; its `--reset-sequence` is appropriate only after
+restarting the rig.
 
-EOT1 sender timestamp/rtp_timestamp do **not** determine command freshness.
-The simulation loop stamps queue drainage with receive simulation time. A packet
-delayed in a network cannot be recognized as old from EOT1 source time. Retain
-bounded sender leases and avoid replay/backlogs. MOVE loss triggers the default
-0.2 s timeout then 0.1 s linear decay. STOP/CENTER/FOV do not renew MOVE freshness.
-Use explicit Tracker authority with `--tracker-input rates`; selecting rate mode
-alone grants none. In measurement mode EOT1 FOV can be decoded (still subject to
-authority); EOT1 MOVE/STOP/CENTER are refused as `wrong_profile`.
+EOT1 sender timestamp/rtp_timestamp do **not** determine freshness. The
+simulation loop stamps queue drainage with receive simulation time. A packet
+delayed in a network cannot be recognized as old from EOT1 source time; avoid
+replay/backlogs.
 
 ## EOM2 captured-frame measurements
 
@@ -278,8 +281,8 @@ cross-check its FOV against a stored capture: the client owns truthful metadata.
 
 See [projection and gyro semantics](tracking-control.md),
 [authority ordering](../concepts/authority-and-safety.md) and the separate
-[measurement](../tutorials/measurement-control.md) / [rate](../tutorials/rate-control.md)
-walkthroughs. EOM2 is not a motor-rate request.
+[measurement](../tutorials/measurement-control.md) walkthrough. EOM2 is not a
+motor-rate request; the tower's track controller turns it into rates.
 
 ## OP1 manual requests and status
 
@@ -320,7 +323,7 @@ Core OP1 fields (numbers are finite; nullable fields use JSON null):
 | wheel_rates_rad_s | left/right commanded wheel rates |
 | message, notice | string; object {seq integer, level info/warning, text string} |
 | manual_age_s | seconds or null |
-| active_camera_id | selected measurement context camera or null (rate mode has none) |
+| active_camera_id | selected measurement context camera or null before the first measurement |
 | actual_fov_deg, requested_fov_deg | objects keyed "1","2","3", number degrees |
 | commanded_rate_deg_s | two numbers, pan/tilt, safety report |
 | centering, safety_state | boolean; enum string matching safety codes |

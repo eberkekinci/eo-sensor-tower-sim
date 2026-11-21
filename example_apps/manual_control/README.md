@@ -36,10 +36,10 @@ identity before issuing motion.
 | 5 / X | Freeze head / halt vehicle |
 | H | Information notice |
 
-Measurement mode normally acquires Tracker authority automatically on a valid
-fresh acquisition; clear/loss returns Manual. Explicit manual actions and STOP
-form barriers to automatic reacquisition. Direct-rate mode requires an explicit
-Tracker selection. Status reports authority, offsets, FOV, safety and feedback
+A tracker's valid fresh acquisition normally acquires Tracker authority
+automatically; clear/loss returns Manual. Explicit manual actions and STOP
+form barriers to automatic reacquisition. Under the explicit policy, T selects
+Tracker. Status reports authority, offsets, FOV, safety and feedback
 freshness. The console never owns the simulator's safety logic.
 
 Press Q or Ctrl+C to request all-stop and restore the terminal. This leaves

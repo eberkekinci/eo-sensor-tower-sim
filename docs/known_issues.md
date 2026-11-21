@@ -109,9 +109,10 @@ individual [license notices](asset_provenance.md).
   command. slant_range is origin-based. [Truth meanings](tutorials/create-a-world.md#truth-fields)
   do not define tracking-error reporting; that feature remains deferred.
 - Webots process exit 0 does not prove each controller succeeded. Require logs,
-  completed duration, complete streams and healthy summaries. A GUI can continue
-  visually after pacing invalidation; keep that numerical failure separate from
-  a successful visual inspection. [Run checks](how-to/validate-and-record-a-run.md) explain the evidence.
+  completed duration, complete streams and healthy summaries. After a short
+  pacing interruption the run re-anchors and keeps streaming, but it stays
+  invalidated; keep that numerical failure separate from a successful visual
+  inspection. [Run checks](how-to/validate-and-record-a-run.md) explain the evidence.
 - Local clone/archive setup reuses the workstation's installed runtime, graphics
   and stock cache. It does not establish the separate graphics-host
   [public-docs walkthrough](contributing/release-validation.md#independent-public-docs-walkthrough)

@@ -16,7 +16,7 @@ the source directory using its `.venv`.
 ## Connect an external client
 
 - [Receive complete frames and telemetry](tutorials/receive-streams.md).
-- [Send measurements](tutorials/measurement-control.md) or [direct rates](tutorials/rate-control.md).
+- [Send measurements](tutorials/measurement-control.md) (trackers never command motor rates).
 - [Build your own client](tutorials/build-a-control-client.md); [example apps and extension points](../example_apps/README.md).
 - [Work and restore a custom codec](how-to/custom-codecs.md).
 

@@ -139,8 +139,6 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('example', help='example name matching worlds/NAME.wbt and config/scenarios/NAME.yaml (legacy config/NAME.yaml fallback)')
     p.add_argument('--timing-profile',choices=['baseline_25fps','camera_50fps'],default='baseline_25fps')
-    p.add_argument('--tracker-input', choices=['measurements', 'rates'],
-                   help='Override config/tracking_control.json for this run.')
     p.add_argument('--duration',type=float,default=1800)
     p.add_argument('--headless',action='store_true',help='Suppress the main 3D view; all sensor cameras still render.')
     p.add_argument('--quit',action='store_true',help='Exit the owned Webots process at the duration, rather than pause.')
@@ -168,8 +166,6 @@ def main():
     env['WEBOTS_HOME'] = local['webots_home']
     if sumo is not None:
         env['SUMO_HOME'] = sumo['home']
-    if a.tracker_input:
-        env['EO_SCENE_INPUT_MODE'] = a.tracker_input
     handle,name=tempfile.mkstemp(prefix='.'+a.example+'.',suffix='.wbt',dir=ROOT/'worlds')
     os.close(handle);world=Path(name)
     try:
@@ -186,7 +182,6 @@ def main():
         command.append(str(world))
         identity={'example':a.example,'timing_profile':a.timing_profile,
             'paced':not a.unpaced,
-            'tracker_input':a.tracker_input or 'configuration default',
             'duration_s':a.duration,'webots_command':local['webots_command'],
             'webots_resolved_executable':str(Path(local['webots_command']).resolve()),
             'webots_commit':local['commit'],

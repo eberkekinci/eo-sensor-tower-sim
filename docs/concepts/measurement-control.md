@@ -25,8 +25,9 @@ Shared `eo_tracking` checks schema, forward geometry, freshness, replay and
 authority, then compensates measurement age and camera/vehicle rotation when
 gyro is enabled/covered. It subtracts persistent image offsets, applies PID/FF,
 projects to joint rates and passes them to motor safety and physics. Appearance
-processing runs in the external client. With EOT1 direct-rate input, your client
-can also calculate joint-rate demands itself; rig authority and safety still apply.
+processing runs in the external client. A client never calculates or sends
+joint-rate demands itself: the tower owns the control loop, and rig authority
+and safety apply to everything it commands.
 
 The [tracking reference](../reference/tracking-control.md) defines actual API,
 math, settings and reset/failure behavior. The [measurement tutorial](../tutorials/measurement-control.md)

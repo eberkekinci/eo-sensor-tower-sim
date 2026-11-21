@@ -1,9 +1,9 @@
 # Tracker integration
 
 Start with [build a control client](tutorials/build-a-control-client.md),
-[receiving streams](tutorials/receive-streams.md),
-[measurement input](tutorials/measurement-control.md) or
-[direct rates](tutorials/rate-control.md) walkthrough.
+[receiving streams](tutorials/receive-streams.md) and
+[measurement input](tutorials/measurement-control.md) walkthroughs. Trackers
+send measurements and may request zoom; they never command motor rates.
 The [protocol](reference/protocols.md), [frames](reference/frames-and-units.md),
 [shared tracking](reference/tracking-control.md) and
 [authority/safety](concepts/authority-and-safety.md) references define behavior.

@@ -6,6 +6,38 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- A short pacing interruption no longer stops all output for the rest of the
+  run. Previously one stall over 250 ms (for example dragging a window on the
+  desktop) made the output emitter stop releasing, so video and telemetry froze
+  while OP1 status continued, and the scene went unpaced. Now the run is still
+  marked invalidated (scene_summary/network_summary, refused by the scorers), but
+  the scene pacer and the emitter re-anchor at the late release and continue:
+  no catch-up burst, and the emitter discards any stale backlog and resumes with
+  the newest batch. More than `interruption_recovery_limit` interruptions within
+  `interruption_recovery_window_s` (5 within 60 s, new keys in
+  config/simulation.yaml and config/pipeline.yaml) ends recovery as before.
+  Headless validation runs use the same rule. A recovered interruption no longer
+  raises an emitter error at shutdown; running out of recoveries still does.
+- Removed rate mode: no tracker can drive the tower directly. Trackers send
+  EOM2 measurements and may request zoom with EOT1 FOV; the tower's PID closes
+  the track loop. The tracker port now always refuses EOT1 MOVE, CENTER and
+  STOP (`wrong_profile`), and the base operator control accepts only FOV from
+  trackers. Removed `run_example.py --tracker-input`, `EO_SCENE_INPUT_MODE`,
+  `input_mode` in config/tracking_control.json (a leftover key is now refused)
+  and the `tracker_input` field in run.json; `run_example_tracker.py
+  --input-mode` and the example tracker's legacy rate app (app.py,
+  visual_servo.py, command_sender.py, its calibration/event logs, gyro
+  propagation helper and their tracker.yaml keys); `examples/control_client.py`
+  rates/custom-rates modes and its `--mode` option; the ERAT half of
+  `example_timestamped` (ELRF stays); `eo_net_command_client.py`
+  move/sweep/center/stop (fov and inject-bad stay); the rate tutorial; and the
+  unused standalone `controllers/eo_network_controller` entry point. The status
+  profile line no longer names an input mode. The moving_cars control check now
+  runs on measurements and covers the same properties. The internal
+  motion-command and safety layer, OP1 manual control and authority are
+  unchanged, and measurement-mode behaviour is unchanged. Older results produced
+  in rate mode (for example the Session 11 integrated comparison) need a commit
+  before this change, such as `02b5289`, to reproduce.
 - Added the sensor_geometry telemetry stream (EOT1 type 7, port 5715, every
   1 s from the first step): the tower's frame tree with joint axes, so clients
   never hard-code mounts. config/gimbal.yaml and config/sensors.yaml now own the

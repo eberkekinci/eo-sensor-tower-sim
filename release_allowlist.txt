@@ -65,7 +65,6 @@ docs/concepts/measurement-control.md
 docs/concepts/authority-and-safety.md
 docs/tutorials/receive-streams.md
 docs/tutorials/measurement-control.md
-docs/tutorials/rate-control.md
 docs/tutorials/build-a-control-client.md
 docs/tutorials/operate-the-tower.md
 docs/tutorials/example-tracker.md

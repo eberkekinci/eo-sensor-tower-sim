@@ -18,13 +18,13 @@ is involved. Gyro is explicitly OFF and feedforward unavailable (false, zeros).
 Terminal 1:
 
 ```shell
-python examples/control_client.py --mode measurements --output outputs/measurement_client_NEW
+python examples/control_client.py --output outputs/measurement_client_NEW
 ```
 
 Wait for READY. Terminal 2, promptly:
 
 ```shell
-python scripts/run_example.py single_drone --tracker-input measurements --headless --quit --duration 15 --output outputs/measurement_rig_NEW
+python scripts/run_example.py single_drone --headless --quit --duration 15 --output outputs/measurement_rig_NEW
 ```
 
 The client prints phase transitions in **simulation seconds relative to first
@@ -72,10 +72,25 @@ can be refused. Silence and explicit loss have different authority behavior.
 For gyro ON/valid FF, follow the [coverage and FF contract](../reference/tracking-control.md)
 or the [appearance app walkthrough](example-tracker.md).
 
+Trackers may also request zoom. An EOT1 FOV request applies only under Tracker
+authority, like a measurement. With a rig and a manual console running, press T
+in the console, wait for Tracker status, then send one request from a third
+terminal:
+
+```shell
+python scripts/eo_net_command_client.py fov --camera 1 --degrees 60
+```
+
+Camera 1/2 then slew at the configured rate to the allowed preset; Camera 3 is
+fixed and refused. The CLI persists its sequence in the system temporary folder
+per checkout name: `--reset-sequence` is safe only after a rig restart, and one
+tracker writer should own the sequence. EOT1 MOVE, CENTER and STOP are refused
+on the tracker port with `wrong_profile`; `inject-bad` demonstrates those refusals.
+
 On completion the client independently sends OP1 STOP in cleanup; the finite
 rig exits separately. For interruption Ctrl+C the client (cleanup sends STOP),
 then the owned launcher; do not count interrupted evidence as a pass. For a
 hard client crash the rig still times out/decays. No config changes need restore.
-Wrong-profile error → match --mode/--tracker-input; no status → inspect rig log
+Wrong-profile error → the client sent EOT1 motion, which trackers may not send; no status → inspect rig log
 and ports; stale/replayed refusal → retain original source time and use one
 coordinated increasing sender sequence. Restart both for a new clean sequence.

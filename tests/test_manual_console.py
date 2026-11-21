@@ -19,7 +19,7 @@ set_project_root(ROOT)
 from eo_acquisition.config_loader import load_acquisition_config
 from eo_acquisition.diagnostics import DiagnosticLog
 from eo_gimbal_control.config import load_control_config
-from eo_gimbal_control.commands import MovementCommand, StopCommand
+from eo_gimbal_control.commands import CenterCommand, FovCommand, MovementCommand, StopCommand
 from eo_gimbal_control.safety import GimbalCommandController
 from eo_operator.config import load_operator_config
 from eo_operator.control import OperatorControl
@@ -30,7 +30,7 @@ from eo_operator.source import OperatorSource
 import manual_control.app as mc
 import manual_control.terminal_keys as terminal_keys
 from manual_control.status_display import (
-    DisplayContext, TerminalDisplay, dynamic_status, static_information,
+    DisplayContext, TerminalDisplay, context_from_status, dynamic_status, static_information,
 )
 
 def build():
@@ -106,28 +106,45 @@ class ControlTest(unittest.TestCase):
         self.assertAlmostEqual(math.degrees(second[0].fov_rad), 70.0)
         self.assertAlmostEqual(math.degrees(self.op.fov_targets_rad[1]), 70.0)
 
+    def fov_selections(self):
+        return [round(math.degrees(s.fov_rad), 6) for s in self.op.safety.take_pending_fov_selections()]
+
     def test_mode_change_discards_tracker_batch_then_accepts_new_packet(self):
-        self.tick([request(1, "MODE", "TRACKER")], [MovementCommand(.008, 1, .1, 0.)])
-        self.assertEqual(self.op.safety.commanded_rates, (0., 0.))
-        self.tick(tracker=[MovementCommand(.016, 2, .1, 0.)])
-        self.assertEqual(self.op.safety.commanded_rates, (.1, 0.))
+        self.tick([request(1, "MODE", "TRACKER")], [FovCommand(.008, 1, 1, math.radians(60))])
+        self.assertEqual(self.fov_selections(), [])
+        self.tick(tracker=[FovCommand(.016, 2, 1, math.radians(60))])
+        self.assertEqual(self.fov_selections(), [60.0])
 
     def test_tracker_cannot_override_manual(self):
-        self.tick(tracker=[MovementCommand(.008, 500, .5, .5)])
-        self.assertEqual(self.op.safety.commanded_rates, (0., 0.))
+        self.tick(tracker=[FovCommand(.008, 500, 1, math.radians(60))])
+        self.assertEqual(self.fov_selections(), [])
+        self.assertEqual(self.op.stats['tracker_ignored_manual'], 1)
 
     def test_independent_sequences_and_tracker_replay(self):
         self.tick([request(99999, "MODE", "TRACKER")])
-        self.tick(tracker=[MovementCommand(.016, 2, .1, 0.)])
-        self.tick(tracker=[MovementCommand(.024, 2, .9, 0.)])
-        self.assertEqual(self.op.safety.commanded_rates, (.1, 0.))
+        self.tick(tracker=[FovCommand(.016, 2, 1, math.radians(60))])
+        self.tick(tracker=[FovCommand(.024, 2, 1, math.radians(80))])
+        self.assertEqual(self.fov_selections(), [60.0])
         self.assertEqual(self.op.stats['rejected'], 1)
 
     def test_invalid_tracker_packet_does_not_consume_sequence(self):
         self.tick([request(1, "MODE", "TRACKER")])
-        self.tick(tracker=[MovementCommand(.016, 5, float('nan'), 0.)])
-        self.tick(tracker=[MovementCommand(.024, 5, .1, 0.)])
-        self.assertEqual(self.op.safety.commanded_rates, (.1, 0.))
+        self.tick(tracker=[FovCommand(.016, 5, 1, float('nan'))])
+        self.tick(tracker=[FovCommand(.024, 5, 1, math.radians(60))])
+        self.assertEqual(self.fov_selections(), [60.0])
+
+    def test_tracker_motion_commands_are_always_refused(self):
+        # Trackers never drive the tower: MOVE, CENTER and STOP are refused even
+        # with Tracker authority, and they do not consume tracker sequence space.
+        self.tick([request(1, "MODE", "TRACKER")])
+        self.tick(tracker=[MovementCommand(.016, 1, .1, 0.), CenterCommand(.016, 2),
+                           StopCommand(.016, 3)])
+        self.assertEqual(self.op.safety.commanded_rates, (0., 0.))
+        self.assertEqual(self.op.stats['rejected'], 3)
+        self.assertEqual(self.op.stats['tracker_applied'], 0)
+        self.assertIsNone(self.op.last_tracker_seq)
+        self.assertFalse(self.op.safety._centering)
+        self.assertIn("not accepted from trackers", self.op.message)
 
     def test_stale_manual_request_does_not_refresh_lease(self):
         self.tick([request(9, "PING")])
@@ -139,10 +156,11 @@ class ControlTest(unittest.TestCase):
     def test_stop_wins_over_same_batch_motion(self):
         self.tick([request(1, "STOP"), request(2, "MODE", "TRACKER"),
                    request(3, "DRIVE", "throttle", "1", "fast")],
-                  [MovementCommand(.008, 1, .8, .8)])
+                  [FovCommand(.008, 1, 1, math.radians(60))])
         self.assertEqual(self.op.mode, "MANUAL")
         self.assertEqual(self.op.wheel_rates, [0., 0.])
         self.assertEqual(self.op.safety.commanded_rates, (0., 0.))
+        self.assertEqual(self.fov_selections(), [])
 
     def test_disconnect_cancels_manual_target_and_decays(self):
         self.tick([request(1, "NUDGE", "pan", "1", "fast")])
@@ -154,11 +172,12 @@ class ControlTest(unittest.TestCase):
     def test_tracker_does_not_depend_on_console_heartbeat(self):
         self.tick([request(1, "MODE", "TRACKER")])
         for seq in range(2, 100):
-            self.tick(tracker=[MovementCommand(round(self.now + .008, 9), seq, .1, 0.)])
-        self.assertEqual(self.op.safety.commanded_rates, (.1, 0.))
-        for _ in range(50):
-            self.tick()
-        self.assertEqual(self.op.safety.commanded_rates, (0., 0.))
+            fov = math.radians(60 if seq % 2 else 80)
+            self.tick(tracker=[FovCommand(round(self.now + .008, 9), seq, 1, fov)])
+        # The console lease expired long ago; tracker authority and input remain.
+        self.assertGreater(self.now, self.op.config.command_timeout_s)
+        self.assertEqual(self.op.mode, "TRACKER")
+        self.assertEqual(self.op.stats['tracker_applied'], 98)
 
     def test_center_not_cancelled_by_ping_but_disconnect_stops_it(self):
         self.position[:] = [.5, .2]
@@ -383,7 +402,7 @@ class DisplayTest(unittest.TestCase):
         text = "\n".join(static_information(DisplayContext(
             "127.0.0.1:5800", "127.0.0.1:5820",
             "worlds/multi_drone.wbt", "R2025a pinned abc123",
-            "8 ms / 25 fps / measurements", "outputs/tests/manual_status")))
+            "baseline_25fps: 8 ms / 25 fps", "outputs/tests/manual_status")))
         for expected in ("arrows/IJKL", "WASD", "MANUAL", "TRACKER",
                          "127.0.0.1:5800", "127.0.0.1:5820",
                          "multi_drone.wbt", "R2025a pinned abc123"):
@@ -391,6 +410,13 @@ class DisplayTest(unittest.TestCase):
         self.assertIn("EXPLICIT authority", "\n".join(static_information(
             replace(DisplayContext("127.0.0.1:5800"),
                     authority_policy="EXPLICIT"))))
+
+    def test_context_uses_reported_policy_not_the_profile_text(self):
+        identity = {"profile": "baseline_25fps: 8 ms / 25 fps"}
+        self.assertEqual(context_from_status("127.0.0.1:5800", {
+            "identity": identity, "authority_policy": "explicit"}).authority_policy, "EXPLICIT")
+        self.assertEqual(context_from_status("127.0.0.1:5800", {
+            "identity": identity}).authority_policy, "AUTOMATIC")
 
     def test_dynamic_region_contains_every_required_live_field(self):
         text = "\n".join(dynamic_status(
@@ -408,7 +434,7 @@ class DisplayTest(unittest.TestCase):
         static = static_information(DisplayContext(
             "127.0.0.1:5800", "127.0.0.1:5820",
             "worlds/multi_drone.wbt", "Webots R2025a nightly abc123",
-            "8 ms / 25 fps / measurements", "outputs/tests/gui"))
+            "baseline_25fps: 8 ms / 25 fps", "outputs/tests/gui"))
         dynamic = dynamic_status(
             display_status(), connected=True, zoom_camera=1,
             latest_notice="[INFO] target acquired — Tracker authority automatic",

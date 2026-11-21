@@ -18,7 +18,7 @@ coexist and supplies independent STOP. Do not run the finite control demo with i
 
 ```shell
 # Terminal 1
-python scripts/run_example.py single_drone --tracker-input measurements --duration 180 --quit
+python scripts/run_example.py single_drone --duration 180 --quit
 # Terminal 2
 python scripts/manual_console.py
 # Terminal 3
@@ -57,17 +57,15 @@ reconnect and acquisition remains explicit. Finish X/Q in tracker, Space/Q in
 console, then Ctrl+C in the owned launcher (or its finite quit). Do not press
 Play on a completed run; launch fresh outputs for another test.
 
-Tracker output run.json records config, actual OpenCV/app/interface and input
-mode; config.yaml is the effective app config; measurement_summary.json counts
-measurements, valid FF, invalidations and send_dropped. The measurement app does
-not emit the legacy event/calibration CSVs. Rig output records authority/rejected/
+Tracker output run.json records config and actual OpenCV/app/interface
+identities; config.yaml is the effective app config; measurement_summary.json counts
+measurements, valid FF, invalidations and send_dropped. Rig output records authority/rejected/
 expired/projection counters, PID history, queues and sender shutdown. These are
 not ground-truth tracking-error metrics or intended-object identity certification.
 
-The optional **legacy rate** path requires a new rig with --tracker-input rates,
-tracker --input-mode rates, and explicit console T. It retains its own existing
-visual-servo gains, gyro horizon and WASD/C controls. Do not mix its settings or
-evidence with the shared EOM2 controller. See the [app code map](../../example_apps/tracker/README.md).
+The tracker sends measurements only; it never commands motor rates. The former
+legacy rate app was removed (see `CHANGELOG.md`). See the
+[app code map](../../example_apps/tracker/README.md).
 
 Repeatable nonvisual checks (run serially, with free endpoints):
 

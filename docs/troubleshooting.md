@@ -91,9 +91,10 @@ a process you own or change the endpoint configuration for both sides.
 host/ports and `enabled` flags, and keep both processes on the same selected
 codec. EOT1 monitor cannot decode a custom layout.
 
-**Commands are refused.** Confirm tracker input mode, monotonic sender sequence,
-finite/range-safe values, camera ID, and packet codec. Measurement mode accepts
-EOM2 plus EOT1 FOV; use `--tracker-input rates` for motor-rate commands.
+**Commands are refused.** Confirm monotonic sender sequence, finite/range-safe
+values, camera ID, and packet codec. The tracker port accepts EOM2 measurements
+plus EOT1 FOV only; EOT1 MOVE, CENTER and STOP are always refused as
+`wrong_profile`, because trackers never command motor rates.
 
 **Motion stops after input ends.** This is the required timeout/decay fail-safe.
 Send fresh commands/measurements at a rate comfortably inside the configured
