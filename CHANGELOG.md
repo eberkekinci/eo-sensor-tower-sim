@@ -6,6 +6,31 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- The tower's track controller is now swappable. The code that turns tracker
+  measurements into pan/tilt rates sits behind a base class,
+  `eo_tracking.controller.TrackController`; select a subclass with
+  `"controller": {"class": "module:Class", "settings": "<project-relative JSON>"}`
+  in config/tracking_control.json, with no project file edits. The default
+  (`"class": "pid"`, `eo_tracking.pid:TrackingPid`) produces bit-identical
+  results to the previous PID, checked against golden outputs recorded before
+  the change. Its ten keys (`kp`, `ki`, `kd`, `integral_limit_rad_s`,
+  `derivative_filter_s`, `feedforward_filter_s`, `max_rate_rad_s`,
+  `max_acceleration_rad_s2`, `deadband_px`, `jacobian_min_determinant`) moved
+  unchanged to the new config/controllers/pid.json; a leftover copy in
+  tracking_control.json is refused. Run preflight now builds the controller, so
+  bad settings or a bad class fail before Webots starts. A failing controller
+  no longer crashes the tower: exceptions and non-finite, wrong-shape or
+  out-of-envelope rates stop the tower, post a notice and count
+  (`controller_errors`, `controller_output_refused`; `ValueError` keeps counting
+  as `projection_unavailable`). OP1 status gains `controller` (the class as
+  `module:Class`); `tracking_error_deg` and `pid_saturated` come from the
+  controller's `status()` and are null when it reports none. The manual console
+  shows the controller's class name in its ERROR row. Added the teaching example
+  `eo_tracking.example_controller:ProportionalController`
+  (config/controllers/example_proportional.json), the
+  [track controller API](docs/reference/track-controller.md) and
+  [custom controller guide](docs/how-to/custom-controller.md). The safety layer
+  stays downstream of every controller.
 - A short pacing interruption no longer stops all output for the rest of the
   run. Previously one stall over 250 ms (for example dragging a window on the
   desktop) made the output emitter stop releasing, so video and telemetry froze

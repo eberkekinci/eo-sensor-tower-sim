@@ -601,6 +601,24 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 |---|---|---|---|---|
 | `measurement_codec` | string; `"eom2"` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
 | `gyro_initial_enabled` | boolean; `true` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+| `controller.class` | string; `"pid"` | built-in `pid` (`eo_tracking.pid:TrackingPid`) or `module:Class` naming a TrackController subclass; see track-controller.md | T | — |
+| `controller.settings` | string; `"config/controllers/pid.json"` | project-relative JSON object passed to the controller as its own settings | T | — |
+| `offset_step_px` | number; `2.0` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+| `offset_fast_step_px` | number; `16.0` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+| `offset_bound_fraction` | number; `0.25` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+| `max_measurement_age_s` | number; `0.16` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+| `max_feedforward_interval_s` | number; `0.16` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+| `max_feedforward_deg_s` | number; `180.0` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+| `gyro_history_capacity` | number; `64` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+| `gyro_max_gap_s` | number; `0.012` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+| `diagnostic_capacity` | number; `4096` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+
+### config/controllers/pid.json
+
+Settings of the default track controller (`eo_tracking.pid:TrackingPid`), selected by `controller` in config/tracking_control.json. The PID validates them itself: exact keys, finite nonnegative numbers, positive except `ki`, `kd` and `deadband_px`, and `max_rate_rad_s` within the motor rate envelope.
+
+| Key | Type; default | Units / valid domain | Application | Webots mirror |
+|---|---|---|---|---|
 | `kp` | array; `[8.0,8.0]` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
 | `ki` | array; `[0.4,0.4]` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
 | `kd` | array; `[0.015,0.015]` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
@@ -610,16 +628,19 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `max_rate_rad_s` | array; `[1.8,1.4]` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
 | `max_acceleration_rad_s2` | array; `[30.0,24.0]` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
 | `deadband_px` | number; `1.0` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
-| `offset_step_px` | number; `2.0` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
-| `offset_fast_step_px` | number; `16.0` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
-| `offset_bound_fraction` | number; `0.25` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
-| `max_measurement_age_s` | number; `0.16` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
-| `max_feedforward_interval_s` | number; `0.16` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
-| `max_feedforward_deg_s` | number; `180.0` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
-| `gyro_history_capacity` | number; `64` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
-| `gyro_max_gap_s` | number; `0.012` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
 | `jacobian_min_determinant` | number; `0.1` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
-| `diagnostic_capacity` | number; `4096` | see tracking-control.md §9 for this exact key; no competing gain/range definition | T | — |
+
+### config/controllers/example_proportional.json
+
+Settings of the teaching example `eo_tracking.example_controller:ProportionalController`.
+It is used only when `controller` in config/tracking_control.json selects it; it is
+not tuned for production.
+
+| Key | Type; default | Units / valid domain | Application | Webots mirror |
+|---|---|---|---|---|
+| `gain_per_s` | array; `[4.0,4.0]` | 1/s, pan/tilt proportional gain on the predicted bearing error; positive finite | T | — |
+| `max_rate_rad_s` | array; `[1.2,1.0]` | rad/s, pan/tilt output clamp; positive, within the motor rate envelope | T | — |
+| `use_gyro` | boolean; `true` | propagate the measured bearing to now with the payload gyro when the measurement has gyro enabled | T | — |
 
 ### example_apps/tracker/config/tracker.yaml
 

@@ -6,11 +6,10 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
-from test_tracking_control import CFG, measurement
+from test_tracking_control import CAMERAS, CFG, ROOT, control_input, make_pid, measurement
 from test_manual_console import build, request
 from eo_tracking.control import TrackingOperatorControl
 from eo_tracking.config import load_tracking_config
-from eo_tracking.pid import TrackingPid
 from eo_operator.protocol import decode, encode
 
 
@@ -128,13 +127,13 @@ class Offsets(unittest.TestCase):
 
     def test_setpoint_edit_clears_history_preserves_slew_start(self):
         self.tracker()
-        self.op.pid.integral = [.1,.1]
-        self.op.pid.derivative = [.2,.2]
-        self.op.pid.output = (.4,-.3)
+        self.op.controller.integral = [.1,.1]
+        self.op.controller.derivative = [.2,.2]
+        self.op.controller.output = (.4,-.3)
         self.tick('NUDGE','pan','-1','fine')
-        self.assertEqual(self.op.pid.integral,[0.,0.])
-        self.assertEqual(self.op.pid.derivative,[0.,0.])
-        self.assertEqual(self.op.pid.output,(.4,-.3))
+        self.assertEqual(self.op.controller.integral,[0.,0.])
+        self.assertEqual(self.op.controller.derivative,[0.,0.])
+        self.assertEqual(self.op.controller.output,(.4,-.3))
 
     def test_zero_residual_at_desired_location(self):
         for camera,fov in ((1,80),(2,30),(3,5),(3,10)):
@@ -142,15 +141,17 @@ class Offsets(unittest.TestCase):
             m = measurement(camera_id=camera,horizontal_fov_rad=math.radians(fov))
             desired = self.op._desired_angles(m)
             m = replace(m,position_error_x=math.degrees(desired[0]),position_error_y=math.degrees(desired[1]))
-            pid = TrackingPid(CFG)
-            self.assertEqual(pid.update(m,.016,.008,.7,(0,0),[],lambda r:r,desired),(0.,0.))
+            inp = control_input(m, now_s=.016, joint_positions_rad=(0., .7),
+                                desired_angles_rad=desired, camera=CAMERAS[camera])
+            self.assertEqual(make_pid().update(inp),(0.,0.))
 
     def test_jacobian_uses_target_ray_not_residual(self):
         from eo_tracking.motion import joint_jacobian
         desired = (.2,-.1)
         m = measurement(position_error_x=math.degrees(.3),position_error_y=math.degrees(-.2))
         with patch('eo_tracking.pid.joint_jacobian',wraps=joint_jacobian) as project:
-            TrackingPid(CFG).update(m,.016,.008,.7,(0,0),[],lambda r:r,desired)
+            make_pid().update(control_input(m, now_s=.016, joint_positions_rad=(0., .7),
+                                            desired_angles_rad=desired))
             from eo_tracking.motion import angles_from_ray
             actual = angles_from_ray(project.call_args.args[0])
             self.assertAlmostEqual(actual[0],.3)
@@ -171,21 +172,21 @@ class Offsets(unittest.TestCase):
             send.assert_called_once_with('OFFSET_RESET')
 
     def test_bad_offset_configuration_rejected(self):
-        from dataclasses import asdict
+        shipped = json.loads((ROOT/'config/tracking_control.json').read_text(encoding="utf-8"))
         for name,value in [('offset_step_px',0),('offset_fast_step_px',1),
                            ('offset_bound_fraction',.5),('offset_bound_fraction',float('nan'))]:
             with tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp);(root/'config').mkdir()
-                data=asdict(CFG);data[name]=value
+                data={**shipped,name:value}
                 (root/'config/tracking_control.json').write_text(json.dumps(data), encoding="utf-8")
                 with self.assertRaises(ValueError):load_tracking_config(root)
 
     def test_retired_input_mode_key_is_rejected(self):
         # Rate mode is gone: a stale input_mode key must fail loudly, not be ignored.
-        from dataclasses import asdict
+        shipped = json.loads((ROOT/'config/tracking_control.json').read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/'config').mkdir()
-            data={**asdict(CFG),'input_mode':'measurements'}
+            data={**shipped,'input_mode':'measurements'}
             (root/'config/tracking_control.json').write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaisesRegex(ValueError,'unknown tracking control keys'):
                 load_tracking_config(root)

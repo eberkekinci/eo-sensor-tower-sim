@@ -19,7 +19,8 @@ class ConfigurationReferenceTests(unittest.TestCase):
         # Deliberately named shipped configs: independent local scenes remain valid.
         names=("assets.json", "gimbal.yaml","network.yaml","operator.json","pipeline.yaml",
             "propeller_animation.json","runtime.json","sensors.yaml","simulation.yaml",
-            "timing_profiles.yaml","tracking_control.json","scenarios/single_drone.yaml",
+            "timing_profiles.yaml","tracking_control.json","controllers/pid.json","controllers/example_proportional.json",
+            "scenarios/single_drone.yaml",
             "scenarios/multi_drone.yaml","scenarios/moving_cars.yaml")
         for path in [*(ROOT/"config"/name for name in names),ROOT/"example_apps/tracker/config/tracker.yaml"]:
             title="### "+path.relative_to(ROOT).as_posix()+"\n"

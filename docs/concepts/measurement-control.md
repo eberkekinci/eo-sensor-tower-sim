@@ -8,7 +8,7 @@ flowchart LR
   G[Payload gyro] --> D
   D --> E[EOM2 bearing and optional LOS feedforward]
   E --> F[Shared validation and authority]
-  F --> H[Age projection, offset residual and PID]
+  F --> H[Track controller: age projection, offset residual, default PID]
   G --> H
   H --> I[Rate safety and physical motors]
   J[OP1 manual control and STOP] --> F
@@ -24,7 +24,9 @@ in EOM2; UDP arrival time is not capture time.
 Shared `eo_tracking` checks schema, forward geometry, freshness, replay and
 authority, then compensates measurement age and camera/vehicle rotation when
 gyro is enabled/covered. It subtracts persistent image offsets, applies PID/FF,
-projects to joint rates and passes them to motor safety and physics. Appearance
+projects to joint rates and passes them to motor safety and physics. That
+measurement-to-rate step is the tower's [track controller](../reference/track-controller.md);
+the PID is the default and can be replaced by subclassing `TrackController`. Appearance
 processing runs in the external client. A client never calculates or sends
 joint-rate demands itself: the tower owns the control loop, and rig authority
 and safety apply to everything it commands.

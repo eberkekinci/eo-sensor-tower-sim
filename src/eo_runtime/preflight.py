@@ -114,7 +114,14 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
     load_control_config(root, acquisition)
     network = load_network_config(root, acquisition.cameras)
     operator = load_operator_config(root)
-    load_tracking_config(root)
+    tracking = load_tracking_config(root)
+    # Build the selected track controller once so bad settings or a bad class
+    # fail here, before Webots starts.
+    from eo_tracking.controller import camera_models, load_track_controller
+    load_track_controller(root, tracking, step_s=acquisition.basic_time_step_ms / 1000.0,
+                          cameras=camera_models(acquisition),
+                          motor_max_rate_rad_s=(acquisition.pan_motor.max_rate_rad_s,
+                                                acquisition.tilt_motor.max_rate_rad_s))
     load_pipeline_config(root)
     period_ns = acquisition.basic_time_step_ms * 1_000_000
     profile = load_timing_profile(root, timing_profile)

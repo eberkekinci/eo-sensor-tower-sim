@@ -1,0 +1,12 @@
+{
+  "kp": [8.0, 8.0],
+  "ki": [0.4, 0.4],
+  "kd": [0.015, 0.015],
+  "integral_limit_rad_s": 0.1,
+  "derivative_filter_s": 0.04,
+  "feedforward_filter_s": 0.08,
+  "max_rate_rad_s": [1.8, 1.4],
+  "max_acceleration_rad_s2": [30.0, 24.0],
+  "deadband_px": 1.0,
+  "jacobian_min_determinant": 0.1
+}

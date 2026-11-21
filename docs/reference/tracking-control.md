@@ -14,10 +14,12 @@ shows component ownership.
 | measurement | frozen `TrackingMeasurement(seq, frame_seq, sim_time_ns, camera_id, horizontal_fov_rad, tracking_valid, feedforward_valid, gyro_enabled, position_error_x, position_error_y, speed_feedforward_x, speed_feedforward_y, received_s=0)`; `encode(record)->bytes`, `decode(bytes)->record`; EOM2 schema/codec loader |
 | producer | `MeasurementProducer(config,width=640,height=512)`; `measure(seq,meta,center,samples,gyro_enabled=True)->TrackingMeasurement`; `reset()` clears previous-frame history |
 | motion | `GyroPoint(seq,sim_time_ns,angular_rate_rad_s)`; `ray_from_angles(x,y)`, `angles_from_ray(ray)`, `rotate(ray,rotation_vector)`, `camera_rotation(ray,samples,start_ns,end_ns,max_gap_s)`, `apparent_rates(ray,omega)`, `joint_jacobian(ray,tilt)`, `solve_rates(matrix,demand,minimum_determinant)` |
-| pid | `TrackingPid(config)`; `reset()`; `update(measurement,now,dt,tilt,joint_rates,samples,limit_shape,desired_angles=(0,0),width_px=640)->(pan,tilt)`; all internal angles/rates in radians |
+| controller | `TrackController` base class, `ControllerSetup`, `ControlInput`, `ResetEvent`, `ControllerStatus`, `CameraModel`; `load_track_controller(root,tracking,step_s=,cameras=,motor_max_rate_rad_s=)` imports and builds the class selected in config; see [track controller API](track-controller.md) |
+| pid | default controller `TrackingPid(setup)`, a `TrackController`; `update(ControlInput)->(pan,tilt)`; `reset(event)`; `status()`, `diagnostics()`, `loop_model()`; validates its own settings (config/controllers/pid.json); all internal angles/rates in radians |
+| example_controller | `ProportionalController`: teaching example of a custom controller, not tuned for production |
 | source | `MeasurementProtocol(legacy,measurement_codec='eom2').decode(bytes)` routes EOT1 FOV or EOM2; `TrackingCommandSource.poll(now_s)` stamps local receive time while draining the bounded input queue |
-| control | `TrackingOperatorControl(operator_config,safety,acquisition,control,tracking_config=...)`; `step(now,positions,manual,tracker)->wheel_rates`; `status(now,positions)->dict`; integrates authority, validation, offsets and PID upstream of physical safety |
-| config | frozen `TrackingConfig`; `load_tracking_config(root)` reads exactly `config/tracking_control.json`, rejects missing/unknown/invalid keys |
+| control | `TrackingOperatorControl(operator_config,safety,acquisition,control,tracking_config=...,controller=None)`; `step(now,positions,manual,tracker)->wheel_rates`; `status(now,positions)->dict`; integrates authority, validation, offsets and the track controller upstream of physical safety; refuses controller faults and bad output |
+| config | frozen `TrackingConfig` (shared settings and the `controller` choice); `load_tracking_config(root)` reads exactly `config/tracking_control.json`, rejects missing/unknown/invalid keys; it does not read controller settings |
 
 `meta` for `measure` supplies camera_id, sequence, sim_time_ns and
 horizontal_fov_rad from the matched frame. `center=(u,v)` is the external
@@ -25,7 +27,7 @@ appearance/manual result in pixels; samples expose the three GyroPoint attribute
 and are ordered by simulation time. It is legal to reuse this helper without
 using the bundled tracker. Pure functions/producer/config need no Webots import.
 Other-language clients can implement the [wire and projection](protocols.md)
-directly. PID/control/source are composed by the rig, not required in a client.
+directly. Controller/PID/control/source are composed by the rig, not required in a client.
 
 `MeasurementCodec` supplies encode/decode; built-in `eom2` resolves to
 `eo_tracking.measurement:Eom2Codec`. `load_measurement_codec(spec)` accepts an
@@ -161,6 +163,12 @@ clock. It clears when video or matched metadata stops progressing.
 
 ## 7. Actual PID, shaping, saturation and resets
 
+This section describes the **default track controller**, `eo_tracking.pid:TrackingPid`
+(`"class": "pid"`), with its settings in config/controllers/pid.json. The tower
+calls whichever controller config selects; replace it as described in the
+[track controller API](track-controller.md). The default is bit-identical to the
+PID used before the controller became swappable.
+
 `TrackingPid.update` runs each physics tick with simulation `now,dt`, not only
 when a camera frame arrives. Its state comprises integral contribution,
 filtered derivative, filtered FF, previous residual, last limit-shaped output,
@@ -199,11 +207,12 @@ active pan limit. Rate commands actuate real Webots joints/motors with torque,
 damping/inertia constraints. STOP commands zero velocity demand, not an ideal
 position hold or zero instantaneous measured physical velocity.
 
-PID resets on first measurement, camera/FOV/gyro-flag change, clear, STOP,
-expiry, projection failure or authority stop. Exact FOV changes during zoom
+PID resets on first measurement, camera/FOV/gyro-flag change (`ResetEvent.NEW_SOURCE`),
+clear, STOP, projection failure, authority stop or a controller fault (`STOPPED`)
+and expiry (`EXPIRED`). Exact FOV changes during zoom
 therefore reset history on each new changed-FOV measurement. Offset changes
-reset I/D/FF/error history **but preserve previous output** for acceleration
-continuity. External app clears/reset producer on acquisition/source/box/algorithm
+(`SETPOINT_CHANGED`) reset I/D/FF/error history **but preserve previous output**
+for acceleration continuity. External app clears/reset producer on acquisition/source/box/algorithm
 change and resets FF history on gyro toggle. These are actual reset rules,
 not suggested retuning opportunities.
 
@@ -231,7 +240,9 @@ reacquire. Explicit T resumes independently. No client may bypass motor safety.
 
 ## 9. Every tracking setting
 
-These settings are in **config/tracking_control.json**. All keys are required; unknown keys fail.
+Shared settings are in **config/tracking_control.json**; the default PID's own
+settings are in **config/controllers/pid.json** (second table). In each file all
+keys are required and unknown keys fail.
 All are startup settings: restart the rig after editing; restart an external
 producer/app for settings it reads. There is no hot config reload. The `gyro_enabled`
 measurement flag and manual offsets are runtime inputs, not config edits.
@@ -242,15 +253,7 @@ and NaN/infinity. '+' means finite strictly positive; '≥0' includes zero.
 |---|---|---|---|
 | measurement_codec | eom2 | nonempty string; valid alias/module:Class | input codec selection; installed encode/decode required |
 | gyro_initial_enabled | true | boolean | measurement example app's initial G state; actual packet flag controls core |
-| kp | [8,8] | two + numbers, s⁻¹ | PID proportional residual |
-| ki | [0.4,0.4] | two ≥0 numbers, s⁻² | integral contribution growth |
-| kd | [0.015,0.015] | two ≥0 numbers, dimensionless | filtered derivative contribution |
-| integral_limit_rad_s | 0.1 | + number, rad/s | each integral contribution bound |
-| derivative_filter_s | 0.04 | + number, s | derivative filter time constant |
-| feedforward_filter_s | 0.08 | + number, s | FF filter time constant in demand, not age prediction |
-| max_rate_rad_s | [1.8,1.4] | two + numbers, rad/s; tower additionally checks ≤motor maxima | PID cap |
-| max_acceleration_rad_s2 | [30,24] | two + numbers, rad/s² | PID output slew |
-| deadband_px | 1 | ≥0 number, px | angularized hard zero region |
+| controller | {"class": "pid", "settings": "config/controllers/pid.json"} | object with exactly `class` (`pid` or `module:Class`, a TrackController subclass) and `settings` (project-relative JSON file) | selects the tower's [track controller](track-controller.md); preflight builds it before Webots starts |
 | offset_step_px | 2 | + number, px | fine Tracker offset request |
 | offset_fast_step_px | 16 | + number ≥fine, px | fast offset request |
 | offset_bound_fraction | 0.25 | number (0,0.5), dimensionless | fraction of full width/height, independently clamped |
@@ -259,10 +262,25 @@ and NaN/infinity. '+' means finite strictly positive; '≥0' includes zero.
 | max_feedforward_deg_s | 180 | + number, deg/s | producer FF validity and core envelope |
 | gyro_history_capacity | 64 | integer 2..100000, samples | tower bounded payload gyro deque |
 | gyro_max_gap_s | 0.012 | + number, s | producer/tower gyro interval gap ceiling |
-| jacobian_min_determinant | 0.1 | + number, dimensionless | PID singularity threshold |
-| diagnostic_capacity | 4096 | integer 2..100000, rows | bounded PID history, old rows replaced |
+| diagnostic_capacity | 4096 | integer 2..100000, rows | bounded tracking_pid.json history (any controller), old rows replaced |
 
-Loader enforces the types/ranges above, not arbitrary engineering upper limits
+Default PID settings, **config/controllers/pid.json**, validated by `TrackingPid` itself
+(another controller reads its own settings file instead):
+
+| Key | Default | Type, range / unit | Applied by / effect |
+|---|---|---|---|
+| kp | [8,8] | two + numbers, s⁻¹ | PID proportional residual |
+| ki | [0.4,0.4] | two ≥0 numbers, s⁻² | integral contribution growth |
+| kd | [0.015,0.015] | two ≥0 numbers, dimensionless | filtered derivative contribution |
+| integral_limit_rad_s | 0.1 | + number, rad/s | each integral contribution bound |
+| derivative_filter_s | 0.04 | + number, s | derivative filter time constant |
+| feedforward_filter_s | 0.08 | + number, s | FF filter time constant in demand, not age prediction |
+| max_rate_rad_s | [1.8,1.4] | two + numbers, rad/s; the PID checks ≤motor maxima | PID cap |
+| max_acceleration_rad_s2 | [30,24] | two + numbers, rad/s² | PID output slew |
+| deadband_px | 1 | ≥0 number, px | angularized hard zero region |
+| jacobian_min_determinant | 0.1 | + number, dimensionless | PID singularity threshold |
+
+The loaders enforce the types/ranges above, not arbitrary engineering upper limits
 on every positive scalar. The documented results use the supplied values; rerun
 affected validation if you change them. These tutorials use the defaults.
 Related configuration files: `operator.json` automatic_tracker_authority/loopback/queue/manual
@@ -270,13 +288,14 @@ leases/wheel limits/zoom speed; `gimbal.yaml` input envelopes/timeout/decay/limi
 motors; `network.yaml` endpoints/codecs/diagnostics/RTP identity; `pipeline.yaml`
 queues/workers/emitter. The app's `tracker.yaml` owns UI/appearance settings,
 endpoints and the app's gyro receive buffer; it has no gains, so it cannot tune
-the EOM2 core PID. [Configuration ownership](../configuration.md)
+the tower's track controller. [Configuration ownership](../configuration.md)
 and [codec API](codec-api.md) link the rest without duplicating their definitions.
 
 ## 10. Diagnostics and runnable evidence
 
 OP1 status exposes measurement validity, authority reason/arming, packet/capture
-age, camera/FOV/frame context, offsets (px/deg), PID residual and saturation,
+age, camera/FOV/frame context, offsets (px/deg), the track controller's class
+(`controller`), residual and saturation (null when its `status()` reports none),
 gyro/FF flags. Absence is null, not zero. `metadata_fresh`
 does not alone mean tracking_valid; mode and live measurement also matter.
 `tracking_error_deg` is the current image residual, not ground-truth tracking
@@ -296,7 +315,9 @@ Output paths under the simulator run:
 Operator counters (absent means zero) include tracker_valid (semantic input),
 tracker_applied (accepted under authority), tracker_ignored_manual, rejected,
 tracking_invalid, tracking_expired, projection_unavailable, offset_changes,
-authority_auto_tracker and authority_auto_manual. Manual_valid counts accepted
+authority_auto_tracker, authority_auto_manual, controller_errors (controller
+exceptions other than ValueError, failing reset/status) and controller_output_refused
+(non-finite, wrong-shape or out-of-envelope rates, never submitted). Manual_valid counts accepted
 OP1 sequence/verbs before some semantic refusals. Network receiver 'accepted'
 counts decoded/drained packets, not motor acceptance. Projection_unavailable can
 occur after tracker_applied if gyro coverage fails. Interpret these layers together.
@@ -308,12 +329,16 @@ final Manual/zero state. Logs retain each phase. For deterministic math/edge cas
 ```shell
 python -m unittest discover -s tests -p test_tracking_control.py -v
 python -m unittest discover -s tests -p test_tracking_offsets.py -v
+python -m unittest discover -s tests -p "test_track_controller*.py" -v
+python -m unittest discover -s tests -p test_example_controller.py -v
 ```
 
 The tests exercise stationary-camera-rotation zero FF, true LOS motion, missing
 gyro sequence coverage, captured-age propagation, vehicle cancellation, singular/
 limited geometry, saturation freezing I, bounded slew, replay/future/overage,
-camera/FOV/gyro resets, auto authority/barriers and offset persistence. An
+camera/FOV/gyro resets, auto authority/barriers and offset persistence. The
+track controller tests cover loading, controller faults and refused output, and
+exact equality of the default PID with pre-refactor golden outputs. An
 ideal-plant convergence test does not establish real-hardware fidelity. The optional
 [tracker walkthrough](../tutorials/example-tracker.md) verifies the existing
 app transport/acquisition/reconnect; numerical tests do not certify target identity.

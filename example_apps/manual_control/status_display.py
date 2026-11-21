@@ -193,7 +193,10 @@ def dynamic_status(status: dict[str, Any], *, connected: bool,
     feedforward = status.get("feedforward_valid")
     gyro_text = "--" if gyro is None else ("ON" if gyro else "OFF")
     ff_text = "--" if feedforward is None else ("READY" if feedforward else "WAIT")
-    pid = "LIMITED" if status.get("pid_saturated") else "normal"
+    saturated = status.get("pid_saturated")
+    pid = "--" if saturated is None else ("LIMITED" if saturated else "normal")
+    # Short class name of the tower's track controller ("module:Class").
+    controller = str(status.get("controller") or "PID").rpartition(":")[2]
 
     return [
         f"LIVE     link {'OK' if connected else 'LOST'} | sim {sim}s | authority {mode} [{policy}]",
@@ -202,7 +205,7 @@ def dynamic_status(status: dict[str, Any], *, connected: bool,
         f"TILT     actual {_number(status.get('tilt_deg'), width=8, sign=True)}° | target {_number(target_tilt, width=8, sign=True)}° | rate {_number(cmd_tilt, width=8, sign=True)}°/s",
         f"TRACK    {metadata} | capture {_number(metadata_age, precision=2)}s",
         f"SENSOR   frame {frame_seq} | gyro {gyro_text} | feedforward {ff_text}",
-        f"ERROR    x {_number(error_x, sign=True)}° | y {_number(error_y, sign=True)}° | PID {pid}",
+        f"ERROR    x {_number(error_x, sign=True)}° | y {_number(error_y, sign=True)}° | {controller} {pid}",
         f"OFFSET   x {_number(offset_x, sign=True)} / ±{_number(bound_x)} px | y {_number(offset_y, sign=True)} / ±{_number(bound_y)} px | desired {_number(desired_x, sign=True)}°, {_number(desired_y, sign=True)}°",
         f"OPTICS   active camera {active} | zoom keys camera {zoom_camera} | FOV {_number(actual_fov)}° -> {_number(requested_fov)}°",
         f"VEHICLE  wheels L {_number(wheel_left, sign=True)} R {_number(wheel_right, sign=True)} rad/s",

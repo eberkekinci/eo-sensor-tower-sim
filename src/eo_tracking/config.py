@@ -1,23 +1,24 @@
-"""Strict configuration for the shared measurement projection and tower PID."""
+"""Strict shared tracking configuration (measurement projection, tower freshness, offsets).
+
+The track controller's own settings live in the file named by its `controller`
+block and are validated by the controller itself (see eo_tracking.controller).
+"""
 from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, fields
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+
+@dataclass(frozen=True)
+class ControllerChoice:
+    spec: str       # "pid" or "module:Class"
+    settings: str   # project-relative JSON file with the controller's own settings
 
 @dataclass(frozen=True)
 class TrackingConfig:
     gyro_initial_enabled: bool
     measurement_codec: str
-    kp: tuple[float, float]
-    ki: tuple[float, float]
-    kd: tuple[float, float]
-    integral_limit_rad_s: float
-    derivative_filter_s: float
-    feedforward_filter_s: float
-    max_rate_rad_s: tuple[float, float]
-    max_acceleration_rad_s2: tuple[float, float]
-    deadband_px: float
+    controller: ControllerChoice
     offset_step_px: float
     offset_fast_step_px: float
     offset_bound_fraction: float
@@ -26,8 +27,22 @@ class TrackingConfig:
     max_feedforward_deg_s: float
     gyro_history_capacity: int
     gyro_max_gap_s: float
-    jacobian_min_determinant: float
     diagnostic_capacity: int
+
+def is_project_relative(path: str) -> bool:
+    windows = PureWindowsPath(path)
+    return not (Path(path).is_absolute() or windows.is_absolute() or windows.drive
+                or path.startswith(('/', '\\')))
+
+def _controller_choice(path: Path, value) -> ControllerChoice:
+    if not isinstance(value, dict) or set(value) != {'class', 'settings'}:
+        raise ValueError(f'{path}: controller requires exactly "class" and "settings"')
+    for key in ('class', 'settings'):
+        if not isinstance(value[key], str) or not value[key].strip():
+            raise ValueError(f'{path}: controller.{key} must be a non-empty string')
+    if not is_project_relative(value['settings']):
+        raise ValueError(f'{path}: controller.settings must be a project-relative path')
+    return ControllerChoice(value['class'], value['settings'])
 
 def load_tracking_config(root: Path) -> TrackingConfig:
     path = root / 'config/tracking_control.json'
@@ -36,22 +51,15 @@ def load_tracking_config(root: Path) -> TrackingConfig:
         raise ValueError(f'{path}: missing or unknown tracking control keys')
     if not isinstance(data['measurement_codec'], str) or not data['measurement_codec']:
         raise ValueError(f'{path}: measurement_codec must be a non-empty string')
-    pairs = ('kp', 'ki', 'kd', 'max_rate_rad_s', 'max_acceleration_rad_s2')
     for name, value in data.items():
         if name == 'gyro_initial_enabled':
             if type(value) is not bool:
                 raise ValueError(f'{path}: gyro_initial_enabled requires boolean')
             continue
-        if name == 'measurement_codec':
+        if name in ('measurement_codec', 'controller'):
             continue
-        values = value if name in pairs else [value]
-        if not isinstance(values, list) or (name in pairs and len(values) != 2):
-            raise ValueError(f'{path}: {name} requires two numbers')
-        for item in values:
-            if type(item) not in (int, float) or not math.isfinite(item) or item < 0:
-                raise ValueError(f'{path}: {name} must be finite and nonnegative')
-            if name not in ('ki', 'kd', 'deadband_px') and item == 0:
-                raise ValueError(f'{path}: {name} must be positive')
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f'{path}: {name} must be finite and positive')
     for name in ('gyro_history_capacity', 'diagnostic_capacity'):
         if type(data[name]) is not int or not 2 <= data[name] <= 100000:
             raise ValueError(f'{path}: invalid {name}')
@@ -59,6 +67,5 @@ def load_tracking_config(root: Path) -> TrackingConfig:
         raise ValueError(f'{path}: offset_bound_fraction must be between zero and 0.5')
     if data['offset_fast_step_px'] < data['offset_step_px']:
         raise ValueError(f'{path}: offset_fast_step_px must be >= offset_step_px')
-    for name in pairs:
-        data[name] = tuple(data[name])
+    data['controller'] = _controller_choice(path, data['controller'])
     return TrackingConfig(**data)

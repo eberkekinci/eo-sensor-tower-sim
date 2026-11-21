@@ -343,8 +343,9 @@ Measurement-mode extension fields:
 | offset_deg | two angular numbers or null without context |
 | camera_id, horizontal_fov_rad | context camera integer or null; actual FOV number or null |
 | metadata_capture_ns, metadata_age_s, metadata_fresh | integer ns or null; seconds or null; boolean |
-| tracking_error_deg | two numbers, current PID residual; not Supervisor tracking error |
-| pid_saturated | boolean, any raw-to-downstream constraint |
+| tracking_error_deg | two numbers, the track controller's current residual from its `status()`, or null when it reports none; not Supervisor tracking error |
+| pid_saturated | boolean, any raw-to-downstream constraint, from the track controller's `status()`; null when it reports none |
+| controller | string, the tower's track controller class as `module:Class` (default `eo_tracking.pid:TrackingPid`) |
 | tracking_frame_seq | source metadata sequence or null |
 | gyro_enabled, feedforward_valid | context booleans or null |
 

@@ -108,7 +108,9 @@ Preserve Manual/Tracker authority, explicit-stop barriers, independent source
 sequences, bounded wheel pulses, PID/feedforward validation, persistent image
 offsets, timeout/decay and limit protection. Trackers supply captured-frame
 measurements (EOM2) and may request zoom (EOT1 FOV); they never command motor
-rates. The tower closes the track loop itself. The optional example tracker remains a
+rates. The tower closes the track loop itself: its track controller turns
+measurements into rates, is replaceable by subclassing `TrackController`, and
+the safety layer stays downstream of it. The optional example tracker remains a
 separate client process; simulator authority and safety do not depend on it.
 
 ## Data pipeline and validation

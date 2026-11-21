@@ -67,9 +67,6 @@ class TowerController(SensorNetworkController):
                 raise ValueError("operator nudge speed exceeds the gimbal rate envelope")
             self.operator = TrackingOperatorControl(cfg, self.gimbal, self.acquisition, self.control,
                 tracking_config=self.tracking_config)
-            if any(a > b for a,b in zip(self.tracking_config.max_rate_rad_s,
-                    (self.acquisition.pan_motor.max_rate_rad_s,self.acquisition.tilt_motor.max_rate_rad_s))):
-                raise ValueError("tracking rate caps exceed motor envelope")
             # A mode barrier must consume the complete bounded tracker batch,
             # not leave pre-switch packets to become fresh on the next step.
             self.command_source.max_commands_per_step = self.network.command_channel.queue_capacity
@@ -105,7 +102,7 @@ class TowerController(SensorNetworkController):
                      else "explicit M/T authority")
         print(f"[operator] OP1 manual on {cfg.bind_host}:{cfg.port}; "
               f"measurement tracker on {self.network.command_channel.port}; startup MANUAL; "
-              f"{authority}", flush=True)
+              f"{authority}; track controller {self.operator.controller_name}", flush=True)
 
     def _make_command_source(self, *args, **kwargs):
         # EOM2 measurements plus EOT1 FOV only; EOT1 motion is refused as wrong_profile.

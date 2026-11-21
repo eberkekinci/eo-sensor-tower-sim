@@ -15,7 +15,7 @@ Webots controller names and arguments still work.
 | `src/eo_pipeline` | Bounded queues, workers, paced output emitter and sender spacing |
 | `src/eo_network` | Neutral records, codecs, RTP clocks, native/Python transport backends |
 | `src/eo_operator` | OP1 manual requests/status, authority and safety integration |
-| `src/eo_tracking` | Shared measurement projection, gyro/feedforward, PID and persistent offsets |
+| `src/eo_tracking` | Shared measurement projection, gyro/feedforward, persistent offsets and the swappable track controller (`controller.py` base class, default PID in `pid.py`) |
 | `src/eo_runtime` | Explicit root/resource context, immutable-epoch pacing, logging, build policy and controller composition |
 | `src/eo_scenarios` | Deterministic target motion, scenario paths, graphics asset transform and scene helpers |
 | `src/eo_cli` | Public configure/build/run/monitor/command/scaffold implementations |

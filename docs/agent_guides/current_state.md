@@ -10,8 +10,13 @@ CENTER and STOP. The internal motion-command/safety layer, OP1 authority and
 measurement behaviour are unchanged; the moving_cars control check now runs on
 measurements. The same branch makes a short pacing interruption recoverable:
 the run stays invalidated, but pacing and output re-anchor and continue (more
-than 5 within 60 s ends recovery). The next step is the swappable track
-controller, with the current PID as its bit-identical default. Read [project rules](project.md),
+than 5 within 60 s ends recovery). Step 02 (same branch) made the tower's track
+controller swappable: `eo_tracking.controller.TrackController` subclasses are
+selected by the `controller` block of tracking_control.json, the PID is the
+default with bit-identical results (golden test) and its keys live in
+config/controllers/pid.json, and controller faults stop the tower without
+crashing it. Ubuntu live headless runs (default PID three times, the example
+controller once) tracked with no controller faults. The next step is `--debug-tracking` recording (step 03). Read [project rules](project.md),
 [requirements](../requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 

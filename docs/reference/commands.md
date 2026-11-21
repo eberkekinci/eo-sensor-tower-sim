@@ -31,8 +31,8 @@ and Webots pauses until you close it. Do not resume a completed run into its old
 output. --headless suppresses the main view, not sensor rendering or graphics
 requirements. --truth writes local poses, not tracking-error scores. --unpaced
 bypasses pacing/emitter/sender floors for capacity; it is not paced acceptance.
-The default input mode comes from tracking_control.json; selecting rates still
-requires explicit Tracker authority. camera_50fps is always EXPERIMENTAL.
+Trackers send measurements only; the track controller selected in
+tracking_control.json turns them into rates. camera_50fps is always EXPERIMENTAL.
 
 Default app/rig outputs are unique directories under the checkout's outputs/.
 An explicit relative --output is relative to the caller's CWD; these launchers
