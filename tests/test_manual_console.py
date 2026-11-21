@@ -28,6 +28,7 @@ from eo_operator.protocol import (
 )
 from eo_operator.source import OperatorSource
 import manual_control.app as mc
+import manual_control.terminal_keys as terminal_keys
 from manual_control.status_display import (
     DisplayContext, TerminalDisplay, dynamic_status, static_information,
 )
@@ -329,6 +330,15 @@ class WindowsKeyTest(unittest.TestCase):
         with patch.object(sys, "platform", "win32"), patch("sys.stdin", terminal):
             with self.assertRaises(SystemExit):
                 mc.KeyReader()
+
+    @unittest.skipUnless(sys.platform == "win32", "needs the Win32 console API")
+    def test_a_tty_that_is_not_a_console_is_refused(self):
+        # NUL passes isatty() on Windows but has no console input buffer.
+        terminal = type("Tty", (), {"isatty": lambda self: True})()
+        with patch("sys.stdin", terminal), patch.object(terminal_keys, "is_console_handle", return_value=False):
+            with self.assertRaises(SystemExit) as refused:
+                mc.KeyReader()
+        self.assertIn("interactive terminal", str(refused.exception))
 
 
 class _Output(io.StringIO):

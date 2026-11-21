@@ -5,7 +5,10 @@ import sys
 import time
 from dataclasses import dataclass
 
+from eo_runtime.host import is_console_handle
+
 ESCAPE_SEQUENCE_TIMEOUT_S = 0.02
+NOT_INTERACTIVE = "This console needs an interactive terminal (stdin is not a TTY)."
 
 @dataclass(frozen=True)
 class Key:
@@ -78,6 +81,9 @@ class _WindowsConsoleInput:
         self._ctypes, self._wintypes, self._record_type = ctypes, wintypes, InputRecord
         self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         self._handle = self._kernel32.GetStdHandle(-10)    # STD_INPUT_HANDLE
+        # isatty() is also true for NUL; only a console has an input buffer to read.
+        if not is_console_handle(self._handle):
+            raise SystemExit(NOT_INTERACTIVE)
 
     def pending(self) -> int:
         count = self._wintypes.DWORD(0)
@@ -119,9 +125,7 @@ class KeyReader:
         self._repeats: list[Key] = []
         self._fd = -1
         if not sys.stdin.isatty():
-            raise SystemExit(
-                "This console needs an interactive terminal (stdin is not a TTY)."
-            )
+            raise SystemExit(NOT_INTERACTIVE)
         if self.windows:
             self._console = windows_console or _WindowsConsoleInput()
         else:

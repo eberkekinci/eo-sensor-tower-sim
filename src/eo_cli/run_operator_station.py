@@ -11,10 +11,9 @@ import json
 import math
 from pathlib import Path
 import shutil
-import sys
 import uuid
 import yaml
-from eo_runtime.host import venv_python_hint
+from eo_runtime.host import stdin_is_interactive, venv_python_hint
 from eo_runtime.paths import project_root
 
 
@@ -34,9 +33,9 @@ def main() -> int:
     if not math.isfinite(args.headless_seconds) or args.headless_seconds < 0:
         parser.error("--headless-seconds must be finite and nonnegative")
     headless = args.headless_seconds > 0
-    if not headless and not sys.stdin.isatty():
+    if not headless and not stdin_is_interactive():
         parser.exit(2, "The operator station takes commands from an interactive terminal "
-                       "(stdin is not a TTY); use --headless-seconds for an unattended run.\n")
+                       "(stdin is not a TTY or console); use --headless-seconds for an unattended run.\n")
     config = args.config.resolve()
     try:
         from eo_runtime.preflight import check_station
