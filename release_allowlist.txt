@@ -104,6 +104,9 @@ docs/agent_guides/current_state.md
 docs/reference/track-controller.md
 docs/how-to/custom-controller.md
 
+# Tracking debug recording: files, truth timing rule and performance evidence.
+docs/reference/tracking-debug.md
+
 # Cross-platform support: line-ending policy and the Windows CI workflow.
 .gitattributes
 .github/workflows/windows.yml

@@ -43,6 +43,7 @@ the source directory using its `.venv`.
 | Devices, parent frames, signs and units | [Frames and units](reference/frames-and-units.md) |
 | Shared PID/gyro/feedforward/offset APIs | [Tracking control](reference/tracking-control.md) |
 | Replaceable track controller (measurements to rates) | [Track controller API](reference/track-controller.md) |
+| Recording a tracking run for offline analysis | [Tracking debug recording](reference/tracking-debug.md) |
 | Replacement codec interfaces | [Codec API](reference/codec-api.md) |
 | Eligible vs measured simulator builds | [Runtime compatibility](runtime.md) |
 | Platforms, experimental profile and model limits | [Known limits](known_issues.md) |

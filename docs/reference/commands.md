@@ -20,7 +20,7 @@ owns units, ports and application semantics. A successful send is not an ACK.
 
 | Entry point | Arguments / defaults | Result / guide |
 |---|---|---|
-| scripts/run_example.py NAME | NAME matches worlds/NAME.wbt and config/scenarios/NAME.yaml; --duration seconds (1800, finite positive); --quit; --headless; --truth; --unpaced; --output NEW_DIR; --timing-profile baseline_25fps or camera_50fps | Fast mode/project pacing; fresh ignored outputs, temporary sibling world. [First run](../getting-started/first-run.md) |
+| scripts/run_example.py NAME | NAME matches worlds/NAME.wbt and config/scenarios/NAME.yaml; --duration seconds (1800, finite positive); --quit; --headless; --truth; --debug-tracking; --unpaced; --output NEW_DIR; --timing-profile baseline_25fps or camera_50fps | Fast mode/project pacing; fresh ignored outputs, temporary sibling world. [First run](../getting-started/first-run.md) |
 | scripts/manual_console.py | --host / --port from config/operator.json (127.0.0.1:5800) | Interactive stdin TTY; OP1 status/control. Q sends STOP/exits, simulator remains independent. No separate app log. [Manual guide](../../example_apps/manual_control/README.md) |
 | scripts/run_example_tracker.py | --config PATH (example_apps/tracker/config/tracker.yaml); --tracker csrt or kcf (otherwise config); --timing-profile as above; --output NEW_DIR; --headless-seconds N (0); --headless-idle | Optional extra, same .venv; sends EOM2 measurements. Match rig timing profile. Headless smoke still needs graphics; idle requires positive headless-seconds. [Tracker guide](../tutorials/example-tracker.md) |
 | scripts/run_operator_station.py | --config PATH (example_apps/tracker/config/tracker.yaml); --tracker csrt or kcf; --timing-profile as above; --output NEW_DIR; --headless-seconds N (0) | Optional tracker extra; console and measurement tracker in one app, with the EOT1 LRF range in the status rows. Interactive stdin TTY for commands/status plus a video window; headless needs neither. Binds the tracker ports, LRF 5712 and sensor geometry 5715; decodes them with network.protocol. Run alone, not beside the console or tracker. [Station guide](../../example_apps/operator_station/README.md) |
@@ -29,7 +29,9 @@ Simulator duration uses **simulation seconds**; choose multiples of 40 ms for
 whole baseline camera periods. Without --quit, completed controllers finalize
 and Webots pauses until you close it. Do not resume a completed run into its old
 output. --headless suppresses the main view, not sensor rendering or graphics
-requirements. --truth writes local poses, not tracking-error scores. --unpaced
+requirements. --truth writes local poses, not tracking-error scores. --debug-tracking
+adds truth plus the tower's per-step controller, packet and frame recording under
+operator/tracking_debug/ for offline analysis ([tracking debug](tracking-debug.md)). --unpaced
 bypasses pacing/emitter/sender floors for capacity; it is not paced acceptance.
 Trackers send measurements only; the track controller selected in
 tracking_control.json turns them into rates. camera_50fps is always EXPERIMENTAL.

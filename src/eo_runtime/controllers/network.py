@@ -249,6 +249,8 @@ class SensorNetworkController(Robot):
             wheel.setVelocity(0.0)
 
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        #: eo_debug.tower.TrackingDebugRecorder when --debug-tracking records (tower only).
+        self.tracking_debug = None
         from eo_runtime.csv_log import CsvLog
         self.step_file = CsvLog(RESULTS_DIR / "controller_steps.csv", STEP_FIELDS, PROJECT_ROOT)
         self.step_writer = self.step_file
@@ -366,7 +368,10 @@ class SensorNetworkController(Robot):
                     setpoint = self.gimbal.update(now, joint.pan_rad, joint.tilt_rad)
                     self.rate_adapter.apply(setpoint)
                     # Gimbal state shares this step's scheduled release.
-                    batch.append((GIMBAL_STATE_STREAM, self.gimbal.report()))
+                    report = self.gimbal.report()
+                    batch.append((GIMBAL_STATE_STREAM, report))
+                    if self.tracking_debug is not None:
+                        self.tracking_debug.step(step_index, now, joint, setpoint, report)
                 if step_index % self.geometry_period_steps == 0:
                     # Static, so only repeated for clients that start late. An
                     # integer step grid keeps the cadence exact (no float drift).
@@ -452,6 +457,10 @@ class SensorNetworkController(Robot):
         clean = self.pipeline.shutdown()
         self.outputs.close()
         self.step_file.close()
+        tracking_debug = getattr(self, "tracking_debug", None)
+        if tracking_debug is not None:
+            # After the pipeline: the camera senders no longer append metadata rows.
+            tracking_debug.close()
 
         self.pipeline.write_stats_csv(RESULTS_DIR / "queue_stats.csv")
         self.diagnostics.write_csv(RESULTS_DIR / "diagnostics.csv")

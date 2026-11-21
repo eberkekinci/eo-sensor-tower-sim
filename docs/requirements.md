@@ -158,4 +158,6 @@ sending video. The FOV is an actual intermediate actuator value, not a requested
 preset, but it is not an acquisition-time snapshot stored with the raw frame.
 During slew or a backlog it can be newer than capture. Use the matched sidecar
 value, allowing for this timing difference; it is not independently calibrated
-capture-time optics. Ground-truth tracking-error reporting remains deferred.
+capture-time optics. Ground-truth tracking-error reporting remains deferred;
+`--debug-tracking` records truth, tracker packets, frame FOVs and per-step
+controller data for offline analysis without affecting the control path.

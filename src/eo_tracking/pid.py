@@ -131,14 +131,14 @@ class TrackingPid(TrackController):
     def diagnostics(self):
         """Signed contributions to the image-angle demand (rad/s), the residual
         after compensation and offset (rad), joint rates (rad/s) and flags (1/0)."""
-        values = []
-        for pair in (self.p_term, tuple(-v for v in self.candidate), tuple(-v for v in self.d_term),
-                     tuple(-v for v in self.ff), tuple(-v for v in self.vehicle),
-                     self.compensated_error, self.raw, self.shaped, self.output,
-                     tuple(float(abs(e) < self.deadband_rad) for e in self.compensated_error)):
-            values.extend(float(v) for v in pair)
-        values.append(float(self.saturated))
-        return values
+        p, c, d, f, v = self.p_term, self.candidate, self.d_term, self.ff, self.vehicle
+        e, r, s, o, band = (self.compensated_error, self.raw, self.shaped, self.output,
+                            self.deadband_rad)
+        # One flat tuple, built directly: called every recorded step.
+        return (float(p[0]), float(p[1]), -float(c[0]), -float(c[1]), -float(d[0]), -float(d[1]),
+                -float(f[0]), -float(f[1]), -float(v[0]), -float(v[1]), float(e[0]), float(e[1]),
+                float(r[0]), float(r[1]), float(s[0]), float(s[1]), float(o[0]), float(o[1]),
+                float(abs(e[0]) < band), float(abs(e[1]) < band), float(self.saturated))
 
     def loop_model(self):
         cfg = self.config

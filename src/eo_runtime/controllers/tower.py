@@ -29,6 +29,7 @@ from eo_tracking.motion import GyroPoint
 from eo_runtime.build_policy import installed_commit
 from eo_acquisition import device_table as dt
 from eo_acquisition.adapters import AdapterError, FiniteRateFovActuator
+from eo_debug.tower import tracking_debug_enabled
 
 class TowerController(SensorNetworkController):
     def __init__(self) -> None:
@@ -95,6 +96,8 @@ class TowerController(SensorNetworkController):
             }
             self._status_health = {}
             self._next_status_health_s = 0.0
+            if tracking_debug_enabled():
+                self._start_tracking_debug()
         except Exception:
             super()._shutdown()
             raise
@@ -103,6 +106,22 @@ class TowerController(SensorNetworkController):
         print(f"[operator] OP1 manual on {cfg.bind_host}:{cfg.port}; "
               f"measurement tracker on {self.network.command_channel.port}; startup MANUAL; "
               f"{authority}; track controller {self.operator.controller_name}", flush=True)
+
+    def _start_tracking_debug(self) -> None:
+        """--debug-tracking: attach the recorder; off runs never reach this."""
+        from eo_debug import load_logging_bounds
+        from eo_debug.tower import DIRECTORY, TrackingDebugRecorder, tower_identity
+        capacity, timeout = load_logging_bounds(ROOT)
+        identity = tower_identity(operator=self.operator, geometry=self.geometry,
+                                  timing_profile=self.timing_profile.name,
+                                  step_s=self.time_step_ms / 1000.0,
+                                  example=self.example_name, results_dir=RESULTS_DIR)
+        self.tracking_debug = TrackingDebugRecorder(
+            RESULTS_DIR / DIRECTORY, operator=self.operator, fov_registry=self.outputs.fov,
+            identity=identity, capacity=capacity, join_timeout_s=timeout)
+        for sender in self.outputs.video_senders.values():
+            sender.trace = self.tracking_debug.frame_metadata
+        print(f"[operator] tracking debug recording: {RESULTS_DIR / DIRECTORY}", flush=True)
 
     def _make_command_source(self, *args, **kwargs):
         # EOM2 measurements plus EOT1 FOV only; EOT1 motion is refused as wrong_profile.
@@ -115,6 +134,8 @@ class TowerController(SensorNetworkController):
         if sample is not None:
             self.operator.history.append(GyroPoint(sample.meta.seq,
                 round(sample.meta.sim_time_s*1e9),sample.angular_rate_rad_s))
+        if self.tracking_debug is not None:
+            self.tracking_debug.observe_frames(samples)
 
     def _apply_vehicle(self, now: float) -> None:
         pass  # Set after this step's operator input and joint feedback arrive.

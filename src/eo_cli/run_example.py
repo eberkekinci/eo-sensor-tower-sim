@@ -143,6 +143,7 @@ def main():
     p.add_argument('--headless',action='store_true',help='Suppress the main 3D view; all sensor cameras still render.')
     p.add_argument('--quit',action='store_true',help='Exit the owned Webots process at the duration, rather than pause.')
     p.add_argument('--truth',action='store_true',help='Write local Supervisor scenario poses to ground_truth.csv; not tracking-error reporting.')
+    p.add_argument('--debug-tracking',action='store_true',help='Record truth plus the tower\'s tracking inputs, controller steps and frames for offline analysis (operator/tracking_debug/).')
     p.add_argument('--unpaced',action='store_true',help='Run fast without wall pacing for capacity measurement.')
     p.add_argument('--output',type=Path,help='A new output directory; existing paths are refused.')
     a=p.parse_args()
@@ -161,7 +162,8 @@ def main():
     env.update({'EO_SCENE_RESULTS_DIR':str(out),'EO_NETWORK_DURATION_S':str(a.duration),
                 'EO_MANUAL_DURATION_S':str(a.duration),'EO_SCENE_DURATION_S':str(a.duration),
                 'EO_SCENE_QUIT_ON_COMPLETE':'1' if a.quit else '0',
-                'EO_SCENE_TRUTH':'1' if a.truth else '0','EO_VALIDATION_RUN':'1' if a.headless else '0',
+                'EO_SCENE_TRUTH':'1' if a.truth or a.debug_tracking else '0',
+                'EO_TRACKING_DEBUG':'1' if a.debug_tracking else '0','EO_VALIDATION_RUN':'1' if a.headless else '0',
                 'EO_SCENE_PACED':'0' if a.unpaced else '1'})
     env['WEBOTS_HOME'] = local['webots_home']
     if sumo is not None:
@@ -182,6 +184,7 @@ def main():
         command.append(str(world))
         identity={'example':a.example,'timing_profile':a.timing_profile,
             'paced':not a.unpaced,
+            'truth':a.truth or a.debug_tracking,'debug_tracking':a.debug_tracking,
             'duration_s':a.duration,'webots_command':local['webots_command'],
             'webots_resolved_executable':str(Path(local['webots_command']).resolve()),
             'webots_commit':local['commit'],

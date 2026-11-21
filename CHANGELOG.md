@@ -6,6 +6,23 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- `scripts/run_example.py --debug-tracking` records a tracking run for offline
+  analysis: truth (`ground_truth.csv`) plus, under `operator/tracking_debug/`,
+  every physics step's controller inputs, output, safety-layer setpoint and the
+  controller's `DIAGNOSTIC_FIELDS` (`steps.csv`), every tracker packet with its
+  outcome (`packets.csv`), each frame's FOV at capture and as sent in its
+  metadata (`frames.csv`, `frame_metadata.csv`) and `run.json` with the
+  configuration and recorder completeness. Off by default, at the cost of one
+  `None` check per hook. Values are queued raw and formatted on writer threads
+  (new package `eo_debug`); refresh the editable install. `ground_truth.csv` is
+  written the same way, byte-identical to before, and city cars and pedestrians
+  are read from Webots pose tracking (the same values, without a request per
+  node and step), so plain `--truth` also does less work on the scene's
+  simulation thread. The measured truth timing rule (a
+  frame captured at step k shows the target pose of truth row k−1 and the tower
+  poses of row k), the file formats and the performance evidence are in
+  `docs/reference/tracking-debug.md`; `tools/validation/check_truth_alignment.py`
+  re-measures the rule. Ground-truth tracking-error reporting is still to come.
 - The tower's track controller is now swappable. The code that turns tracker
   measurements into pan/tilt rates sits behind a base class,
   `eo_tracking.controller.TrackController`; select a subclass with

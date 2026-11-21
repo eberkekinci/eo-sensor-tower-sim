@@ -16,7 +16,12 @@ selected by the `controller` block of tracking_control.json, the PID is the
 default with bit-identical results (golden test) and its keys live in
 config/controllers/pid.json, and controller faults stop the tower without
 crashing it. Ubuntu live headless runs (default PID three times, the example
-controller once) tracked with no controller faults. The next step is `--debug-tracking` recording (step 03). Read [project rules](project.md),
+controller once) tracked with no controller faults. Step 03 (same branch) added
+`run_example.py --debug-tracking`: truth plus per-step controller, packet and
+frame recording under operator/tracking_debug/ (package `eo_debug`), a measured
+and owner-confirmed truth timing rule (target from truth row k-1, tower poses
+from row k) and performance evidence in docs/reference/tracking-debug.md. The
+next step is the offline analyser (step 04). Read [project rules](project.md),
 [requirements](../requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 

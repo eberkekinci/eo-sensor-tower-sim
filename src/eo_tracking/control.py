@@ -1,5 +1,6 @@
 """Measurement authority and freshness upstream of the unchanged safety layer."""
 import math
+import time
 from collections import deque
 from eo_operator.control import OperatorControl
 from eo_gimbal_control.commands import MovementCommand, FovCommand
@@ -14,6 +15,8 @@ _INF = math.inf
 class TrackingOperatorControl(OperatorControl):
     def __init__(self, *args, tracking_config, controller=None, **kwargs):
         super().__init__(*args, **kwargs)
+        #: eo_debug.tower.ControlTrace while --debug-tracking records; None otherwise.
+        self.debug = None
         self.tracking_config = tracking_config
         self.tick_dt = self.acquisition.basic_time_step_ms / 1000.
         self.camera_models = camera_models(self.acquisition)
@@ -87,6 +90,8 @@ class TrackingOperatorControl(OperatorControl):
 
     def _reset_controller(self, event, now):
         """A failing reset is counted; the tower still stops when tracking."""
+        if self.debug is not None:
+            self.debug.reset(event)
         try:
             self.controller.reset(event)
         except Exception as error:
@@ -155,9 +160,13 @@ class TrackingOperatorControl(OperatorControl):
 
     def _tracker(self, command, now, allow):
         if isinstance(command, FovCommand):
-            return super()._tracker(command, now, allow)
+            if self.debug is None:
+                return super()._tracker(command, now, allow)
+            return self._debug_fov(command, now, allow)
         if not isinstance(command, TrackingMeasurement):
             self._refuse('measurement profile requires EOM2')
+            if self.debug is not None:
+                self.debug.packet(now, command, 'refused', self.message)
             return
         try:
             encode(command)
@@ -174,6 +183,8 @@ class TrackingOperatorControl(OperatorControl):
                 raise ValueError('feedforward out of range')
         except ValueError as error:
             self._refuse(str(error))
+            if self.debug is not None:
+                self.debug.packet(now, command, 'refused', self.message)
             return
         self.last_tracker_seq, self.last_capture_ns = command.seq, command.sim_time_ns
         if command.tracking_valid:
@@ -193,6 +204,8 @@ class TrackingOperatorControl(OperatorControl):
             elif self.automatic_authority and self.mode == 'MANUAL':
                 self.authority_reason = 'waiting for target acquisition'
             self.stats['tracking_invalid'] += 1
+            if self.debug is not None:
+                self.debug.packet(now, command, 'cleared', self.authority_reason)
             return
         if (self.automatic_authority and allow and self.mode != 'TRACKER'
                 and self.auto_tracker_armed):
@@ -204,20 +217,40 @@ class TrackingOperatorControl(OperatorControl):
             self.stats['authority_auto_tracker'] += 1
         if not allow or self.mode != 'TRACKER':
             self.stats['tracker_ignored_manual'] += 1
+            if self.debug is not None:
+                self.debug.packet(now, command, 'ignored_manual', self.authority_reason)
             return
         self.tracker_received_s = command.received_s
         old = self.measurement
         if old is None or (old.camera_id,old.horizontal_fov_rad,old.gyro_enabled)!=(command.camera_id,command.horizontal_fov_rad,command.gyro_enabled):
             if not self._reset_controller(ResetEvent.NEW_SOURCE, now):
+                if self.debug is not None:
+                    self.debug.packet(now, command, 'controller_fault', self.message)
                 return
         self.measurement = command
         self.stats['tracker_applied'] += 1
+        if self.debug is not None:
+            self.debug.packet(now, command, 'applied', None)
+
+    def _debug_fov(self, command, now, allow):
+        """Tracker FOV request while recording: the base handling plus its outcome."""
+        applied, ignored = self.stats['tracker_applied'], self.stats['tracker_ignored_manual']
+        super()._tracker(command, now, allow)
+        if self.stats['tracker_applied'] != applied:
+            self.debug.packet(now, command, 'applied', None)
+        elif self.stats['tracker_ignored_manual'] != ignored:
+            self.debug.packet(now, command, 'ignored_manual', self.authority_reason)
+        else:
+            self.debug.packet(now, command, 'refused', self.message)
 
     def step(self, now, positions, manual, tracker):
         dt = self.tick_dt if self.last_step_s is None else now-self.last_step_s
         wheels = super().step(now, positions, manual, tracker)
         joint_rates = (0.,0.) if self.previous_positions is None else tuple((a-b)/dt for a,b in zip(positions,self.previous_positions))
         self.previous_positions = positions
+        debug = self.debug
+        if debug is not None:
+            debug.joint_rates = joint_rates
         m = self.measurement
         if self.mode == 'TRACKER' and m is not None:
             if now-m.sim_time_ns/1e9 > self.tracking_config.max_measurement_age_s or now-m.received_s > self.control.safety.timeout_s:
@@ -235,7 +268,14 @@ class TrackingOperatorControl(OperatorControl):
                 inp = ControlInput(now, dt, m, positions, joint_rates, list(self.history),
                                    self._desired_angles(m), self.camera_models[m.camera_id], shape)
                 try:
-                    rates = self.controller.update(inp)
+                    if debug is None:
+                        rates = self.controller.update(inp)
+                    else:
+                        start = time.perf_counter_ns()
+                        try:
+                            rates = self.controller.update(inp)
+                        finally:
+                            debug.call_ns = time.perf_counter_ns() - start
                 except ValueError as error:
                     self._stop_tower(now)
                     self.stats['projection_unavailable'] += 1
@@ -254,8 +294,18 @@ class TrackingOperatorControl(OperatorControl):
                         self._refresh_controller_status()
                         status = self.controller_status
                         self._submit(MovementCommand(m.received_s,0,*rates),now)
+                        if debug is not None:
+                            self._debug_output(debug, rates)
                         self.rows.append(dict(sim_time_s=now,measurement_seq=m.seq,capture_ns=m.sim_time_ns,received_s=m.received_s,error_rad=None if status is None else status.error_rad,rates_rad_s=rates,saturated=None if status is None else status.saturated,offset_px=self.offset_px[:],camera_id=m.camera_id,horizontal_fov_rad=m.horizontal_fov_rad))
         return wheels
+
+    def _debug_output(self, debug, rates):
+        """Recording only: the submitted output and the controller's diagnostics."""
+        debug.output = tuple(rates)
+        try:
+            debug.diagnostics = tuple(self.controller.diagnostics())
+        except Exception:
+            debug.recorder.diagnostic_errors += 1
 
     def status(self, now, positions):
         m = self.measurement

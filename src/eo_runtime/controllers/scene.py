@@ -28,6 +28,7 @@ from eo_acquisition.timing_profiles import (  # noqa: E402
     timing_profile_name_from_argv,
 )
 from eo_runtime.world_settings import world_run_settings  # noqa: E402
+from eo_debug.ground_truth import truth_values  # noqa: E402
 from eo_runtime.wall_pacer import (  # noqa: E402
     NS_PER_MS,
     AbsoluteDeadlinePacer,
@@ -171,39 +172,49 @@ class SceneSupervisor(Supervisor):
                 "writes the configured geometry into the world.")
     def _open_truth_log(self) -> None:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-        fields = ["sim_time_s"]
-        for label, node in (("vehicle", self.vehicle), ("sensor_head", self.sensor_head)):
-            if node is not None:
-                fields += [f"{label}_{axis}_m" for axis in ("x", "y", "z")]
-                fields += [f"{label}_r{row}c{column}" for row in range(3) for column in range(3)]
-        for member in self.fleet.members:
-            fields += [f"{member.member_id}_{axis}_m" for axis in ("x", "y", "z")]
-            fields += [f"{member.member_id}_{name}_deg" for name in ("yaw", "pitch", "bank")]
-            fields.append(f"{member.member_id}_speed_m_s")
-            fields.append(f"{member.member_id}_slant_range_m")
-        for index, _ in self.traffic_nodes:
-            fields += [f"sumo_vehicle{index}_{axis}_m" for axis in ("x", "y", "z")]
-            fields.append(f"sumo_vehicle{index}_yaw_deg")
-        for index, _ in self.pedestrian_nodes:
-            fields += [f"pedestrian{index}_{axis}_m" for axis in ("x", "y", "z")]
-            fields.append(f"pedestrian{index}_yaw_deg")
-        from eo_runtime.csv_log import CsvLog
-        self.truth_file = CsvLog(RESULTS_DIR / "ground_truth.csv", fields, PROJECT_ROOT)
-        self.truth_writer = self.truth_file
+        from eo_debug import RecordLog, load_logging_bounds
+        from eo_debug.ground_truth import truth_layout
+        self.truth_pose_nodes = [(label, node) for label, node in
+                                 (("vehicle", self.vehicle), ("sensor_head", self.sensor_head))
+                                 if node is not None]
+        fields, formats = truth_layout(
+            [label for label, _ in self.truth_pose_nodes],
+            [member.member_id for member in self.fleet.members],
+            [index for index, _ in self.traffic_nodes],
+            [index for index, _ in self.pedestrian_nodes])
+        capacity, timeout = load_logging_bounds(PROJECT_ROOT)
+        self.truth_file = RecordLog(RESULTS_DIR / "ground_truth.csv", fields, formats,
+                                    capacity=capacity, join_timeout_s=timeout)
+        self.truth_writer = self.truth_file.append
+        # City cars and pedestrians: Webots sends tracked poses with every step,
+        # so reading them costs no request round trip on the simulation thread
+        # (getPosition and getOrientation cost one each). Their tracked poses equal
+        # the two requests bit for bit. The vehicle and sensor head keep the direct
+        # requests: the tracked pose of the sensor head, at the end of the pan/tilt
+        # joint chain, does not follow the physics (it stays at its initial pose).
+        for _, node in (*self.traffic_nodes, *self.pedestrian_nodes):
+            node.enablePoseTracking(self.time_step_ms)
+
+    @staticmethod
+    def _tracked_pose(node):
+        """(position, orientation) from a tracked pose: a 4x4 row-major matrix."""
+        p = node.getPose()
+        return (p[3], p[7], p[11]), (p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10])
 
     def _fly(self, now: float) -> None:
-        """Place every fleet member at its closed-form pose for simulation time ``now``."""
+        """Place every fleet member at its closed-form pose for simulation time ``now``.
+
+        With truth on, the raw values are queued; the writer thread formats them.
+        """
         if self.propeller_animation is not None:
             self.propeller_animation.apply(now)
-        row: dict[str, str] = {"sim_time_s": f"{now:.6f}"} if self.truth_writer else {}
-        if self.truth_writer:
-            for label, node in (("vehicle", self.vehicle), ("sensor_head", self.sensor_head)):
-                if node is None:
-                    continue
-                for axis, value in zip(("x", "y", "z"), node.getPosition()):
-                    row[f"{label}_{axis}_m"] = f"{value:.9f}"
-                for index, value in enumerate(node.getOrientation()):
-                    row[f"{label}_r{index//3}c{index%3}"] = f"{value:.12f}"
+        truth = self.truth_writer
+        if truth:
+            # Vehicle and sensor-head poses are read before this step's target
+            # placement, traffic and pedestrians after it, as before.
+            poses = [(node.getPosition(), node.getOrientation())
+                     for _, node in self.truth_pose_nodes]
+            states = []
         for member, node, translation, rotation in self.nodes:
             state = member.state_at(now)
             translation.setSFVec3f(list(state.position_m))
@@ -213,29 +224,13 @@ class SceneSupervisor(Supervisor):
             # residual dynamics from the previous placement
             # fight the next one and the airframe visibly shakes.
             node.resetPhysics()
-            if self.truth_writer:
-                for axis, value in zip(("x", "y", "z"), state.position_m):
-                    row[f"{member.member_id}_{axis}_m"] = f"{value:.6f}"
-                row[f"{member.member_id}_yaw_deg"] = f"{math.degrees(state.yaw_rad):.4f}"
-                row[f"{member.member_id}_pitch_deg"] = f"{math.degrees(state.pitch_rad):.4f}"
-                row[f"{member.member_id}_bank_deg"] = f"{math.degrees(state.bank_rad):.4f}"
-                row[f"{member.member_id}_speed_m_s"] = f"{state.speed_m_s:.4f}"
-                row[f"{member.member_id}_slant_range_m"] = (
-                    f"{math.sqrt(sum(value*value for value in state.position_m)):.4f}")
-        if self.truth_writer:
-            for index, node in self.traffic_nodes:
-                for axis, value in zip(("x", "y", "z"), node.getPosition()):
-                    row[f"sumo_vehicle{index}_{axis}_m"] = f"{value:.6f}"
-                orientation = node.getOrientation()
-                row[f"sumo_vehicle{index}_yaw_deg"] = (
-                    f"{math.degrees(math.atan2(orientation[3], orientation[0])):.4f}")
-            for index, node in self.pedestrian_nodes:
-                for axis, value in zip(("x", "y", "z"), node.getPosition()):
-                    row[f"pedestrian{index}_{axis}_m"] = f"{value:.6f}"
-                orientation = node.getOrientation()
-                row[f"pedestrian{index}_yaw_deg"] = (
-                    f"{math.degrees(math.atan2(orientation[3], orientation[0])):.4f}")
-            self.truth_writer.writerow(row)
+            if truth:
+                states.append(state)
+        if truth:
+            truth(truth_values(
+                now, poses, states,
+                [self._tracked_pose(node) for _, node in self.traffic_nodes],
+                [self._tracked_pose(node) for _, node in self.pedestrian_nodes]))
 
     def run(self) -> None:
         enable_high_resolution_timer()  # 1 ms Windows timer for the wall pacer; no-op elsewhere
@@ -285,7 +280,11 @@ class SceneSupervisor(Supervisor):
 
     def _report(self, invalidated: RunInvalidated | None) -> None:
         if self.truth_file is not None:
-            self.truth_file.close()
+            truth = self.truth_file.close()
+            if not truth["complete"]:
+                raise RuntimeError(
+                    f"ground truth incomplete: {self.truth_file.path}, dropped "
+                    f"{truth['dropped']} rows, writer error {truth['error']}")
         lines = [f"EO example: {self.scenario_name}",
                  f"pacing: {'paced' if self.paced else 'unpaced'}",
                  f"timing_profile: {self.timing_profile.name}",
