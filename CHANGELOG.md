@@ -13,7 +13,8 @@ SHA-256 to identify the exact snapshot you ran.
   in config/tracking_control.json, with no project file edits. The default
   (`"class": "pid"`, `eo_tracking.pid:TrackingPid`) produces bit-identical
   results to the previous PID, checked against golden outputs recorded before
-  the change. Its ten keys (`kp`, `ki`, `kd`, `integral_limit_rad_s`,
+  the change (exactly on Linux; within 1e-12 on Windows, whose maths library
+  rounds some functions differently in the last bit). Its ten keys (`kp`, `ki`, `kd`, `integral_limit_rad_s`,
   `derivative_filter_s`, `feedforward_filter_s`, `max_rate_rad_s`,
   `max_acceleration_rad_s2`, `deadband_px`, `jacobian_min_determinant`) moved
   unchanged to the new config/controllers/pid.json; a leftover copy in

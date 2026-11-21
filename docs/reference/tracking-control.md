@@ -338,7 +338,8 @@ gyro sequence coverage, captured-age propagation, vehicle cancellation, singular
 limited geometry, saturation freezing I, bounded slew, replay/future/overage,
 camera/FOV/gyro resets, auto authority/barriers and offset persistence. The
 track controller tests cover loading, controller faults and refused output, and
-exact equality of the default PID with pre-refactor golden outputs. An
+equality of the default PID with pre-refactor golden outputs (exact on Linux,
+where they were recorded; floats within 1e-12 elsewhere). An
 ideal-plant convergence test does not establish real-hardware fidelity. The optional
 [tracker walkthrough](../tutorials/example-tracker.md) verifies the existing
 app transport/acquisition/reconnect; numerical tests do not certify target identity.

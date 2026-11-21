@@ -171,5 +171,9 @@ python -m unittest discover -s tests -p test_example_controller.py -v
 ```
 
 `test_track_controller_golden.py` replays deterministic scenarios through the
-tower and requires exact equality with outputs recorded from the PID before the
-refactor (`tests/data/track_controller_golden.json`).
+tower and compares them with outputs recorded from the PID before the refactor
+(`tests/data/track_controller_golden.json`). The goldens were recorded on Linux,
+where the comparison is exact, bit for bit. Other platforms' C maths libraries
+may round `sin`, `cos`, `tan`, `atan` and `atan2` differently in the last bit,
+so there floats must agree within 1e-12 absolute or 1e-9 relative, and
+everything else (integers, booleans, strings, nulls) exactly.
