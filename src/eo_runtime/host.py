@@ -23,7 +23,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import BinaryIO, Mapping
+from typing import Any, BinaryIO, Callable, Mapping
 
 
 def _platform(platform: str | None) -> str:
@@ -350,6 +350,39 @@ def enable_ansi_console() -> None:
     mode = ctypes.c_uint32()
     if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
         kernel32.SetConsoleMode(handle, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+
+
+def is_console_handle(handle: int) -> bool:
+    """Whether a Win32 handle is a console. GetConsoleMode fails for NUL, pipes and files."""
+    import ctypes
+    from ctypes import wintypes
+    mode = wintypes.DWORD()
+    return bool(ctypes.WinDLL("kernel32").GetConsoleMode(wintypes.HANDLE(handle), ctypes.byref(mode)))
+
+
+def _stream_is_console(stream: Any) -> bool:
+    import msvcrt
+    return is_console_handle(msvcrt.get_osfhandle(stream.fileno()))
+
+
+def stdin_is_interactive(stream: Any = None, platform: str | None = None,
+                         is_console: Callable[[Any], bool] | None = None) -> bool:
+    """Whether ``stream`` (default ``sys.stdin``) is a terminal a person types into.
+
+    ``isatty()`` alone is not enough on Windows, where it is also true for the
+    NUL device (any character device), which is what a process started with
+    ``stdin=DEVNULL`` or ``< NUL`` gets. There the handle must also be a
+    console. ``is_console`` replaces that Windows check in tests.
+    """
+    stream = sys.stdin if stream is None else stream
+    try:
+        if stream is None or not stream.isatty():
+            return False
+        if not is_windows(platform):
+            return True
+        return bool((is_console or _stream_is_console)(stream))
+    except (AttributeError, ValueError, OSError, ImportError):
+        return False
 
 
 # --------------------------------------------------------------------------

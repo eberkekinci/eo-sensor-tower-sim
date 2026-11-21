@@ -36,6 +36,7 @@ are explicit without repeating them hundreds of times.
 | O | acquisition loader stores output; current network controller replaces CameraProducer with eo_pipeline.raw_camera.RawCameraProducer | actual grayscale is selected by network video source_format; test_pipeline/test_network; keep both consistent |
 | R | acquisition loader range → producers.LrfProducer flags device return; restart rig | test_acquisition/test_network; range/resolution/noise still require PROTO mirrors for physical response |
 | M | acquisition loader stores motor max torque/velocity and validates command envelope; MotorRateAdapter applies setPosition(inf)/setVelocity, never setAvailableTorque/setAcceleration | test_acquisition/test_gimbal_control + real physics/limit/control tests; YAML maxima do not set Webots Motor fields |
+| GEO | src/eo_runtime/geometry.py → run_example writes EoSensorTower fields into the temporary world, the network controller publishes the frame tree on sensor_geometry, the scene Supervisor stops a run whose world differs; restart rig and geometry clients | test_sensor_geometry; spatial changes still need a GUI/boresight check; damping/mass/inertia/sizes stay PROTO mirrors |
 | D | declaration only in common YAML; not applied by public launcher/controllers | inspect matching world/PROTO; new spatial changes need GUI, physics/boresight/timing regression; no automatic mirror validator |
 | G | src/eo_gimbal_control/config.py load_control_config → safety.GimbalCommandController; restart rig | test_gimbal_control, test_continuous_pan; real socket timeout/limits/center; continuous_pan overrides pan policy limits |
 | GQ | same loader stores state_capacity → bounded safety state history; restart rig | test_gimbal_control; distinct from pipeline gimbal_state queue |
@@ -69,8 +70,13 @@ need no world change. Camera 3 stays fixed per run. Output grayscale in the live
 raw pipeline is selected by network.outbound.video.*.source_format; sensors.output
 also describes the non-raw CameraProducer API. Keep their meanings consistent.
 
-All mounts, anchors, axes, geometry, damping, physical torque/velocity and
-inertias require world/PROTO fields. Pan/tilt dynamic bodies have Physics nodes;
+The tower structure (tower-base pose, pan/tilt anchors and axes, sensor-head
+translation and every sensor mount) is owned by config/gimbal.yaml and
+config/sensors.yaml: scripts/run_example.py writes it into the temporary world,
+the simulator publishes it on sensor_geometry, and the scene Supervisor stops a
+run whose world differs (for example a world opened directly after a config
+edit). A world must not set those EoSensorTower fields itself. Sizes, damping,
+physical torque/velocity and inertias still require world/PROTO fields. Pan/tilt dynamic bodies have Physics nodes;
 tower_base and mast are **visual shapes under a Pose**. Their YAML masses/inertias
 are not added to the vehicle by EoSensorTower, so editing those YAML masses does
 not change load or stability. Center-of-mass and motor acceleration fields are
@@ -81,8 +87,9 @@ pan mirror; it does not validate every transform/physical field.
 
 Mounts are parent-to-child. Sensors YAML gives the vehicle IMU in **vehicle**
 coordinates (0,0,0.34); PROTO vehicleImuMountTranslation is local to its tower-base
-Pose (0,0,0.06) after tower translation (0,0,0.28). With rotation, compose
-T_vehicle_sensor = T_vehicle_tower · T_tower_sensor, not vector addition.
+Pose (0,0,0.06) after tower translation (0,0,0.28). The launcher performs that
+conversion with the tower rotation (T_tower_sensor = T_vehicle_tower⁻¹ ·
+T_vehicle_sensor), not vector subtraction.
 All camera/payload/LRF mounts are local to SENSOR_HEAD; sensorHeadTranslation
 (0.10,0,0) and pan/tilt anchors are already in the parent chain. Never add those
 offsets again. [Frame table](frames-and-units.md) gives frozen axes/devices.
@@ -123,8 +130,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
-| `gimbal.tower.vehicle_to_tower_base_translation_m` | array; `[0.0,0.0,0.28]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
-| `gimbal.tower.vehicle_to_tower_base_rotation_axis_angle` | array; `[0,0,1,0.0]` | axis-angle [unit axis,radians]; unchecked | D | see mechanical mirror table below; base/mast mass has no node |
+| `gimbal.tower.vehicle_to_tower_base_translation_m` | array; `[0.0,0.0,0.28]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
+| `gimbal.tower.vehicle_to_tower_base_rotation_axis_angle` | array; `[0,0,1,0.0]` | axis-angle [unit axis,radians]; finite, checked at preflight | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `gimbal.tower.tower_base.size_m` | array; `[0.25,0.2,0.04]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
 | `gimbal.tower.tower_base.mass_kg` | number; `4.0` | kg; unchecked; positive dynamic mass | D | see mechanical mirror table below; base/mast mass has no node |
 | `gimbal.tower.tower_base.inertia_matrix_kg_m2` | array; `[[0.055,0.075,0.115],[0.0,0.0,0.0]]` | kg·m² [Ixx,Iyy,Izz;Ixy,Ixz,Iyz]; unchecked; physical positive definite + triangle inequalities | D | see mechanical mirror table below; base/mast mass has no node |
@@ -136,17 +143,17 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `gimbal.tower.pan_body.inertia_matrix_kg_m2` | array; `[[0.008,0.008,0.01],[0.0,0.0,0.0]]` | kg·m² [Ixx,Iyy,Izz;Ixy,Ixz,Iyz]; unchecked; physical positive definite + triangle inequalities | D | see mechanical mirror table below; base/mast mass has no node |
 | `gimbal.tower.tilt_assembly.body_size_m` | array; `[0.1,0.1,0.08]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
 | `gimbal.tower.tilt_assembly.sensor_head_size_m` | array; `[0.16,0.12,0.1]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
-| `gimbal.tower.tilt_assembly.sensor_head_translation_m` | array; `[0.1,0.0,0.0]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
+| `gimbal.tower.tilt_assembly.sensor_head_translation_m` | array; `[0.1,0.0,0.0]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `gimbal.tower.tilt_assembly.mass_kg` | number; `2.0` | kg; unchecked; positive dynamic mass | D | see mechanical mirror table below; base/mast mass has no node |
 | `gimbal.tower.tilt_assembly.inertia_matrix_kg_m2` | array; `[[0.01,0.015,0.018],[0.0,0.0,0.0]]` | kg·m² [Ixx,Iyy,Izz;Ixy,Ixz,Iyz]; unchecked; physical positive definite + triangle inequalities | D | see mechanical mirror table below; base/mast mass has no node |
-| `gimbal.tower.anchors.pan_m` | array; `[0.0,0.0,0.305]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
-| `gimbal.tower.anchors.tilt_m` | array; `[0.0,0.0,0.05]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
+| `gimbal.tower.anchors.pan_m` | array; `[0.0,0.0,0.305]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
+| `gimbal.tower.anchors.tilt_m` | array; `[0.0,0.0,0.05]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `gimbal.limits.pan.min_deg` | number; `-180` | degrees finite min<max; tilt ±60 baseline; pan overridden when continuous_pan | G | pan/tiltMinStopRad / MaxStopRad; radians, pan zeros when continuous |
 | `gimbal.limits.pan.max_deg` | number; `180` | degrees finite min<max; tilt ±60 baseline; pan overridden when continuous_pan | G | pan/tiltMinStopRad / MaxStopRad; radians, pan zeros when continuous |
 | `gimbal.limits.tilt.min_deg` | number; `-60` | degrees finite min<max; tilt ±60 baseline; pan overridden when continuous_pan | G | pan/tiltMinStopRad / MaxStopRad; radians, pan zeros when continuous |
 | `gimbal.limits.tilt.max_deg` | number; `60` | degrees finite min<max; tilt ±60 baseline; pan overridden when continuous_pan | G | pan/tiltMinStopRad / MaxStopRad; radians, pan zeros when continuous |
-| `gimbal.axes.pan_axis` | array; `[0,0,1]` | unit vector3; frozen pan +Z / tilt +Y; unchecked | D | panAxis / tiltAxis |
-| `gimbal.axes.tilt_axis` | array; `[0,1,0]` | unit vector3; frozen pan +Z / tilt +Y; unchecked | D | panAxis / tiltAxis |
+| `gimbal.axes.pan_axis` | array; `[0,0,1]` | unit vector3; frozen pan +Z / tilt +Y; finite, checked at preflight | GEO | panAxis / tiltAxis |
+| `gimbal.axes.tilt_axis` | array; `[0,1,0]` | unit vector3; frozen pan +Z / tilt +Y; finite, checked at preflight | GEO | panAxis / tiltAxis |
 | `gimbal.motors.pan_motor.node_type` | string; `"RotationalMotor"` | string RotationalMotor; frozen table verifies actual type | D | Motor type |
 | `gimbal.motors.pan_motor.max_torque_nm` | number; `20.0` | N·m; only finite parsed; physical >0 | M | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm; must be edited explicitly |
 | `gimbal.motors.pan_motor.max_velocity_rad_s` | number; `2.0944` | rad/s; finite >0 | M | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm; must be edited explicitly |
@@ -218,6 +225,9 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `network.outbound.telemetry.pan_tilt_state.port` | number; `5713` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.telemetry.gimbal_state.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.telemetry.gimbal_state.port` | number; `5714` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.telemetry.sensor_geometry.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false (clients then draw no laser mark) | N | — |
+| `network.outbound.telemetry.sensor_geometry.port` | number; `5715` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.telemetry.sensor_geometry.period_s` | number; `1.0` | simulation seconds 0.1..60, a whole number of physics steps; static tree repeated for late clients | N | — |
 | `network.inbound.command_channel.bind_host` | string; `"127.0.0.1"` | IPv4 address/host string accepted by backend; port preflight uses AF_INET | N | — |
 | `network.inbound.command_channel.port` | number; `5820` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.inbound.command_channel.receive_timeout_ms` | number; `100` | positive integer; entries / milliseconds / bytes by suffix; diagnostic capacity only int-coerced | N | — |
@@ -280,6 +290,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `pipeline.queues.gimbal_state.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
 | `pipeline.queues.lrf_range.capacity` | number; `64` | integer >0 entries | P | — |
 | `pipeline.queues.lrf_range.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
+| `pipeline.queues.sensor_geometry.capacity` | number; `4` | integer >0 entries | P | — |
+| `pipeline.queues.sensor_geometry.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
 | `pipeline.commands.latest_valid_only` | boolean; `true` | boolean; latest_valid_only must be true; count_superseded counts overwritten slot values | PC | — |
 | `pipeline.commands.count_superseded` | boolean; `true` | boolean; latest_valid_only must be true; count_superseded counts overwritten slot values | PC | — |
 | `pipeline.workers.poll_timeout_s` | number; `0.05` | seconds >0 (loader does not reject every NaN/inf); use finite | P | — |
@@ -441,8 +453,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `cameras.cam1_rgb.fov_horizontal_deg.min` | number; `50` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
 | `cameras.cam1_rgb.fov_horizontal_deg.max` | number; `90` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
 | `cameras.cam1_rgb.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
-| `cameras.cam1_rgb.mount.translation_m` | array; `[0.105,0.0,0.03]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
-| `cameras.cam1_rgb.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
+| `cameras.cam1_rgb.mount.translation_m` | array; `[0.105,0.0,0.03]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `cameras.cam1_rgb.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam2_mono.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam2_mono.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam2_mono.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
@@ -453,8 +465,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `cameras.cam2_mono.fov_horizontal_deg.min` | number; `25` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
 | `cameras.cam2_mono.fov_horizontal_deg.max` | number; `55` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
 | `cameras.cam2_mono.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
-| `cameras.cam2_mono.mount.translation_m` | array; `[0.105,0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
-| `cameras.cam2_mono.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
+| `cameras.cam2_mono.mount.translation_m` | array; `[0.105,0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `cameras.cam2_mono.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam3_mono.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam3_mono.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam3_mono.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
@@ -464,8 +476,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `cameras.cam3_mono.fov_horizontal_deg.min` | number; `5` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
 | `cameras.cam3_mono.fov_horizontal_deg.max` | number; `10` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
 | `cameras.cam3_mono.fov_commandable` | boolean; `false` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
-| `cameras.cam3_mono.mount.translation_m` | array; `[0.105,-0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
-| `cameras.cam3_mono.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
+| `cameras.cam3_mono.mount.translation_m` | array; `[0.105,-0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `cameras.cam3_mono.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `imus.payload_imu.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `imus.payload_imu.sampling_period_ms` | number; `8` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
 | `imus.payload_imu.components.payload_imu_inertial.node_type` | string; `"InertialUnit"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
@@ -474,8 +486,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `imus.payload_imu.components.payload_imu_gyro.units` | string; `"rad/s"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `imus.payload_imu.components.payload_imu_accel.node_type` | string; `"Accelerometer"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `imus.payload_imu.components.payload_imu_accel.units` | string; `"m/s^2"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
-| `imus.payload_imu.mount.translation_m` | array; `[0.0,0.0,0.04]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
-| `imus.payload_imu.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
+| `imus.payload_imu.mount.translation_m` | array; `[0.0,0.0,0.04]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `imus.payload_imu.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `imus.vehicle_imu.frame` | string; `"vehicle"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `imus.vehicle_imu.sampling_period_ms` | number; `8` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
 | `imus.vehicle_imu.components.vehicle_imu_inertial.node_type` | string; `"InertialUnit"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
@@ -484,8 +496,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `imus.vehicle_imu.components.vehicle_imu_gyro.units` | string; `"rad/s"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `imus.vehicle_imu.components.vehicle_imu_accel.node_type` | string; `"Accelerometer"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `imus.vehicle_imu.components.vehicle_imu_accel.units` | string; `"m/s^2"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
-| `imus.vehicle_imu.mount.translation_m` | array; `[0.0,0.0,0.34]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
-| `imus.vehicle_imu.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
+| `imus.vehicle_imu.mount.translation_m` | array; `[0.0,0.0,0.34]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `imus.vehicle_imu.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `lrf.lrf_range.node_type` | string; `"DistanceSensor"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `lrf.lrf_range.sensor_type` | string; `"laser"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `lrf.lrf_range.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
@@ -495,8 +507,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `lrf.lrf_range.resolution_m` | number; `0.05` | metres; parsed finite but not applied; physical >0 | D | lrfResolutionM / DistanceSensor.resolution |
 | `lrf.lrf_range.noise.enabled` | boolean; `false` | boolean enabled / std metres ≥0; unchecked; no application-level noise is implemented | D | lrfLookupTable noise column is Webots relative noise, not gaussian_std_m |
 | `lrf.lrf_range.noise.gaussian_std_m` | number; `0.0` | boolean enabled / std metres ≥0; unchecked; no application-level noise is implemented | D | lrfLookupTable noise column is Webots relative noise, not gaussian_std_m |
-| `lrf.lrf_range.mount.translation_m` | array; `[0.105,0.0,-0.03]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
-| `lrf.lrf_range.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; unchecked; preserve frame parent | D | see explicit mount table below |
+| `lrf.lrf_range.mount.translation_m` | array; `[0.105,0.0,-0.03]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `lrf.lrf_range.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `position_sensors.pan_position_sensor.node_type` | string; `"PositionSensor"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `position_sensors.pan_position_sensor.frame` | string; `"pan"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `position_sensors.pan_position_sensor.sampling_period_ms` | number; `8` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
@@ -665,8 +677,10 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 
 ## Mechanical and mount mirror table
 
-Each field is in protos/EoSensorTower.proto and can be explicitly overridden on
-the world's EoSensorTower instance. YAML does not generate these fields.
+Each field is in protos/EoSensorTower.proto. Rows marked GEO above are written
+into the run's world by the launcher from YAML and must not be set in a world;
+the other fields can be explicitly overridden on the world's EoSensorTower
+instance and are not generated from YAML.
 
 | YAML path under gimbal.tower / sensors mount | Actual field(s) |
 |---|---|

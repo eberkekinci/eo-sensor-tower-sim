@@ -4,7 +4,7 @@ RTP/RFC 4175 video packetization is fixed. Non-video records cross these seams:
 
 | Configuration / selection | Required interface | Default / exact class |
 |---|---|---|
-| network.yaml network.protocol | encode(TelemetryRecord) → iterable of Datagram | eot1 / eo_network.protocols.eot1:Eot1TelemetryProtocol |
+| network.yaml network.protocol | encode(TelemetryRecord) → iterable of Datagram; clients: decode(bytes, channel) → TelemetryRecord or None | eot1 / eo_network.protocols.eot1:Eot1TelemetryProtocol |
 | network.yaml network.command_protocol | decode(bytes) → CommandRequest or None | eot1 / eo_network.protocols.eot1:Eot1CommandProtocol |
 | tracking_control.json measurement_codec | encode(TrackingMeasurement) → bytes; decode(bytes) → TrackingMeasurement | eom2 / eo_tracking.measurement:Eom2Codec |
 | operator.json codec | encode_request/decode_request; encode_status/decode_status | op1 / eo_operator.protocol:Op1Codec |
@@ -18,12 +18,25 @@ Selection occurs at startup; restart relevant processes after editing.
 TelemetryRecord has kind, stream, seq (int), sim_time_ns (int), rtp_timestamp
 (int) and a neutral values record. Kinds/values: imu/ImuValues (rpy,gyro,accel),
 encoder/EncoderValues (pan,tilt), lrf/LrfValues (range,flag),
-gimbal_state/GimbalStateValues, camera_metadata/CameraMetadataValues. Field names
+gimbal_state/GimbalStateValues, camera_metadata/CameraMetadataValues,
+sensor_geometry/SensorGeometryValues (version and GeometryFrameValues: name,
+parent, translation_m, rotation_xyzw, joint_axis or None). Field names
 and SI units match the [protocol reference](protocols.md). Missing optional state
 values are None; preserve absence deliberately. `Datagram(payload:bytes,channel=None)`
 uses the record stream's endpoint unless channel is named. Optional
 `extra_channels()->iterable[str]` declares extra entries which must also exist
 under network.outbound.telemetry; unknown channels fail. `describe()` is optional.
+
+The telemetry protocol is also the client half. `decode(datagram, channel)`
+turns one datagram received on a configured channel (an entry under
+network.outbound.telemetry, or a camera name for metadata) back into a
+TelemetryRecord, returns None to ignore it, or raises `ProtocolError`. Clients
+such as the operator station load the protocol named in network.protocol (or
+EO_NETWORK_PROTOCOL) and use its decode, so changing a message's layout changes
+it for both peers; `telemetry_decoder()` refuses a protocol without decode
+rather than guessing EOT1. `TelemetryProtocolBase.decode` delegates to EOT1, so
+a codec that overrides `encode` for a record must override `decode` for it too
+(see TimestampedLrfProtocol). EOT1 decodes every telemetry type it encodes.
 
 An encoder can return `()` to intentionally omit a stream, or multiple messages.
 Returning None is an error, counted by the consumer with diagnostic context.

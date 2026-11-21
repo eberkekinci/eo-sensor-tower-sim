@@ -31,14 +31,23 @@ DECODERS = {
     wire.MessageType.PAN_TILT_STATE: wire.decode_pan_tilt,
     wire.MessageType.GIMBAL_STATE: wire.decode_gimbal_state,
     wire.MessageType.CAMERA_METADATA: wire.decode_camera_metadata,
+    wire.MessageType.SENSOR_GEOMETRY: wire.decode_sensor_geometry,
 }
+
+
+def nominal_period_ns(name: str, geometry_period_s: float = 1.0) -> int:
+    """Each stream's publication period in simulation time."""
+    if name == "sensor_geometry":
+        return round(geometry_period_s * NS_PER_S)
+    return 40_000_000 if name.endswith("_metadata") or name == "lrf_range" else 8_000_000
 
 
 class StreamStats:
     """Per-stream counters. Rates come from simulation time, never arrival time."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, nominal_ns: int | None = None) -> None:
         self.name = name
+        self.nominal_ns = nominal_period_ns(name) if nominal_ns is None else nominal_ns
         self.datagrams = 0
         self.bytes = 0
         self.malformed = 0
@@ -61,7 +70,7 @@ class StreamStats:
         """Score spacing using Linux UDP receive timestamps, not Python wakeups."""
         if self.last_kernel_ns is not None:
             interval = timestamp_ns - self.last_kernel_ns
-            nominal = 40_000_000 if self.name.endswith("_metadata") or self.name == "lrf_range" else 8_000_000
+            nominal = self.nominal_ns
             if (self.last_kernel_interval_ns is not None and
                     self.last_kernel_interval_ns > 1.25 * nominal and
                     interval < 0.75 * nominal):
@@ -115,6 +124,12 @@ class StreamStats:
         return (self.datagrams - 1) / span if span > 0 else 0.0
 
 
+def geometry_period_s() -> float:
+    document = yaml.safe_load((PROJECT_ROOT / "config" / "network.yaml").read_text(encoding="utf-8"))
+    entry = document["network"]["outbound"]["telemetry"].get("sensor_geometry", {})
+    return float(entry.get("period_s", 1.0))
+
+
 def load_endpoints() -> tuple[dict[str, tuple[str, int]], RtpClock]:
     document = yaml.safe_load((PROJECT_ROOT / "config" / "network.yaml").read_text(encoding="utf-8"))
     network = document["network"]
@@ -157,6 +172,7 @@ def main() -> int:
     os_host.enable_high_resolution_timer()
 
     endpoints, clock = load_endpoints()
+    geometry_period = geometry_period_s()
     selector = selectors.DefaultSelector()
     stats: dict[str, StreamStats] = {}
     sockets = []
@@ -170,7 +186,7 @@ def main() -> int:
         handle.setblocking(False)
         selector.register(handle, selectors.EVENT_READ, stream)
         sockets.append(handle)
-        stats[stream] = StreamStats(stream)
+        stats[stream] = StreamStats(stream, nominal_period_ns(stream, geometry_period))
     print(f"listening on {len(endpoints)} streams for {arguments.duration:.0f} s; arrival times: "
           + ("kernel SO_TIMESTAMPNS" if arguments.kernel_timestamps else "user-space host clock (non-certifying)"))
     for stream, (host, port) in sorted(endpoints.items()):
@@ -269,7 +285,7 @@ def main() -> int:
         failures = []
         stream_scores = {}
         for name, entry in sorted(stats.items()):
-            nominal_ms = 40 if name.endswith("_metadata") or name == "lrf_range" else 8
+            nominal_ms = entry.nominal_ns / 1_000_000
             minimum_ms = (None if entry.min_kernel_interval_ns is None else
                           entry.min_kernel_interval_ns / 1_000_000)
             stacked_fraction = entry.kernel_stacked_pairs / max(1, entry.datagrams - 2)
@@ -286,7 +302,9 @@ def main() -> int:
             }
             if expected is not None and entry.datagrams != expected:
                 failures.append(f"{name}: received {entry.datagrams}, expected {expected}")
-            minimum_allowed_ms = (nominal_ms / 2 if nominal_ms == 40 else
+            # Slower streams may arrive no closer than half their period; the
+            # 125 Hz streams use the configured pacing floor.
+            minimum_allowed_ms = (nominal_ms / 2 if nominal_ms >= 40 else
                                   float(arrival_limits["min_arrival_interval_ms"]))
             if minimum_ms is None or minimum_ms < minimum_allowed_ms:
                 failures.append(f"{name}: kernel arrival minimum below {minimum_allowed_ms:g} ms")

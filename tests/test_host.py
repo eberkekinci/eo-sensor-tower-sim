@@ -1,5 +1,6 @@
 """Every host.py branch, exercised on any OS by passing an explicit platform."""
 import io
+import os
 from pathlib import Path, PureWindowsPath
 import socket
 import subprocess
@@ -56,6 +57,34 @@ class ClockTests(unittest.TestCase):
             self.assertTrue(host.enable_high_resolution_timer())  # idempotent
         else:
             self.assertFalse(host.enable_high_resolution_timer())
+
+
+class ConsoleTests(unittest.TestCase):
+    class _Stream:
+        def __init__(self, tty):
+            self.tty = tty
+
+        def isatty(self):
+            if self.tty is None:
+                raise ValueError("I/O operation on closed file")
+            return self.tty
+
+    def test_windows_also_needs_a_console_behind_a_tty(self):
+        tty, pipe, closed = self._Stream(True), self._Stream(False), self._Stream(None)
+        self.assertTrue(host.stdin_is_interactive(tty, "linux"))
+        self.assertTrue(host.stdin_is_interactive(tty, "win32", is_console=lambda stream: True))
+        self.assertFalse(host.stdin_is_interactive(tty, "win32", is_console=lambda stream: False))
+        for platform in ("linux", "win32"):
+            with self.subTest(platform=platform):
+                self.assertFalse(host.stdin_is_interactive(pipe, platform, is_console=lambda stream: True))
+                self.assertFalse(host.stdin_is_interactive(closed, platform, is_console=lambda stream: True))
+        with patch.object(sys, "stdin", None):
+            self.assertFalse(host.stdin_is_interactive())
+
+    def test_the_null_device_is_never_interactive(self):
+        # On Windows NUL reports isatty() True, so this checks the real console test.
+        with open(os.devnull, "rb") as null:
+            self.assertFalse(host.stdin_is_interactive(null))
 
 
 class SocketTests(unittest.TestCase):

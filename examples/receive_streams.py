@@ -40,7 +40,12 @@ def main():
     inputs = None
     join = FrameJoin(cfg.cameras, cfg.payload_type)
     clock = RtpClock(network["rtp"]["clock_rate_hz"], network["rtp"]["epoch_offset_ticks"])
-    expected = {name: args.expected_sim_duration * (25 if name.endswith("_metadata") or name == "lrf_range" else 125) for name in endpoints}
+    geometry_period_ns = round(float(network["outbound"]["telemetry"]["sensor_geometry"]["period_s"]) * 1e9)
+    # Publication period per stream; geometry repeats a static frame tree.
+    periods = {name: geometry_period_ns if name == "sensor_geometry" else
+               40_000_000 if name.endswith("_metadata") or name == "lrf_range" else 8_000_000
+               for name in endpoints}
+    expected = {name: args.expected_sim_duration * 1_000_000_000 // period for name, period in periods.items()}
     csv_file = (output / "samples.csv").open("x", newline="", encoding="utf-8")
     rows = csv.DictWriter(csv_file, fieldnames=("stream", "seq", "sim_time_ns", "rtp_timestamp", "values"))
     rows.writeheader()
@@ -50,7 +55,7 @@ def main():
             worker = VideoReceiverWorker(camera, cfg)
             workers.append(worker)
             worker.start()
-        print("READY: three video and eight telemetry endpoints; start an eight-second rig", flush=True)
+        print(f"READY: three video and {len(endpoints)} telemetry endpoints; start an eight-second rig", flush=True)
         deadline = time.monotonic() + args.timeout
         while time.monotonic() < deadline:
             for name, data in inputs.read():
@@ -65,14 +70,15 @@ def main():
                         if h.message_type != kind:
                             raise ValueError("wrong stream type")
                         values = decoder(payload)
-                    period = 40_000_000 if expected[name] == args.expected_sim_duration * 25 else 8_000_000
+                    period = periods[name]
                     if h.rtp_timestamp != clock.ticks_for_ns(h.sim_time_ns):
                         raise ValueError("RTP/capture clock disagreement")
                     if name in previous:
                         seq, stamp = previous[name]
                         if h.seq != seq + 1 or h.sim_time_ns != stamp + period:
                             errors[name + ":sequence_or_cadence"] += 1
-                    elif h.seq != (1 if name == "gimbal_state" else 0) or h.sim_time_ns != period:
+                    elif (h.seq != (1 if name in ("gimbal_state", "sensor_geometry") else 0)
+                          or h.sim_time_ns != (8_000_000 if name == "sensor_geometry" else period)):
                         errors[name + ":missed_start"] += 1
                     previous[name] = (h.seq, h.sim_time_ns)
                     counts[name] += 1

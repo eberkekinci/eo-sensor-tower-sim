@@ -7,7 +7,7 @@ from typing import Iterable
 
 from ..protocol import (
     COMMAND_MOVE, KIND_LRF, CommandProtocolBase, CommandRequest, Datagram,
-    ProtocolError, TelemetryProtocolBase, TelemetryRecord,
+    LrfValues, ProtocolError, TelemetryProtocolBase, TelemetryRecord,
 )
 
 VERSION = 1
@@ -55,6 +55,15 @@ class TimestampedLrfProtocol(TelemetryProtocolBase):
             return (Datagram(encode_lrf(LrfPacket(record.seq, record.sim_time_ns,
                                                   values.range_m, values.in_configured_range))),)
         return super().encode(record)
+
+    def decode(self, datagram: bytes, channel: str) -> TelemetryRecord | None:
+        """The paired client half: ELRF on the LRF channel, EOT1 everywhere else."""
+        if channel == "lrf_range":
+            packet = decode_lrf(datagram)
+            # ELRF carries no RTP timestamp; 0 marks it as not transmitted.
+            return TelemetryRecord(KIND_LRF, "lrf_range", packet.seq, packet.sim_time_ns, 0,
+                                   LrfValues(packet.range_m, packet.in_configured_range))
+        return super().decode(datagram, channel)
 
 
 def encode_rate_command(seq: int, pan_rate_rad_s: float, tilt_rate_rad_s: float) -> bytes:

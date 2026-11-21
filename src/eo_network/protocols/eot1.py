@@ -11,14 +11,22 @@ from ..protocol import (
     KIND_GIMBAL_STATE,
     KIND_IMU,
     KIND_LRF,
+    KIND_SENSOR_GEOMETRY,
     COMMAND_CENTER,
     COMMAND_FOV,
     COMMAND_MOVE,
     COMMAND_STOP,
     CommandProtocolBase,
+    CameraMetadataValues,
     CommandRequest,
     Datagram,
+    EncoderValues,
+    GeometryFrameValues,
+    GimbalStateValues,
+    ImuValues,
+    LrfValues,
     ProtocolError,
+    SensorGeometryValues,
     TelemetryProtocolBase,
     TelemetryRecord,
 )
@@ -48,6 +56,19 @@ _IMU_MESSAGE_TYPES: Final = {
     "payload_imu": wire.MessageType.PAYLOAD_IMU,
     "vehicle_imu": wire.MessageType.VEHICLE_IMU,
 }
+
+#: Decoding: message type -> (record kind, stream) for the self-describing types.
+_DECODED_STREAMS: Final = {
+    wire.MessageType.PAYLOAD_IMU: (KIND_IMU, "payload_imu"),
+    wire.MessageType.VEHICLE_IMU: (KIND_IMU, "vehicle_imu"),
+    wire.MessageType.PAN_TILT_STATE: (KIND_ENCODER, "pan_tilt_state"),
+    wire.MessageType.LRF_RANGE: (KIND_LRF, "lrf_range"),
+    wire.MessageType.GIMBAL_STATE: (KIND_GIMBAL_STATE, "gimbal_state"),
+    wire.MessageType.SENSOR_GEOMETRY: (KIND_SENSOR_GEOMETRY, "sensor_geometry"),
+}
+_CAMERA_STREAMS: Final = ("cam1_rgb", "cam2_mono", "cam3_mono")
+_LIMIT_STATES: Final = {code: name for name, code in LIMIT_STATE_CODES.items()}
+_SAFETY_STATES: Final = {code: name for name, code in SAFETY_STATE_CODES.items()}
 
 _COMMAND_KINDS: Final = {
     wire.CommandKind.MOVE: COMMAND_MOVE,
@@ -124,6 +145,9 @@ class Eot1TelemetryProtocol(TelemetryProtocolBase):
                 width_px=values.width_px, height_px=values.height_px,
                 active_fov_rad=values.active_fov_rad, ssrc=values.ssrc,
                 payload_type=values.payload_type)
+        if record.kind == KIND_SENSOR_GEOMETRY:
+            return wire.MessageType.SENSOR_GEOMETRY, wire.encode_sensor_geometry(
+                values.version, values.frames)
         if record.kind == KIND_GIMBAL_STATE:
             return wire.MessageType.GIMBAL_STATE, wire.encode_gimbal_state(
                 pan_position_rad=values.pan_position_rad,
@@ -142,6 +166,53 @@ class Eot1TelemetryProtocol(TelemetryProtocolBase):
                 accepted_commands=values.accepted_commands,
                 rejected_commands=values.rejected_commands)
         raise ValueError(f"EOT1 has no encoding for record kind {record.kind!r}.")
+
+    def decode(self, datagram: bytes, channel: str) -> TelemetryRecord:
+        """Client side. EOT1 is self-describing, so `channel` is not needed."""
+        try:
+            header, payload = wire.decode(datagram)
+            message_type = header.message_type
+            if message_type is wire.MessageType.CAMERA_METADATA:
+                fields = wire.decode_camera_metadata(payload)
+                if not 1 <= fields["camera_id"] <= len(_CAMERA_STREAMS):
+                    raise wire.WireError("bad_camera_id", f"camera {fields['camera_id']} is not defined.")
+                kind, stream = KIND_CAMERA_METADATA, _CAMERA_STREAMS[fields["camera_id"] - 1]
+                values: Any = CameraMetadataValues(
+                    camera_id=fields["camera_id"], stream=stream,
+                    monochrome=fields["pixel_code"] == wire.PIXEL_CODE_YUYV422_MONO,
+                    width_px=fields["width_px"], height_px=fields["height_px"],
+                    active_fov_rad=fields["active_fov_rad"], ssrc=fields["ssrc"],
+                    payload_type=fields["payload_type"])
+            elif message_type in _DECODED_STREAMS:
+                kind, stream = _DECODED_STREAMS[message_type]
+                values = _decode_values(kind, payload)
+            else:
+                raise wire.WireError("wrong_message_type",
+                                     f"{message_type.name} is not a telemetry message.")
+        except wire.WireError as error:
+            raise ProtocolError(error.reason, error.detail) from None
+        return TelemetryRecord(kind=kind, stream=stream, seq=header.seq,
+                               sim_time_ns=header.sim_time_ns,
+                               rtp_timestamp=header.rtp_timestamp, values=values)
+
+
+def _decode_values(kind: str, payload: bytes) -> Any:
+    if kind == KIND_IMU:
+        fields = wire.decode_imu(payload)
+        return ImuValues(**{name: tuple(value) for name, value in fields.items()})
+    if kind == KIND_ENCODER:
+        return EncoderValues(**wire.decode_pan_tilt(payload))
+    if kind == KIND_LRF:
+        return LrfValues(**wire.decode_lrf(payload))
+    if kind == KIND_SENSOR_GEOMETRY:
+        fields = wire.decode_sensor_geometry(payload)
+        return SensorGeometryValues(fields["version"], tuple(
+            GeometryFrameValues(**frame) for frame in fields["frames"]))
+    fields = wire.decode_gimbal_state(payload)
+    fields["pan_limit_state"] = _LIMIT_STATES.get(fields["pan_limit_state"], "unknown")
+    fields["tilt_limit_state"] = _LIMIT_STATES.get(fields["tilt_limit_state"], "unknown")
+    fields["safety_state"] = _SAFETY_STATES.get(fields["safety_state"], "unknown")
+    return GimbalStateValues(**fields)
 
 
 class Eot1CommandProtocol(CommandProtocolBase):

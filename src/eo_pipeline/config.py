@@ -18,7 +18,7 @@ PIPELINE_FILE: Final = "config/pipeline.yaml"
 REQUIRED_STREAMS: Final = (
     "cam1_rgb", "cam2_mono", "cam3_mono",
     "payload_imu", "vehicle_imu", "pan_tilt_state",
-    "gimbal_state", "lrf_range",
+    "gimbal_state", "lrf_range", "sensor_geometry",
 )
 
 

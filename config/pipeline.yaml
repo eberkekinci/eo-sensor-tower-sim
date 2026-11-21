@@ -9,6 +9,7 @@ pipeline:
     vehicle_imu:    { capacity: 256, policy: drop_oldest }
     pan_tilt_state: { capacity: 256, policy: drop_oldest }
     gimbal_state:   { capacity: 256, policy: drop_oldest }
+    sensor_geometry: { capacity: 4,  policy: drop_oldest }
 
     lrf_range:      { capacity: 64,  policy: drop_oldest }
 

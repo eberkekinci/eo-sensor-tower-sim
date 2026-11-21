@@ -38,20 +38,24 @@ class PacingScoreTests(unittest.TestCase):
                 "paced_emitter_enabled: True\n"
                 "paced_emitter_joined_cleanly: True\n"
                 "paced_emitter_released_batches: 15000\n"
-                "paced_emitter_released_samples: 72000\n"
+                "paced_emitter_released_samples: 72120\n"
                 "paced_emitter_dropped_batches: 0\n"
                 "paced_emitter_invalidated: False\n"
                 "paced_emitter_min_release_interval_ms: 6.005000\n"
                 "paced_emitter_stacked_pairs: 0\n", encoding="utf-8")
             (run / "webots.log").write_text("INFO: clean\n", encoding="utf-8")
             streams = ("cam1_rgb", "cam2_mono", "cam3_mono", "lrf_range",
-                       "payload_imu", "vehicle_imu", "pan_tilt_state", "gimbal_state")
+                       "payload_imu", "vehicle_imu", "pan_tilt_state", "gimbal_state",
+                       "sensor_geometry")
+            counts = {stream: (120 if stream == "sensor_geometry" else
+                               3000 if stream.startswith("cam") or stream == "lrf_range" else 15000)
+                      for stream in streams}
             with (operator / "queue_stats.csv").open("w", newline="", encoding="utf-8") as file:
                 writer = csv.DictWriter(file, fieldnames=("stream", "published", "delivered",
                               "consumed", "dropped_oldest", "consumer_errors"))
                 writer.writeheader()
                 for stream in streams:
-                    count = 3000 if stream.startswith("cam") or stream == "lrf_range" else 15000
+                    count = counts[stream]
                     writer.writerow({"stream": stream, "published": count, "delivered": count,
                                      "consumed": count, "dropped_oldest": 0, "consumer_errors": 0})
             pacing = run / "pacing.csv"
@@ -66,9 +70,9 @@ class PacingScoreTests(unittest.TestCase):
                                          "lateness_ms": late})
             wire_streams = {
                 (f"{name}_metadata" if name.startswith("cam") else name): {
-                    "received": 3000 if name.startswith("cam") or name == "lrf_range" else 15000,
-                    "expected": 3000 if name.startswith("cam") or name == "lrf_range" else 15000,
-                    "min_kernel_arrival_interval_ms": 31.0 if name.startswith("cam") or name == "lrf_range" else 7.0,
+                    "received": counts[name], "expected": counts[name],
+                    "min_kernel_arrival_interval_ms": (1000.0 if name == "sensor_geometry" else 31.0
+                                                       if name.startswith("cam") or name == "lrf_range" else 7.0),
                     "stacked_pair_fraction": 0.0,
                     "sequence_gaps": 0, "missing_samples": 0, "malformed": 0,
                 } for name in streams}

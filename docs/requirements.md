@@ -40,7 +40,8 @@ Webots CI job or a Windows workstation confirms them.
 ### Example applications
 
 The manual console and optional OpenCV tracker live in example_apps/manual_control/
-and example_apps/tracker/. Both are external clients that demonstrate the public
+and example_apps/tracker/; the owner-approved operator station in
+example_apps/operator_station/ combines them without changing the tracker. Both are external clients that demonstrate the public
 interfaces and can be replaced with your own applications. OpenCV is optional;
 the base simulator and manual console do not require it. The tracker's appearance
 algorithm and UI behavior are preserved, as is the manual-console command.
@@ -65,6 +66,7 @@ checks separately.
 | Payload and vehicle full IMUs | Separate frames/devices, 8 ms / 125 Hz each |
 | Pan/tilt feedback and gimbal state | 8 ms / 125 Hz |
 | Scalar LRF | 40 ms / 25 Hz |
+| Sensor geometry (frame tree) | static; first step, then every 1 s |
 
 All cameras stream simultaneously without handover. Cameras 1/2 slew internally
 at 10°/s; metadata publishes actual intermediate horizontal FOV. Camera 3 stays
@@ -82,7 +84,10 @@ World axes are ENU; vehicle axes are forward/left/up. Camera local +X is forward
 and +Z is up. Pan about +Z is positive left; tilt about +Y is positive down.
 Pan zero is vehicle forward and tilt zero is horizontal. The parent order is
 vehicle → tower base → pan → tilt → sensor head. Payload sensors follow both
-joints; the vehicle IMU remains rigid to the vehicle. Preserve the device names
+joints; the vehicle IMU remains rigid to the vehicle. config/gimbal.yaml and
+config/sensors.yaml own the tower structure: the launcher writes it into the run's
+world, the scene Supervisor refuses a world that differs, and the simulator
+publishes the frame tree on sensor_geometry so clients never hard-code mounts. Preserve the device names
 in `src/eo_acquisition/device_table.py` and [frame definitions](frames.md).
 
 Operator pan is continuous and telemetry is unwrapped. Tilt remains ±60°.

@@ -22,11 +22,13 @@ own its endpoints. UDP sends have no acknowledgement of motor application.
 | out | lrf_range | 5712 | 25 Hz / EOT1 type 3 |
 | out | pan_tilt_state | 5713 | 125 Hz / EOT1 type 4 |
 | out | gimbal_state | 5714 | 125 Hz / EOT1 type 5 |
+| out | sensor_geometry | 5715 | every `period_s` (1 s) / EOT1 type 7 |
 | in | tracker input | 5820 | EOM2 by default; EOT1 in rate mode |
 | request/reply | manual | 5800 | OP1 requests and JSON status, loopback only |
 
 Samples start at 8 ms (125 Hz) or 40 ms (25 Hz). Acquisition/metadata streams
-start at sequence 0; gimbal_state starts at 1. Each output stream
+start at sequence 0; gimbal_state starts at 1. sensor_geometry starts at
+sequence 1 on the first step (8 ms) and repeats every `period_s` on the step grid. Each output stream
 has its own uint64 sequence; the camera metadata sequence counts source frames,
 not RTP packets. Dropped samples leave gaps. Measure cadence with differences of
 `sim_time_ns`; do not divide received count by wall duration. A new simulation
@@ -109,7 +111,7 @@ One datagram is one message. The 32-byte header is `!4sBBHQQII`:
 | 28 | uint32 | zlib/IEEE CRC32 of header with these four bytes zero + payload |
 
 Reject wrong magic/version/type, bad CRC, truncated/trailing data and wrong
-payload size. `wire.decode` validates framing; the type-specific decoder validates
+payload size (type 7 is variable length and validated by its own decoder). `wire.decode` validates framing; the type-specific decoder validates
 size. Neither generic decoder establishes semantic plausibility or freshness.
 Stream identity and control validation are additional checks.
 
@@ -120,7 +122,34 @@ Stream identity and control validation are additional checks.
 | 4 pan/tilt feedback | `!2d` | 16 / 48 |
 | 5 gimbal state | `!9d4BqII` | 92 / 124 |
 | 6 camera metadata | `!BBHHdIB` | 19 / 51 |
+| 7 sensor geometry | variable, below | 5 + frames / one datagram |
 | 16 command | `!BBH3d` | 28 / 60 |
+
+### Sensor geometry
+
+The tower's frame tree, so clients never hard-code mounts. It is built from
+config/gimbal.yaml and config/sensors.yaml, the same values the launcher writes
+into the world the simulator runs; change the structure there and every client
+that reads this stream follows. Payload (all big-endian):
+
+| Field | Type | Meaning |
+|---|---|---|
+| version | uint32 | CRC32 of the frame tree; changes whenever any frame changes |
+| count | uint8 | frames that follow, 1..64; parents precede children |
+| per frame: name, parent | uint8 length + ASCII | printable, 1..64 bytes each; frame names from [frames](frames-and-units.md) |
+| per frame: flags | uint8 | bit 0 set: revolute joint (axis follows); other bits must be 0 |
+| per frame: translation | 3 × float64 | metres, child origin in the parent frame |
+| per frame: rotation | 4 × float64 | unit quaternion x, y, z, w, parent to child |
+| per frame: axis | 3 × float64 | only when bit 0 is set: unit joint axis in the frame's axes |
+
+The shipped tree is tower_base ← vehicle, pan ← tower_base (joint +Z),
+tilt ← pan (joint +Y), sensor_head ← tilt, cam1_rgb/cam2_mono/cam3_mono/
+payload_imu/lrf_range ← sensor_head and vehicle_imu ← vehicle. A frame's pose in
+its parent is translation then rotation, then for a joint a rotation about its
+axis by the angle of the same name on pan_tilt_state (`pan`, `tilt`). Compose
+up the parents to relate any two frames; camera and LRF boresight is local +X.
+Decoders reject bad lengths, names, flags and non-finite values; the CRC covers
+the whole datagram as for every EOT1 message.
 
 ### IMUs, LRF and feedback
 

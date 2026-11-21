@@ -23,6 +23,7 @@ DECODERS = {
     "lrf_range": (wire.MessageType.LRF_RANGE, wire.decode_lrf),
     "pan_tilt_state": (wire.MessageType.PAN_TILT_STATE, wire.decode_pan_tilt),
     "gimbal_state": (wire.MessageType.GIMBAL_STATE, wire.decode_gimbal_state),
+    "sensor_geometry": (wire.MessageType.SENSOR_GEOMETRY, wire.decode_sensor_geometry),
 }
 
 

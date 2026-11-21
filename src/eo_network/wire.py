@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import struct
 import zlib
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ class MessageType(IntEnum):
     PAN_TILT_STATE = 4
     GIMBAL_STATE = 5
     CAMERA_METADATA = 6
+    SENSOR_GEOMETRY = 7
     COMMAND = 0x10
 
 
@@ -136,6 +138,16 @@ _CAMERA_META_STRUCT: Final = struct.Struct("!BBHHdIB")
 _GIMBAL_STATE_STRUCT: Final = struct.Struct("!9d4BqII")
 #: kind, camera id, then the three float fields. Unused fields are zero.
 _COMMAND_STRUCT: Final = struct.Struct("!BBH3d")
+#: Sensor geometry is variable length: a version and frame count, then per frame
+#: a length-prefixed ASCII name and parent, a flag byte, the translation and the
+#: x/y/z/w quaternion, and the joint axis only when the flag says the frame is a
+#: revolute joint.
+_GEOMETRY_HEADER_STRUCT: Final = struct.Struct("!IB")
+_GEOMETRY_POSE_STRUCT: Final = struct.Struct("!B3d4d")
+_GEOMETRY_AXIS_STRUCT: Final = struct.Struct("!3d")
+GEOMETRY_FLAG_JOINT: Final = 1 << 0
+GEOMETRY_MAX_FRAMES: Final = 64
+GEOMETRY_MAX_NAME_BYTES: Final = 64
 
 #: Wire codes for the pixel format a camera stream carries.
 PIXEL_CODE_YUYV422: Final = 1
@@ -243,6 +255,75 @@ def decode_gimbal_state(payload: bytes) -> dict[str, Any]:
     }
 
 
+def _geometry_name(name: str, label: str) -> bytes:
+    if not (name.isascii() and name.isprintable() and 0 < len(name) <= GEOMETRY_MAX_NAME_BYTES):
+        raise WireError("bad_frame_name",
+                        f"{label} {name!r} must be 1..{GEOMETRY_MAX_NAME_BYTES} printable ASCII bytes.")
+    return bytes([len(name)]) + name.encode("ascii")
+
+
+def encode_sensor_geometry(version: int, frames: Any) -> bytes:
+    """`frames` are objects with name, parent, translation_m, rotation_xyzw, joint_axis."""
+    frames = tuple(frames)
+    if not 0 < len(frames) <= GEOMETRY_MAX_FRAMES:
+        raise WireError("bad_frame_count",
+                        f"{len(frames)} frames; expected 1..{GEOMETRY_MAX_FRAMES}.")
+    payload = bytearray(_GEOMETRY_HEADER_STRUCT.pack(version & 0xFFFF_FFFF, len(frames)))
+    for frame in frames:
+        payload += _geometry_name(frame.name, "frame")
+        payload += _geometry_name(frame.parent, "parent of")
+        joint = frame.joint_axis is not None
+        payload += _GEOMETRY_POSE_STRUCT.pack(GEOMETRY_FLAG_JOINT if joint else 0,
+                                              *frame.translation_m, *frame.rotation_xyzw)
+        if joint:
+            payload += _GEOMETRY_AXIS_STRUCT.pack(*frame.joint_axis)
+    return bytes(payload)
+
+
+def _take(payload: bytes, offset: int, size: int) -> tuple[bytes, int]:
+    if offset + size > len(payload):
+        raise WireError("bad_payload_length",
+                        f"sensor_geometry payload ends at byte {len(payload)}, "
+                        f"needed {offset + size}.")
+    return payload[offset:offset + size], offset + size
+
+
+def decode_sensor_geometry(payload: bytes) -> dict[str, Any]:
+    """Structural decode; names, flags, finiteness and exact length are enforced."""
+    raw, offset = _take(payload, 0, _GEOMETRY_HEADER_STRUCT.size)
+    version, count = _GEOMETRY_HEADER_STRUCT.unpack(raw)
+    if not 0 < count <= GEOMETRY_MAX_FRAMES:
+        raise WireError("bad_frame_count", f"{count} frames; expected 1..{GEOMETRY_MAX_FRAMES}.")
+    frames = []
+    for _ in range(count):
+        names = []
+        for label in ("frame", "parent"):
+            raw, offset = _take(payload, offset, 1)
+            raw, offset = _take(payload, offset, raw[0])
+            if not raw or not raw.isascii() or not raw.decode("ascii").isprintable():
+                raise WireError("bad_frame_name", f"{label} name {raw!r} is not printable ASCII.")
+            names.append(raw.decode("ascii"))
+        raw, offset = _take(payload, offset, _GEOMETRY_POSE_STRUCT.size)
+        flags, *numbers = _GEOMETRY_POSE_STRUCT.unpack(raw)
+        if flags & ~GEOMETRY_FLAG_JOINT:
+            raise WireError("bad_frame_flags", f"undefined flag bits 0x{flags:02x}.")
+        axis = None
+        if flags & GEOMETRY_FLAG_JOINT:
+            raw, offset = _take(payload, offset, _GEOMETRY_AXIS_STRUCT.size)
+            axis = _GEOMETRY_AXIS_STRUCT.unpack(raw)
+            numbers += axis
+        if not all(map(math.isfinite, numbers)):
+            raise WireError("non_finite_geometry", f"frame {names[0]!r} has a non-finite value.")
+        frames.append({"name": names[0], "parent": names[1],
+                       "translation_m": tuple(numbers[0:3]),
+                       "rotation_xyzw": tuple(numbers[3:7]),
+                       "joint_axis": None if axis is None else tuple(axis)})
+    if offset != len(payload):
+        raise WireError("bad_payload_length",
+                        f"sensor_geometry has {len(payload) - offset} trailing bytes.")
+    return {"version": version, "frames": frames}
+
+
 def encode_command(kind: CommandKind, *, pan_rate_rad_s: float = 0.0,
                    tilt_rate_rad_s: float = 0.0, camera_id: int = 0,
                    fov_rad: float = 0.0) -> bytes:
@@ -271,8 +352,9 @@ def _unpack(layout: struct.Struct, payload: bytes, label: str) -> tuple[Any, ...
     return layout.unpack(payload)
 
 
-#: Payload size for each message type, for a receiver that wants to validate
-#: length before dispatching. Derived from the structs so it cannot drift.
+#: Payload size for each fixed-length message type, for a receiver that wants to
+#: validate length before dispatching. Derived from the structs so it cannot
+#: drift. SENSOR_GEOMETRY is variable length and absent here.
 PAYLOAD_BYTES: Final = {
     MessageType.PAYLOAD_IMU: _IMU_STRUCT.size,
     MessageType.VEHICLE_IMU: _IMU_STRUCT.size,

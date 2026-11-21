@@ -8,15 +8,15 @@ from eo_runtime.preflight import check_operation
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("setup", "build", "check", "run", "manual", "tracker"))
+    parser.add_argument("operation", choices=("setup", "build", "check", "run", "manual", "tracker", "station"))
     parser.add_argument("example", nargs="?")
-    parser.add_argument("--config", type=Path, help="Tracker configuration path.")
+    parser.add_argument("--config", type=Path, help="Tracker configuration path (tracker and station).")
     parser.add_argument("--timing-profile", choices=("baseline_25fps", "camera_50fps"), default="baseline_25fps")
     args = parser.parse_args()
     if args.example and args.operation != "run":
         parser.error("Only run accepts an example name")
-    if args.config and args.operation != "tracker":
-        parser.error("--config is for tracker preflight")
+    if args.config and args.operation not in ("tracker", "station"):
+        parser.error("--config is for tracker and station preflight")
     try:
         result = check_operation(project_root(), args.operation, args.example, args.config, args.timing_profile)
     except (ValueError, OSError, RuntimeError, KeyError, TypeError, yaml.YAMLError, subprocess.SubprocessError) as error:
