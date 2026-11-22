@@ -104,8 +104,10 @@ docs/agent_guides/current_state.md
 docs/reference/track-controller.md
 docs/how-to/custom-controller.md
 
-# Tracking debug recording: files, truth timing rule and performance evidence.
+# Tracking debug recording and the offline analyser: files, truth timing rule,
+# checks and performance evidence; the record-analyse-read how-to.
 docs/reference/tracking-debug.md
+docs/how-to/debug-tracking.md
 
 # Cross-platform support: line-ending policy and the Windows CI workflow.
 .gitattributes

@@ -35,6 +35,20 @@ fails there, before Webots starts. The tower constructs it again at startup and
 reports the class as `module:Class` in its startup line, the OP1 status field
 `controller` and the manual console's ERROR row.
 
+For one run, the launcher can choose another controller without editing the
+configuration:
+
+```shell
+python scripts/run_example.py single_drone --track-controller eo_tracking.example_controller:ProportionalController --track-controller-settings config/controllers/example_proportional.json
+```
+
+`--track-controller` takes `pid` or `module:Class`; a class other than the
+configured one needs `--track-controller-settings` (a JSON file, relative to the
+current directory or absolute). The preflight checks the choice before Webots
+starts, the tower receives it through `EO_TRACK_CONTROLLER` and
+`EO_TRACK_CONTROLLER_SETTINGS`, and the launcher's `run.json` records it under
+`track_controller` with its source.
+
 ## Base class
 
 ```python
@@ -151,10 +165,31 @@ compensation and offset before the deadband (rad), the raw, shaped and final
 joint rates (rad/s) and a deadband flag, then a saturation flag (flags are 1.0 or
 0.0). Diagnostics are read only in debug runs.
 
-`loop_model()` may return linear gains and filter constants for offline analysis.
-The default PID returns `type`, `step_s`, `kp`, `ki`, `kd`,
-`integral_limit_rad_s`, `derivative_filter_s`, `feedforward_filter_s`,
-`max_rate_rad_s`, `max_acceleration_rad_s2` and `deadband_px`.
+The [tracking analyser](tracking-debug.md#analysis) uses three diagnostic names
+when a controller provides them: `error_pan`/`error_tilt` (the error it acted on,
+rad, for `controller.compensation_error`), `saturated` (1.0/0.0, for
+`controller.saturation`) and `deadband_pan`/`deadband_tilt` (1.0/0.0 inside the
+deadband, for `controller.deadband_limit_cycle`). Other names are recorded but
+not interpreted.
+
+### Loop model
+
+`loop_model()` returns None or a mapping the tower records in the debug
+`run.json` at startup, after `eo_tracking.controller.validate_loop_model` checks
+it (a failure is recorded as `loop_model_error`, never raised into the tower).
+Both types describe, per axis, the map from the bearing error e (rad, image
+angles after compensation and offset) to the demanded bearing rate u (rad/s),
+sampled every `step_s`. A stabilising controller pushes against the error, so its
+DC sign is negative.
+
+| `type` | Keys | Meaning |
+|---|---|---|
+| `pid` | `step_s`, `kp`, `ki`, `kd` (pan, tilt pairs), `derivative_filter_s`; optional `integral_limit_rad_s`, `feedforward_filter_s`, `max_rate_rad_s`, `max_acceleration_rad_s2`, `deadband_px` | u = -(kp e + I + kd D), I[n] = I[n-1] + ki e[n] step_s, D[n] = D[n-1] + a((e[n] - e[n-1])/step_s - D[n-1]), a = step_s/(derivative_filter_s + step_s) |
+| `linear` | `step_s`, `axes`: two objects with `num` and `den` | sum(den[j] u[n-j]) = sum(num[i] e[n-i]), powers of z^-1, den[0] != 0, at most 32 coefficients each |
+
+The default PID returns the `pid` type with all optional keys. The analyser uses
+the model for the loop findings and the deadband for the deadband check; runs
+recorded before the model existed rebuild the controller offline from `run.json`.
 
 ## Shipped controllers
 

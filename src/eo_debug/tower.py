@@ -237,7 +237,9 @@ def tower_identity(*, operator: Any, geometry: Any, timing_profile: str, step_s:
                    example: str, results_dir: Path) -> dict[str, Any]:
     """The run.json identity: what the analyser needs to interpret the recording."""
     from eo_debug import TRUTH_TIMING_RULE
+    from eo_tracking.controller import describe_loop_model
     setup = getattr(operator.controller, "setup", None)
+    loop_model, loop_model_error = describe_loop_model(operator.controller)
     return {
         "example": example,
         "results_dir": str(results_dir),
@@ -245,6 +247,8 @@ def tower_identity(*, operator: Any, geometry: Any, timing_profile: str, step_s:
         "step_s": step_s,
         "controller": operator.controller_name,
         "controller_settings": dict(setup.settings) if setup is not None else None,
+        "loop_model": loop_model,
+        "loop_model_error": loop_model_error,
         "tracking_config": _plain(operator.tracking_config),
         "camera_models": {str(camera_id): _plain(model)
                           for camera_id, model in operator.camera_models.items()},

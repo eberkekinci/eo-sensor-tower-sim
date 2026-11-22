@@ -101,5 +101,5 @@ receiver, then Ctrl+C in the launcher; preserve partial outputs and use `_02`
 paths for the retry. No config changes in this recipe need restoration.
 [First-run recovery](../getting-started/first-run.md#locate-results-retry-and-clean-up)
 and [troubleshooting](../troubleshooting.md) cover missing files/data or port owners.
-Ground-truth tracking-error reporting remains deferred; `--debug-tracking` records
-the inputs it will need ([tracking debug](../reference/tracking-debug.md)).
+For ground-truth tracking error, record with `--debug-tracking` and analyse the run
+([debug tracking](debug-tracking.md)).

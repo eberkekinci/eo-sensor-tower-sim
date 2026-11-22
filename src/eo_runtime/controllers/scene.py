@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import itertools
 import math
 import os
 import sys
@@ -111,16 +112,23 @@ class SceneSupervisor(Supervisor):
         self.sensor_head = tower.getFromProtoDef("SENSOR_HEAD") if tower is not None else None
         if tower is not None:
             self._verify_tower_geometry(tower)
-        # The first five fixed SUMO slots are the model-diversity acceptance set.
-        # Other examples have no such DEFs and retain their truth layout.
+        # Every SUMO pool slot a car can occupy. Webots' SUMO interface registers
+        # only the first maxVehicles SUMO_VEHICLE<i> slots (sumo_supervisor
+        # get_initial_vehicles) and never creates more once that limit is reached,
+        # so higher slots never move: they stay parked at x = 10000 m. A slot the
+        # interface frees is parked there too until reused. Reading the others
+        # would cost a Supervisor message per slot and step for nothing (moving_cars
+        # has no per-step headroom). Other examples have no such DEFs and retain
+        # their truth layout.
+        limit = self._sumo_vehicle_limit()
         self.traffic_nodes = []
-        for index in range(5):
+        for index in itertools.count():
             node = self.getFromDef(f"SUMO_VEHICLE{index}")
-            if node is None:
+            if node is None or (limit is not None and index >= limit):
                 break
             self.traffic_nodes.append((index, node))
         self.pedestrian_nodes = []
-        for index in range(6):
+        for index in itertools.count():
             node = self.getFromDef(f"EO_PEDESTRIAN{index}")
             if node is None:
                 break
@@ -147,6 +155,16 @@ class SceneSupervisor(Supervisor):
         if os.environ.get("EO_SCENE_TRUTH", "0").strip() == "1":
             self._open_truth_log()
 
+
+    def _sumo_vehicle_limit(self) -> int | None:
+        """The world's SumoInterface maxVehicles (the launcher writes it from the
+        scenario's traffic.max_vehicles), or None without a SumoInterface."""
+        children = self.getRoot().getField("children")
+        for i in range(children.getCount()):
+            node = children.getMFNode(i)
+            if node is not None and node.getTypeName() == "SumoInterface":
+                return int(node.getField("maxVehicles").getSFInt32())
+        return None
 
     def _verify_tower_geometry(self, tower) -> None:
         """The scene must be the structure the simulator publishes (config owns it).
@@ -181,7 +199,8 @@ class SceneSupervisor(Supervisor):
             [label for label, _ in self.truth_pose_nodes],
             [member.member_id for member in self.fleet.members],
             [index for index, _ in self.traffic_nodes],
-            [index for index, _ in self.pedestrian_nodes])
+            [index for index, _ in self.pedestrian_nodes],
+            readback_ids=[member.member_id for member in self.fleet.members])
         capacity, timeout = load_logging_bounds(PROJECT_ROOT)
         self.truth_file = RecordLog(RESULTS_DIR / "ground_truth.csv", fields, formats,
                                     capacity=capacity, join_timeout_s=timeout)
@@ -192,8 +211,51 @@ class SceneSupervisor(Supervisor):
         # the two requests bit for bit. The vehicle and sensor head keep the direct
         # requests: the tracked pose of the sensor head, at the end of the pan/tilt
         # joint chain, does not follow the physics (it stays at its initial pose).
+        # Fleet members get a tracked readback next to their commanded pose: it
+        # ties the readback timing (cars, pedestrians) to the commanded pose's,
+        # which camera images measure (tools/validation/check_truth_alignment.py).
         for _, node in (*self.traffic_nodes, *self.pedestrian_nodes):
             node.enablePoseTracking(self.time_step_ms)
+        # Planar truth (x, y, z, yaw) needs 5 of the tracked pose's 16 values. The
+        # Python Node.getPose builds a 16-element list per call (about 13 us); with
+        # every SUMO slot recorded that was 0.4 ms per step, enough to stop
+        # moving_cars catching up after its camera render steps. Read the 5 values
+        # straight from the pose the controller library already holds (no request).
+        from controller.wb import wb
+        self._get_pose = wb.wb_supervisor_node_get_pose
+        self._planar_refs = [node._ref for _, node in (*self.traffic_nodes, *self.pedestrian_nodes)]
+        for _, node, *_ in self.nodes:
+            node.enablePoseTracking(self.time_step_ms)
+        self._write_truth_targets()
+
+    def _write_truth_targets(self) -> None:
+        """truth_targets.json: each truth target's collision-shape box (startup only)."""
+        from eo_debug import target_extent as te
+        entries = [(member.member_id, "fleet", te.POSE_YAW_PITCH_BANK, node)
+                   for member, node, *_ in self.nodes]
+        entries += [(f"sumo_vehicle{index}", "traffic", te.POSE_YAW, node)
+                    for index, node in self.traffic_nodes]
+        entries += [(f"pedestrian{index}", "pedestrian", te.POSE_YAW, node)
+                    for index, node in self.pedestrian_nodes]
+        records = []
+        for target_id, target_class, pose, node in entries:
+            try:
+                records.append(te.target_record(target_id, target_class, pose, node))
+            except Exception as error:  # report, never stop the scene over a size
+                records.append({"id": target_id, "class": target_class, "pose": pose,
+                                "type": node.getTypeName(), "bounds_min_m": None,
+                                "bounds_max_m": None, "error": f"{type(error).__name__}: {error}"})
+        te.write_truth_targets(RESULTS_DIR / te.FILE_NAME, records)
+
+    def _planar_poses(self):
+        """((x, y, z), (r00, r10)) of every tracked car and pedestrian: truth_values
+        needs only the position and r00, r10 for the yaw."""
+        get = self._get_pose
+        poses = []
+        for ref in self._planar_refs:
+            p = get(ref, None)
+            poses.append(((p[3], p[7], p[11]), (p[0], p[4])))
+        return poses
 
     @staticmethod
     def _tracked_pose(node):
@@ -214,6 +276,8 @@ class SceneSupervisor(Supervisor):
             # placement, traffic and pedestrians after it, as before.
             poses = [(node.getPosition(), node.getOrientation())
                      for _, node in self.truth_pose_nodes]
+            # The pose the last step left, before this step's placement is queued.
+            readbacks = [self._tracked_pose(node) for _, node, *_ in self.nodes]
             states = []
         for member, node, translation, rotation in self.nodes:
             state = member.state_at(now)
@@ -227,10 +291,9 @@ class SceneSupervisor(Supervisor):
             if truth:
                 states.append(state)
         if truth:
-            truth(truth_values(
-                now, poses, states,
-                [self._tracked_pose(node) for _, node in self.traffic_nodes],
-                [self._tracked_pose(node) for _, node in self.pedestrian_nodes]))
+            planar = self._planar_poses()
+            split = len(self.traffic_nodes)
+            truth(truth_values(now, poses, states, planar[:split], planar[split:], readbacks))
 
     def run(self) -> None:
         enable_high_resolution_timer()  # 1 ms Windows timer for the wall pacer; no-op elsewhere
@@ -279,6 +342,7 @@ class SceneSupervisor(Supervisor):
         self._report(invalidated)
 
     def _report(self, invalidated: RunInvalidated | None) -> None:
+        truth = None
         if self.truth_file is not None:
             truth = self.truth_file.close()
             if not truth["complete"]:
@@ -299,6 +363,10 @@ class SceneSupervisor(Supervisor):
         if self.pacer is not None:
             summary = self.pacer.summary()
             lines += [f"{key}: {value}" for key, value in sorted(summary.items())]
+        if truth is not None:
+            # The tracking analyser requires this: every queued truth row was written.
+            lines += [f"ground_truth_rows: {truth['rows_written']}",
+                      f"ground_truth_complete: {str(truth['complete']).lower()}"]
         if invalidated is not None:
             lines.append(f"INVALIDATED: {invalidated}")
         # This scene is NOT a scored run. Say so in the artifact itself so a

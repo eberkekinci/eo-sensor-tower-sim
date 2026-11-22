@@ -31,7 +31,8 @@ controls also need a visual check in Webots.
 Status distinguishes commanded/measured rates, metadata freshness, authority,
 offsets and warnings. `target_deg` is a transient Manual nudge destination and
 usually null during tracking/centering; it is not tracking-error telemetry.
-No ground-truth tracking-error reporting is implemented. See
+Ground-truth tracking error is not live telemetry; it comes from the offline
+[tracking analyser](../how-to/debug-tracking.md). See
 [status fields](../reference/protocols.md#op1-manual-requests-and-status).
 
 Q or Ctrl+C sends all-stop and restores the terminal, leaving the rig independent.

@@ -55,11 +55,17 @@ def rz(angle):
     return [c, -s, 0., s, c, 0., 0., 0., 1.]
 
 
-def synthetic_run(directory, target_offset, head_offset, seed=5):
-    """Truth, tower steps and camera-1 detections with known row offsets."""
+def synthetic_run(directory, target_offset, head_offset, seed=5, readback_offset=None):
+    """Truth, tower steps and camera-1 detections with known row offsets.
+
+    With `readback_offset`, the target's readback columns at row k hold its
+    commanded pose from row k + readback_offset, 0.6 mm low (one step of gravity).
+    """
     run = directory / "run"
     (run / "operator/tracking_debug").mkdir(parents=True)
-    fields, _ = truth_layout(["vehicle", "sensor_head"], [cta.MEMBER], [], [])
+    readback_ids = [cta.MEMBER] if readback_offset is not None else []
+    fields, _ = truth_layout(["vehicle", "sensor_head"], [cta.MEMBER], [], [],
+                             readback_ids=readback_ids)
     steps_count = round(66 / STEP)
 
     def pan_at(k):  # pan sweep 61..65 s, still elsewhere
@@ -76,8 +82,12 @@ def synthetic_run(directory, target_offset, head_offset, seed=5):
         writer.writerow(fields)
         for k in range(steps_count):
             position, yaw, speed = target_at(k)
+            readback = []
+            if readback_offset is not None:
+                (x, y, z), shown_yaw, _ = target_at(max(k + readback_offset, 0))
+                readback = [x, y, z - 0.0006, *rz(math.radians(shown_yaw))]
             writer.writerow([k * STEP, 0., 0., 0., *IDENTITY, 0., 0., 0.9, *rz(pan_at(k)),
-                             *position, yaw, 0., 0., speed, math.hypot(*position)])
+                             *position, yaw, 0., 0., speed, math.hypot(*position), *readback])
     with (run / "operator/tracking_debug/steps.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(["sim_time_s", "pan_rad", "tilt_rad", "measured_pan_rate_rad_s",
@@ -119,6 +129,33 @@ class Analysis(unittest.TestCase):
         self.assertTrue(report["rule"]["consistent"])
         self.assertEqual(report["rule"]["matches_recorded_rule"],
                          (TRUTH_TARGET_ROW_OFFSET_STEPS, TRUTH_POSE_ROW_OFFSET_STEPS) == (-1, 0))
+        self.assertIsNone(report["readback"])          # older runs have no readback columns
+        self.assertIsNone(report["rule"]["readback_target_offset_steps"])
+
+    def test_readback_offset_carries_the_image_rule_to_readback_classes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            synthetic_run(directory, target_offset=-1, head_offset=0, readback_offset=-1)
+            report = cta.analyse(directory)
+        readback = report["readback"]
+        self.assertTrue(readback["matched"])
+        self.assertEqual(readback["best_offset"], -1)
+        best = readback["offsets"]["-1"]
+        self.assertAlmostEqual(best["vertical_mean_mm"], -0.6, delta=0.01)
+        self.assertLess(best["rotation_max_mrad"], 0.01)
+        self.assertGreater(readback["offsets"]["0"]["position_rms_mm"],
+                           0.5 * readback["median_step_motion_mm"])
+        # Frame k shows commanded row k-1 = readback row k: readback classes use offset 0.
+        self.assertEqual(report["rule"]["readback_target_offset_steps"], 0)
+
+    def test_readback_lagging_further_gives_a_positive_offset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            synthetic_run(directory, target_offset=-1, head_offset=0, readback_offset=-2)
+            report = cta.analyse(directory)
+        self.assertEqual(report["readback"]["best_offset"], -2)
+        self.assertEqual(report["rule"]["readback_target_offset_steps"], 1)
+        self.assertFalse(report["rule"]["matches_recorded_readback_rule"])
 
     def test_detects_a_different_offset(self):
         with tempfile.TemporaryDirectory() as tmp:

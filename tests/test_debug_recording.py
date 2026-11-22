@@ -114,8 +114,11 @@ class RecordLogTests(unittest.TestCase):
             make_log(self.dir / 'x.csv', ('a', 'b'), ('.3f',))
 
 
-def old_truth_text(now, poses, members, traffic, pedestrians, pose_labels):
-    """The pre-refactor scene `_fly` formatting (f-strings + DictWriter), as reference."""
+def old_truth_text(now, poses, members, traffic, pedestrians, pose_labels, readbacks=()):
+    """The pre-refactor scene `_fly` formatting (f-strings + DictWriter), as reference.
+
+    `readbacks` (member id, pose): fleet readback columns, in the pose-label format.
+    """
     row = {"sim_time_s": f"{now:.6f}"}
     for label, (position, orientation) in zip(pose_labels, poses):
         for axis, value in zip(("x", "y", "z"), position):
@@ -131,6 +134,11 @@ def old_truth_text(now, poses, members, traffic, pedestrians, pose_labels):
         row[f"{member_id}_speed_m_s"] = f"{state.speed_m_s:.4f}"
         row[f"{member_id}_slant_range_m"] = (
             f"{math.sqrt(sum(value*value for value in state.position_m)):.4f}")
+    for member_id, (position, orientation) in readbacks:
+        for axis, value in zip(("x", "y", "z"), position):
+            row[f"{member_id}_readback_{axis}_m"] = f"{value:.9f}"
+        for index, value in enumerate(orientation):
+            row[f"{member_id}_readback_r{index//3}c{index%3}"] = f"{value:.12f}"
     for prefix, items in (("sumo_vehicle", traffic), ("pedestrian", pedestrians)):
         for index, (position, orientation) in items:
             for axis, value in zip(("x", "y", "z"), position):
@@ -141,13 +149,16 @@ def old_truth_text(now, poses, members, traffic, pedestrians, pose_labels):
 
 
 class GroundTruthFormat(unittest.TestCase):
-    def check(self, pose_labels, n_members, n_traffic, n_pedestrians, steps=40, seed=1):
+    def check(self, pose_labels, n_members, n_traffic, n_pedestrians, steps=40, seed=1,
+              readback=False):
         rng = random.Random(seed)
         value = lambda: rng.choice([rng.uniform(-3000, 3000), rng.uniform(-1, 1) * 1e-7, -0.0, 0.0,
                                     rng.uniform(-1, 1), 12345.678901234567])
         member_ids = [f"drone{i}" for i in range(n_members)]
         traffic_idx, pedestrian_idx = list(range(n_traffic)), list(range(3, 3 + n_pedestrians))
-        fields, formats = truth_layout(pose_labels, member_ids, traffic_idx, pedestrian_idx)
+        readback_ids = member_ids if readback else []
+        fields, formats = truth_layout(pose_labels, member_ids, traffic_idx, pedestrian_idx,
+                                       readback_ids=readback_ids)
         with tempfile.TemporaryDirectory() as tmp:
             log = RecordLog(Path(tmp) / 'ground_truth.csv', fields, formats,
                             capacity=4096, join_timeout_s=5.)
@@ -163,10 +174,13 @@ class GroundTruthFormat(unittest.TestCase):
                                            speed_m_s=abs(value())) for _ in member_ids]
                 traffic = [pose() for _ in traffic_idx]
                 pedestrians = [pose() for _ in pedestrian_idx]
+                readbacks = [pose() for _ in readback_ids]
                 writer.writerow(old_truth_text(now, poses, list(zip(member_ids, members)),
                                                list(zip(traffic_idx, traffic)),
-                                               list(zip(pedestrian_idx, pedestrians)), pose_labels))
-                log.append(truth_values(now, poses, members, traffic, pedestrians))
+                                               list(zip(pedestrian_idx, pedestrians)), pose_labels,
+                                               list(zip(readback_ids, readbacks))))
+                planar = lambda items: [(p, (o[0], o[3])) for p, o in items]
+                log.append(truth_values(now, poses, members, planar(traffic), planar(pedestrians), readbacks))
             self.assertTrue(log.close()['complete'])
             self.assertEqual(log.path.read_bytes(), reference.getvalue().encode('utf-8'))
 
@@ -175,6 +189,12 @@ class GroundTruthFormat(unittest.TestCase):
 
     def test_byte_identical_with_traffic_pedestrians_and_no_vehicle(self):
         self.check(['sensor_head'], 2, 3, 2, seed=7)
+
+    def test_fleet_readback_columns_follow_the_members(self):
+        self.check(['vehicle', 'sensor_head'], 2, 3, 2, seed=11, readback=True)
+        fields, _ = truth_layout(['sensor_head'], ['d0'], [0], [], readback_ids=['d0'])
+        self.assertEqual(fields.index('d0_readback_x_m'), fields.index('d0_slant_range_m') + 1)
+        self.assertLess(fields.index('d0_readback_r2c2'), fields.index('sumo_vehicle0_x_m'))
 
 
 class Recording:
@@ -286,6 +306,9 @@ class TowerRecording(unittest.TestCase):
         self.assertEqual(document['controller_settings']['kp'], [8.0, 8.0])
         self.assertEqual(document['diagnostic_fields'], list(TrackingPid.DIAGNOSTIC_FIELDS))
         self.assertIn('max_rate_rad_s', document['motors']['pan'])
+        self.assertEqual(document['loop_model']['type'], 'pid')
+        self.assertEqual(document['loop_model']['kp'], [8.0, 8.0])
+        self.assertIsNone(document['loop_model_error'])
         self.assertTrue(document['recording']['complete'])
         for stats in document['recording']['recorders'].values():
             self.assertEqual(stats['dropped'], 0)

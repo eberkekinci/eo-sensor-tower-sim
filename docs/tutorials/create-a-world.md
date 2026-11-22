@@ -120,7 +120,7 @@ readbacks, exact acquisition counts, bounded empty queues, clean emitter/network
 shutdown, no warnings and no pacing invalidation. It compares the **current**
 scenario to the run; save your edited YAML alongside evidence before further
 edits. It is not a long pacing gate, independent dynamics check or tracking-error
-score. Ground-truth tracking-error reporting remains deferred.
+score; for tracking error use the [tracking analyser](../how-to/debug-tracking.md).
 
 Files under the run directory: `ground_truth.csv`, `scene_summary.txt`,
 `pacing.csv`, `run.json`, `webots.log`, and `operator/{queue_stats.csv,
@@ -223,9 +223,17 @@ yaw/pitch/bank degrees and speed_m_s are the analytic poses/derivatives the
 Supervisor **commands at that timestamp**, not independently measured flight
 dynamics. `<id>_slant_range_m` currently means distance from world origin to the
 commanded target, not from moving vehicle/head and not LRF or tracking error.
-Retain that existing column meaning. City xyz/yaw are Supervisor readbacks of
-SUMO slots 0..4 and pedestrians 0..5. Inactive car slots can be ~10 km away;
-filter them before interpreting active motion. Six-decimal positions have up to
-0.5 micrometre rounding; truth has no independent wire sequence. Camera capture
-at a step can precede that step's Supervisor pose write; do not call a CSV/image
-join a calibrated latency or tracking-error measurement.
+Retain that existing column meaning. `<id>_readback_*` (position and r0c0..r2c2)
+is each fleet target's pose-tracked readback, the pose Webots reports after the
+step. City xyz/yaw are pose-tracked readbacks of SUMO slots 0..maxVehicles-1
+(the world's SumoInterface; Webots' SUMO interface never moves higher slots) and
+pedestrians 0..5. A free car slot is parked at x = 10000 m; filter it before
+interpreting active motion. Six-decimal positions have up to 0.5 micrometre
+rounding; truth has no independent wire sequence.
+
+Which truth row a camera frame shows is the measured
+[truth timing rule](../reference/tracking-debug.md#truth-timing-rule): commanded
+target rows lag one step, readbacks (vehicle, sensor head, cars, pedestrians) do
+not. With truth on, the scene also writes `truth_targets.json` (each target's
+size) and adds `ground_truth_rows` and `ground_truth_complete` to
+`scene_summary.txt`; see [tracking debug](../reference/tracking-debug.md#truth-files).

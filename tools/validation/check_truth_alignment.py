@@ -25,6 +25,15 @@ depend on its heading. Residuals are therefore compared after removing one mean
 per truth-heading group; within a heading, moving and hovering frames decide the
 offset. `--analyse <dir>` re-runs the analysis on an existing output directory.
 
+City cars and pedestrians are recorded as pose-tracked readbacks (the pose
+Webots reports after a step), the drone as its commanded pose. The scene also
+records the drone's readback, and the check finds the offset j at which readback
+row k equals commanded row k+j while the drone moves. Frame k then shows readback
+row k + (target offset - j): the rule for the readback classes follows from the
+image-measured drone rule without imaging cars, which the city scene makes
+unreliable (cars move along the line of sight, queue beside the tower and do not
+fit camera 3's view).
+
 Usage:
   python tools/validation/check_truth_alignment.py --output outputs/<new_dir>
   python tools/validation/check_truth_alignment.py --analyse outputs/<dir>
@@ -367,6 +376,7 @@ def analyse(output: Path) -> dict:
                                              "gate_px": GATE_PX[camera_id],
                                              "rejected_outside_gate": rejected}
     report["head_vs_encoder"] = head_report(truth, matrix, steps)
+    report["readback"] = readback_report(truth, matrix, vector)
     report["rule"] = choose_rule(report)
     return report
 
@@ -429,17 +439,79 @@ def head_report(truth, matrix, steps) -> dict:
     return out
 
 
+def readback_report(truth, matrix, vector) -> dict | None:
+    """The target's tracked readback at row k against its commanded pose at row k+j.
+
+    Cars and pedestrians are recorded as tracked readbacks, the pose Webots
+    reports after a step; the drone is recorded as its commanded pose. Camera
+    images measure the commanded pose's offset; the offset j at which readback
+    row k equals commanded row k+j carries it over to the readback classes.
+    Hovering steps fit every offset, so only moving steps count.
+    """
+    from eo_debug.analysis.truth import rotation_vector, ypr_matrix
+    readback = f"{MEMBER}_readback"
+    first = truth[min(truth)]
+    if f"{readback}_x_m" not in first:
+        return None
+    keys = [k for k in sorted(truth) if k >= 1 and all(k + j in truth for j in OFFSETS)
+            and float(truth[k][f"{MEMBER}_speed_m_s"]) > 0.1]
+    if len(keys) < 20:
+        return {"steps": len(keys), "note": "too few moving steps"}
+    step_motion = np.array([np.linalg.norm(vector(truth[k], MEMBER) - vector(truth[k - 1], MEMBER))
+                            for k in keys])
+    measured = np.array([vector(truth[k], readback) for k in keys])
+    measured_r = np.array([matrix(truth[k], readback) for k in keys])
+    out = {"moving_steps": len(keys),
+           "median_step_motion_mm": round(float(np.median(step_motion)) * 1e3, 4), "offsets": {}}
+    for j in OFFSETS:
+        rows = [truth[k + j] for k in keys]
+        commanded = np.array([vector(row, MEMBER) for row in rows])
+        angles = np.radians([[float(row[f"{MEMBER}_{name}_deg"]) for name in ("yaw", "pitch", "bank")]
+                             for row in rows])
+        r_cmd = ypr_matrix(angles[:, 0], angles[:, 1], angles[:, 2])
+        error = measured - commanded
+        rotation = np.linalg.norm(rotation_vector(np.einsum("nji,njk->nik", r_cmd, measured_r)), axis=1)
+        out["offsets"][str(j)] = {
+            "position_rms_mm": round(float(np.sqrt((error ** 2).sum(axis=1).mean())) * 1e3, 4),
+            "position_max_mm": round(float(np.linalg.norm(error, axis=1).max()) * 1e3, 4),
+            "horizontal_max_mm": round(float(np.linalg.norm(error[:, :2], axis=1).max()) * 1e3, 4),
+            "vertical_mean_mm": round(float(error[:, 2].mean()) * 1e3, 4),
+            "rotation_max_mrad": round(float(rotation.max()) * 1e3, 4),
+        }
+    best = min(out["offsets"], key=lambda j: out["offsets"][j]["position_rms_mm"])
+    motion = out["median_step_motion_mm"]
+    # Matched: the best offset is far inside one step of motion and every other
+    # offset is at least half a step away.
+    out["best_offset"] = int(best)
+    out["matched"] = (out["offsets"][best]["position_rms_mm"] < 0.05 * motion
+                      and all(v["position_rms_mm"] > 0.5 * motion
+                              for j, v in out["offsets"].items() if j != best))
+    return out
+
+
 def choose_rule(report) -> dict:
     target = {cam: data.get("best_offset") for cam, data in report["cameras"].items()}
     head = report["head_vs_encoder"].get("best_offset") if report["head_vs_encoder"] else None
     agreed = {v for v in target.values() if v is not None}
     consistent = len(agreed) == 1 and head is not None
     from eo_debug import (TRUTH_POSE_ROW_OFFSET_STEPS, TRUTH_TARGET_ROW_OFFSET_STEPS,
-                          TRUTH_TIMING_RULE)
-    return {"target_offset_steps_by_camera": target, "head_offset_steps": head,
+                          TRUTH_TIMING_RULE, truth_target_row_offset)
+    rule = {"target_offset_steps_by_camera": target, "head_offset_steps": head,
             "consistent": consistent, "recorded_rule": TRUTH_TIMING_RULE,
             "matches_recorded_rule": consistent and agreed == {TRUTH_TARGET_ROW_OFFSET_STEPS}
                                      and head == TRUTH_POSE_ROW_OFFSET_STEPS}
+    readback = report.get("readback")
+    if readback and readback.get("matched") and len(agreed) == 1:
+        # Frame k shows commanded row k+T and readback row k equals commanded row
+        # k+j, so frame k shows readback row k+T-j.
+        offset = next(iter(agreed)) - readback["best_offset"]
+        recorded = {c: truth_target_row_offset(c) for c in ("traffic", "pedestrian")}
+        rule["readback_target_offset_steps"] = offset
+        rule["recorded_readback_offsets"] = recorded
+        rule["matches_recorded_readback_rule"] = all(v == offset for v in recorded.values())
+    else:
+        rule["readback_target_offset_steps"] = None
+    return rule
 
 
 def main() -> int:

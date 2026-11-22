@@ -107,7 +107,8 @@ individual [license notices](asset_provenance.md).
 - Scripted target truth is the analytic commanded pose, while vehicle/head/city
   poses have Supervisor readbacks. Readbacks/images can precede that step's
   command. slant_range is origin-based. [Truth meanings](tutorials/create-a-world.md#truth-fields)
-  do not define tracking-error reporting; that feature remains deferred.
+  do not define tracking-error reporting; the offline [tracking analyser](how-to/debug-tracking.md)
+  applies the measured [truth timing rule](reference/tracking-debug.md#truth-timing-rule).
 - Webots process exit 0 does not prove each controller succeeded. Require logs,
   completed duration, complete streams and healthy summaries. After a short
   pacing interruption the run re-anchors and keeps streaming, but it stays

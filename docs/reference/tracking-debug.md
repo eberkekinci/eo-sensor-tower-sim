@@ -8,8 +8,9 @@ inputs, outputs and diagnostics on every physics step. It tells tracker faults
 from tower faults (controller tuning, saturation, motor lag).
 
 Truth never reaches the control path. It is written to files and read only after
-the run. This page covers the recording; ground-truth tracking-error reporting
-(the analyser) is not part of the project yet.
+the run. This page covers the recording and the [analysis](#analysis)
+(`scripts/analyze_tracking.py`); the [how-to](../how-to/debug-tracking.md) walks
+through a session.
 
 ## Enabling
 
@@ -105,6 +106,36 @@ file the rows appended and written, drops, writer errors and the append cost
 a diagnostics length mismatch has `"complete": false`; an analysis must refuse
 it. While the run is still going, `recording.state` is `recording`.
 
+`loop_model` is the controller's `loop_model()` at startup, validated against the
+[contract](track-controller.md#loop-model) (null when it provides none), and
+`loop_model_error` the reason when it failed. The launcher's `run.json` records
+`track_controller`: the class, its settings file and whether it came from the
+command line or `config/tracking_control.json`.
+
+### Truth files
+
+With truth on, the scene also writes:
+
+- `<run>/truth_targets.json` (`schema_version` 1, written at startup): for each
+  truth target its `id`, `class` (`fleet`, `traffic`, `pedestrian`), `pose`
+  (`yaw_pitch_bank` or `yaw`), node `type` and an axis-aligned box in the
+  target's frame (`bounds_min_m`, `bounds_max_m`). The box is read from the real
+  asset through the Supervisor: collision shapes first, else visual geometry when
+  every visual part is readable (`source` says which; `visual` and `collision`
+  keep both). Example sizes: city cars 4.5 x 1.8 x 1.6 m, pedestrians 1.84 m
+  tall, the Mavic about 0.47 x 0.54 m.
+- `ground_truth_rows` and `ground_truth_complete` lines in `scene_summary.txt`:
+  the analysis refuses truth the scene did not report complete.
+- `<id>_readback_*` columns in `ground_truth.csv`: each fleet target's
+  pose-tracked readback next to its commanded pose (they tie the readback timing
+  to the image-measured commanded timing; see below).
+
+Traffic truth covers SUMO slots 0..maxVehicles-1, read from the world's
+SumoInterface: Webots' SUMO interface registers only those slots and never moves
+the others. A free slot is parked at x = 10000 m; the analysis treats it as
+absent, and a jump faster than the class can move (a slot given to a new car, a
+pedestrian restarting its path) as a respawn.
+
 ## How recording stays off the simulation thread
 
 Each hook builds a tuple of values its thread already computed and calls
@@ -128,16 +159,30 @@ too. Dropped truth rows still fail the scene's report at the end of a run.
 ## Truth timing rule
 
 A camera frame captured at simulation time t (step k = t / step) matches truth as
-follows (`eo_debug.TRUTH_TIMING_RULE = "target_row_k-1_pose_row_k"`):
+follows (`eo_debug.TRUTH_TIMING_RULE = "target_row_k-1_pose_row_k"`, per class in
+`eo_debug.TRUTH_TARGET_ROW_OFFSET_BY_CLASS`):
 
 | Truth columns | Row |
 |---|---|
-| Target `<id>_x/y/z_m`, yaw, pitch, bank, speed | k − 1 (8 ms earlier) |
-| `vehicle_*`, `sensor_head_*` poses | k |
+| Fleet target `<id>_x/y/z_m`, yaw, pitch, bank, speed (commanded) | k − 1 (8 ms earlier) |
+| `vehicle_*`, `sensor_head_*` poses (readbacks) | k |
+| City cars `sumo_vehicle<i>_*` and pedestrians `pedestrian<i>_*` (readbacks) | k |
 
 The scene Supervisor places targets after a step returns, so a placement appears
 in the next rendered frame. The vehicle and sensor-head poses are physics
 readbacks of the state the camera rendered and the tower's encoders read.
+
+Cars and pedestrians are pose-tracked readbacks, the pose Webots reports after
+the step. Imaging them could not decide their offset (cars move along the line of
+sight from the tower, queue beside it and do not fit camera 3's view), so the
+rule was carried over exactly instead: the scene records the drone's readback
+next to its commanded pose, and in `outputs/s04_truth_alignment_readback_1`
+(2026-11-22) the readback at row k equals the commanded pose at row k − 1 within
+the truth file's 0.5 µm rounding over 8163 moving steps (27 mm per step), with
+every other offset at least 27 mm off. Frame k shows commanded row k − 1, so it
+shows readback row k: offset 0. The same run reproduced the image rule (cameras 1
+and 3: −1; head: 0). `check_truth_alignment.py` reports this as
+`readback_target_offset_steps`.
 
 Measured with `tools/validation/check_truth_alignment.py` (2026-11-21, Ubuntu,
 `single_drone`, tower in Manual and still while measuring). The tool finds the
@@ -164,6 +209,112 @@ python tools/validation/check_truth_alignment.py --output outputs/truth_alignmen
 
 It launches its own simulator (refusing if the tower ports are taken), takes
 about 90 s and writes `alignment.json` with `matches_recorded_rule`.
+
+## Analysis
+
+```shell
+python scripts/analyze_tracking.py RUN_DIR [--target ID] [--config PATH] [--force]
+```
+
+`RUN_DIR` is the `--output` of a `--debug-tracking` run. The analysis runs fully
+offline (NumPy only) and writes `RUN_DIR/tracking_analysis/`, refusing to replace
+an existing one without `--force`:
+
+| File | Content |
+|---|---|
+| `findings.json` | `schema_version` 1: `run`, `verdict`, ranked `findings`, `metrics`, `skipped_checks` (each with its reason), `notes`, the configuration and its SHA-256 |
+| `signals.csv` | One row per tower step: mode, tracked target, true error (deg and px), the held measurement's error, the controller's compensated error, age, joint angles, controller output, commanded and measured rates |
+| `measurements.csv` | One row per tracker measurement: frame, claimed/actual/metadata FOV, outcome, reported bearing and feedforward, assigned target and its true bearing |
+| `summary.txt` | The console summary |
+
+It works for any tracker and any controller. Controller depth comes only from the
+optional hooks: diagnostics named `error_pan`/`error_tilt` (rad),
+`saturated` (0/1) and `deadband_pan`/`deadband_tilt` (0/1), and `loop_model()`.
+A check without its inputs is skipped with the reason, never guessed.
+
+### Refused runs
+
+Not a `--debug-tracking` run; a missing file; a recording still running or with
+`recording.complete` not true (drops, writer errors, diagnostics length
+mismatches); CSV row counts that differ from the recorder's written counts; truth
+the scene did not report complete; truth rows that are not one per step; a run
+without `truth_targets.json`. `--target` must name a truth target.
+
+### Truth and association
+
+True bearings use the camera pose from the sensor-head truth and the recorded
+frame tree, the [EOM2 convention](protocols.md) (`ax = atan2(-y, x)`,
+`ay = atan2(-z, x)` in camera axes) and the timing rule above, at the frame's
+capture time from `frames.csv`. The target point is the centre of the target's
+box from `truth_targets.json`. The true line-of-sight rate (the quantity a
+tracker's feedforward estimates) takes the lines of sight at the previous and
+current frame, both in the current camera axes, so the camera's rotation is
+removed.
+
+Association: Viterbi over each continuous track (a gap longer than
+`max_measurement_age_s` starts a new one), costing the pixel distance to each
+target over its projected size plus a switch cost. A per-camera correction
+`tan(reported) = k tan(true) + c` then removes scale and bias faults (accepted
+only for a plausible tracker geometry: 0.2 <= |k| <= 5, significantly non-zero, and
+k only when the true bearing's spread is at least the target's projected
+half-size), and a second pass adds a "none" state: a target's gate is its
+projected half-size plus `gate_margin_px` plus `gate_sigma` times the fitted noise.
+The tracked target is the one followed most, or `--target`.
+
+### Checks
+
+| Link | Finding ids | Method |
+|---|---|---|
+| Tracker geometry | `tracker.fov_scale`, `tracker.axis_scale_mismatch`, `tracker.bias`, `tracker.sign_flip`, `tracker.noise` | Per axis, robust (Tukey) least squares of `tan(reported) = k tan(true) - k L d/dt tan(true) + c`; the rate term keeps a reporting lag out of k. FOV used = `2 atan(k_x tan(FOV/2))`. `k_y/k_x` hints: W/H means image height used with the horizontal FOV. Bias px = f c, split into a pixel constant and a 1/range target-point part when range varies by 20 % or more. k < 0 is a sign flip. Noise is the robust residual std in px. k is judged only when the true bearing's spread is at least the target's projected half-size |
+| Tracker identity | `tracker.wrong_target`, `tracker.target_switch` | Association: reports near no target (with the nearest target and its distance), a forced `--target` not followed, switches persisting `min_switch_frames` |
+| Tracker timing | `tracker.capture_time_mismatch`, `tracker.fov_claim_mismatch`, `simulator.metadata_fov_stale`, `tracker.latency_high`, `tracker.lag` | Claimed capture time against the frame's (exact). Claimed FOV against the frame's actual FOV and the metadata FOV as sent: equal to stale metadata is the simulator's, otherwise the tracker's. Latency = receive minus capture (p95, block bootstrap). Lag L from the geometry fit's rate term |
+| Tracker velocity | `tracker.ff_units`, `tracker.ff_scale`, `tracker.ff_sign`, `tracker.ff_lag`, `tracker.ff_camera_rotation` | Robust least squares of the reported feedforward on the true line-of-sight rate, its derivative (lag) and the camera's apparent rotation rate from truth. A ratio near 1/57.3 is rad/s sent as deg/s, near f pi/180 px/s. Rotation left in is judged only from rotation independent of the target (operator slews, acquisition); while the camera follows the target the two are collinear |
+| Tracker input | `tracker.refusals` | Refused tracker packets plus undecodable datagrams (`operator/diagnostics.csv`), Wilson interval |
+| Simulator | `simulator.gyro_mismatch`, `simulator.encoder_mismatch` | Payload gyro against the sensor head's truth angular velocity (scale and bias, best lag 0..2 steps); encoder angles through the frame tree against the truth head attitude (median mrad) |
+| Controller (any) | `controller.wrong_direction`, `controller.errors`, `controller.slow_call`, `controller.reset_storm` | Direction: at each new measurement, the change of the demanded bearing rate against the change of the error (held error plus the camera's rotation since capture), with the feedforward and vehicle-rotation changes as regressors; a stabilising controller is negative. Errors and refused outputs from `operator_summary.json`; call time p99 against the step; resets per tracking minute |
+| Controller (hooks) | `controller.compensation_error`, `controller.saturation`, `controller.deadband_limit_cycle` | `error_pan/tilt` against the true error now mapped through the tracker's fitted geometry, without the tracker's own feedforward error times age and (without gyro compensation) without the camera rotation since capture; RMS beyond the tracker noise. `saturated` share of calls. Deadband: settled error excursion ((p95 - p5)/2) between 0.5 and 2 times `deadband_px`, at least the oscillation warning, inside the deadband on most calls |
+| Motors | `motors.lag`, `motors.gain`, `motors.saturation` | Commanded (after safety) against measured joint rate: grid of pure delay (whole steps) and first-order time constant with least-squares gain; intervals from the four quarters of the run. A healthy plant shows one step of delay. Share of tracking steps at the motor envelope |
+| Outcome | `outcome.oscillation`, `outcome.steady_offset`, `outcome.slow_settling` | True error during TRACKER, in px. Welch spectrum (Hann, linear trend removed) over windows of three cycles of `oscillation_min_hz`; only a genuine peak counts, sustained when the band-passed peak ratio is at least `sustained_decay_ratio`, confirmed by two windows. Steady offset = median after settling. Settling ends when the error's 2 s envelope enters the band around its settled value |
+| Loop | `loop.low_phase_margin`, `loop.tracker_gain_destabilizes` | From `loop_model()`: per axis, the controller exactly in discrete time (PID as `TrackingPid` computes it, or the given transfer function), a zero-order-hold plant (identified motor gain, time constant and fractional delay, integrator) and the tracker scale k with a measurement delay: with gyro compensation 0..1 step (own motion is fed back through the gyro), otherwise the measured age. Phase margin at gain crossover; closed-loop poles. Low margin with an ideal tracker (k = 1) is the controller or plant; adequate ideal but low measured margin is the tracker scale |
+
+### Grading and verdict
+
+Severity is the effect's size against `config/tracking_analysis.json`
+(engineering tolerances only; strict schema). Confidence comes from the effect's
+confidence interval (fit standard errors, block bootstrap, Wilson intervals):
+high when the whole interval is past the warning level with at least
+`min_samples` samples, medium when the estimate is past it and the interval is
+narrow, low otherwise. Findings rank by severity times confidence; ties put
+causes before symptoms (saturation and outcome findings), then follow the link
+order. The verdict names the top problem as "Most likely cause: ...", never a
+symptom (a symptom adds "It shows as: ..."), or says "No problem found" with the
+key metrics. A run whose reports match no truth target says so.
+
+### Limitations
+
+- The target point is the centre of the target's box. A tracker locked off that
+  point (a box acquired off-centre, a visual centroid elsewhere) shows as a bias;
+  at a constant range the analysis cannot tell a principal-point offset from a
+  target-point offset.
+- While the tower follows the target closely, the true bearing barely changes:
+  bearing scale, lag and feedforward camera rotation are then not measurable and
+  are skipped. A run with operator slews or re-acquisitions measures them.
+- The loop model is linear and near boresight; rate and acceleration limits, the
+  deadband and the integral clamp are ignored, and the measurement is treated as
+  updated every step.
+- Truth uses the measured timing rule; rerun `check_truth_alignment.py` after
+  changing the scene's step order or the camera pipeline.
+
+### Synthetic validation
+
+`tests/test_tracking_analysis.py` builds 30 s closed-loop runs at test time
+(`tests/synthetic_tracking_run.py`: the real `TrackingPid` or example controller,
+the real recorders and truth writers, a tracker, motor and sensor model with
+injectable faults). Each finding id has a fault that makes it the top finding of
+its link, with the injected size recovered (for example 52 deg FOV estimated as
+52.00 deg, a 120 ms reporting lag as 112 ms, a 120 ms motor time constant as
+120 ms), and clean runs with the default PID and the example controller have no
+finding.
 
 ## Performance evidence
 
@@ -253,3 +404,26 @@ to the render step with or without the recorder.
 A first version used `queue.Queue` (a lock and a writer wakeup per append) and
 missed the gate on `single_drone` lateness p99; the lock-free deque that the
 writer polls, and a cheaper PID `diagnostics()`, fixed that.
+
+### Session 04 truth changes
+
+Fleet readback columns and truth for SUMO slots 0..maxVehicles-1 (10 in
+`moving_cars`, previously 0..4) add one pose-tracked read per slot and step. A
+pose-tracked `getPose` is still a Supervisor message of about 14 µs in Webots
+R2025a (36 µs untracked; `getTime` 0.11 µs), so reading all 30 pool slots cost
+0.4 ms per step and stopped `moving_cars` catching up after its render steps; the
+slots SUMO cannot use are therefore not read. Final `moving_cars` 60 s
+`--debug-tracking` runs (`outputs/s04_gate_moving_cars_on_5`, `_6`) against a
+same-day baseline without recording (`s04_gate_moving_cars_off_1`) and the
+session 03 recording runs:
+
+| Run | Lateness p50 by position 0 / 1 / 2 / 3 / 4, ms | p99 by position, ms | Catch-up mean / p99 |
+|---|---|---|---|
+| off (same day) | 12.01 / 8.91 / 3.46 / 0 / 0 | 18.0 / 18.2 / 12.8 / 7.4 / 1.7 | 3.24 / 9 |
+| session 03 on 1, 2 (gate4) | 11.67–11.89 / 8.43–8.95 / 3.11–3.50 / 0 / 0 | 18.0–18.7 / 18.0–18.6 / 12.8–13.3 / 7.2–7.6 / 1.6–1.8 | 3.14–3.31 / 9 |
+| session 04 on 5, 6 | 12.49–12.65 / 9.55–9.65 / 4.38–4.52 / 0 / 0 | 19.7–20.9 / 18.8–19.2 / 13.6–14.4 / 8.2–9.3 / 2.8–4.0 | 3.52–3.94 / 9–19 |
+
+The cost (about +0.7 ms at the render step and +1 ms at position 2; positions 3
+and 4 still caught up) was accepted by the owner. `single_drone` runs show no
+change at any position.
+

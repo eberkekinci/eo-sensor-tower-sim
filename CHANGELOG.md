@@ -6,6 +6,38 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- `scripts/analyze_tracking.py RUN_DIR` analyses a `--debug-tracking` run
+  against truth, link by link, and names the most likely cause: tracker geometry
+  (implied FOV, axis scale, bias, sign, noise), identity (wrong target, switches),
+  timing honesty (capture time and FOV claims checked exactly; stale simulator
+  metadata is never blamed on the tracker), latency and lag, feedforward (units,
+  scale, sign, lag, camera rotation left in), refusals, the simulator's gyro and
+  encoders, the controller (direction, errors, call time, resets, latency
+  compensation, saturation, deadband), the motors (delay, time constant, gain,
+  saturation), the outcome (oscillation, steady offset, settling) and the
+  predicted loop stability from the controller's `loop_model()`. It writes
+  `RUN_DIR/tracking_analysis/` (`findings.json` with stable finding ids and
+  evidence, `signals.csv`, `measurements.csv`, `summary.txt`), refuses
+  incomplete recordings, and takes its tolerances from the new
+  `config/tracking_analysis.json`; confidence comes from intervals, not
+  thresholds. NumPy only. See `docs/how-to/debug-tracking.md`.
+- Truth for the analysis: the scene writes `truth_targets.json` (each target's
+  class and size, read from the real assets), `ground_truth_rows` and
+  `ground_truth_complete` in `scene_summary.txt`, and each fleet target's
+  pose-tracked readback next to its commanded pose. That readback proved the
+  timing rule for city cars and pedestrians: their rows are offset 0 (the drone's
+  readback at row k equals its commanded pose at row k−1 within the file's
+  rounding). Traffic truth now covers every SUMO slot the SUMO interface can use
+  (slots 0..maxVehicles-1, 10 in `moving_cars`) instead of slots 0..4; this costs
+  about 0.7 ms at the render step of `moving_cars` with truth on.
+- Track controllers: `loop_model()` has a validated contract (`pid` or `linear`)
+  and the tower records it in the debug `run.json`; `run_example.py
+  --track-controller module:Class --track-controller-settings JSON` selects a
+  controller for one run.
+- `tools/validation/run_tracking_smoke.py` runs the real-run smoke that actually
+  tracks the drone (camera 3 aimed at its turn point, the headless operator
+  station, then the analysis): a plain headless station acquires scenery in
+  `single_drone`.
 - `scripts/run_example.py --debug-tracking` records a tracking run for offline
   analysis: truth (`ground_truth.csv`) plus, under `operator/tracking_debug/`,
   every physics step's controller inputs, output, safety-layer setpoint and the
@@ -22,7 +54,7 @@ SHA-256 to identify the exact snapshot you ran.
   frame captured at step k shows the target pose of truth row k−1 and the tower
   poses of row k), the file formats and the performance evidence are in
   `docs/reference/tracking-debug.md`; `tools/validation/check_truth_alignment.py`
-  re-measures the rule. Ground-truth tracking-error reporting is still to come.
+  re-measures the rule.
 - The tower's track controller is now swappable. The code that turns tracker
   measurements into pan/tilt rates sits behind a base class,
   `eo_tracking.controller.TrackController`; select a subclass with

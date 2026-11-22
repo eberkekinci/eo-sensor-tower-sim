@@ -20,8 +20,17 @@ controller once) tracked with no controller faults. Step 03 (same branch) added
 `run_example.py --debug-tracking`: truth plus per-step controller, packet and
 frame recording under operator/tracking_debug/ (package `eo_debug`), a measured
 and owner-confirmed truth timing rule (target from truth row k-1, tower poses
-from row k) and performance evidence in docs/reference/tracking-debug.md. The
-next step is the offline analyser (step 04). Read [project rules](project.md),
+from row k) and performance evidence in docs/reference/tracking-debug.md. Step 04
+(same branch) added the offline analyser, `scripts/analyze_tracking.py`
+(`eo_debug.analysis`, tolerances in config/tracking_analysis.json): every link
+of the loop checked against truth, stable finding ids, a cause-first verdict,
+validated by synthetic closed-loop faults (tests/synthetic_tracking_run.py) and
+by real runs. It also added `truth_targets.json`, fleet readback columns (they
+proved cars and pedestrians use truth row k), traffic truth for SUMO slots
+0..maxVehicles-1, the `loop_model()` contract, `run_example.py
+--track-controller` and `tools/validation/run_tracking_smoke.py` (a plain
+headless station tracks scenery in single_drone). The next step is session 05
+(HTML report). Read [project rules](project.md),
 [requirements](../requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 
@@ -33,8 +42,9 @@ Private version control is in use; no public release or release tag is implied.
 
 Keep the supported 8 ms / 25 fps default, simultaneous cameras, physics-driven
 gimbal, approved authority/safety behavior and existing GUI approvals. The
-50 fps profile remains EXPERIMENTAL. Ground-truth tracking-error reporting stays
-deferred. Runtime eligibility uses the inclusive R2025a minimum commit in current
+50 fps profile remains EXPERIMENTAL. Ground-truth tracking-error reporting is the
+offline analyser (`scripts/analyze_tracking.py`, [debug tracking](../how-to/debug-tracking.md)).
+Runtime eligibility uses the inclusive R2025a minimum commit in current
 configuration, superseding the old workspace's exact nightly pin. The paced
 emitter and final sender spacing are active in the baseline.
 

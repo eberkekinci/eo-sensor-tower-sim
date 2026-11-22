@@ -103,8 +103,102 @@ class TrackController:
         return ()
 
     def loop_model(self) -> Mapping[str, Any] | None:
-        """Optional: linear gains and filter constants for the tracking debugger."""
+        """Optional: the controller's linear model for the tracking debugger.
+
+        Return None, or a mapping in the contract `validate_loop_model` checks
+        (`type` "pid" or "linear"); docs/reference/track-controller.md.
+        """
         return None
+
+
+#: loop_model() contract. Both types describe, per axis, the map from the bearing
+#: error e (rad, image angles after compensation and offset) to the demanded
+#: bearing rate u (rad/s): the controller's output projected back through the
+#: joint Jacobian. A stabilising controller pushes against the error, so its DC
+#: sign is negative (u = -k e for a proportional controller).
+#:
+#: "pid": u = -(kp e + I + kd D), with I[n] = I[n-1] + ki e[n] step_s and
+#: D[n] = D[n-1] + a ((e[n] - e[n-1]) / step_s - D[n-1]), a = step_s / (derivative_filter_s + step_s).
+#: "linear": a discrete transfer function per axis in powers of z^-1,
+#: sum(den[j] u[n-j]) = sum(num[i] e[n-i]), den[0] != 0, sampled every step_s.
+LOOP_MODEL_PID_REQUIRED = ('type', 'step_s', 'kp', 'ki', 'kd', 'derivative_filter_s')
+LOOP_MODEL_PID_OPTIONAL = ('integral_limit_rad_s', 'feedforward_filter_s', 'max_rate_rad_s',
+                           'max_acceleration_rad_s2', 'deadband_px')
+LOOP_MODEL_PID_PAIRS = ('kp', 'ki', 'kd', 'max_rate_rad_s', 'max_acceleration_rad_s2')
+LOOP_MODEL_LINEAR_KEYS = ('type', 'step_s', 'axes')
+LOOP_MODEL_MAX_ORDER = 32
+
+
+def _finite(value: Any, label: str, *, minimum: float | None = None) -> float:
+    if type(value) not in (int, float) or value != value or value in (float('inf'), float('-inf')):
+        raise ValueError(f'{label} must be a finite number')
+    if minimum is not None and value < minimum:
+        raise ValueError(f'{label} must be >= {minimum:g}')
+    return float(value)
+
+
+def validate_loop_model(model: Any) -> dict[str, Any] | None:
+    """Check a loop_model() result; return a plain, JSON-safe copy (or None)."""
+    if model is None:
+        return None
+    if not isinstance(model, Mapping):
+        raise ValueError('loop_model() must return a mapping or None')
+    kind = model.get('type')
+    keys = set(model)
+    if kind == 'pid':
+        missing = set(LOOP_MODEL_PID_REQUIRED) - keys
+        unknown = keys - set(LOOP_MODEL_PID_REQUIRED) - set(LOOP_MODEL_PID_OPTIONAL)
+        if missing or unknown:
+            raise ValueError(f'pid loop model: missing {sorted(missing)}, unknown {sorted(unknown)}')
+        result: dict[str, Any] = {'type': 'pid'}
+        for key in (*LOOP_MODEL_PID_REQUIRED[1:], *LOOP_MODEL_PID_OPTIONAL):
+            if key not in model:
+                continue
+            if key in LOOP_MODEL_PID_PAIRS:
+                values = model[key]
+                if not isinstance(values, (list, tuple)) or len(values) != 2:
+                    raise ValueError(f'pid loop model: {key} needs two numbers (pan, tilt)')
+                result[key] = [_finite(v, f'pid loop model {key}', minimum=0.) for v in values]
+            else:
+                result[key] = _finite(model[key], f'pid loop model {key}', minimum=0.)
+        if result['step_s'] <= 0:
+            raise ValueError('pid loop model: step_s must be positive')
+        return result
+    if kind == 'linear':
+        if keys != set(LOOP_MODEL_LINEAR_KEYS):
+            raise ValueError(f'linear loop model needs exactly {list(LOOP_MODEL_LINEAR_KEYS)}')
+        step = _finite(model['step_s'], 'linear loop model step_s')
+        if step <= 0:
+            raise ValueError('linear loop model: step_s must be positive')
+        axes = model['axes']
+        if not isinstance(axes, Mapping) or set(axes) != {'pan', 'tilt'}:
+            raise ValueError('linear loop model: axes needs exactly "pan" and "tilt"')
+        result = {'type': 'linear', 'step_s': step, 'axes': {}}
+        for axis in ('pan', 'tilt'):
+            entry = axes[axis]
+            if not isinstance(entry, Mapping) or set(entry) != {'num', 'den'}:
+                raise ValueError(f'linear loop model: axes.{axis} needs exactly "num" and "den"')
+            pair = {}
+            for part in ('num', 'den'):
+                values = entry[part]
+                if (not isinstance(values, (list, tuple))
+                        or not 1 <= len(values) <= LOOP_MODEL_MAX_ORDER + 1):
+                    raise ValueError(f'linear loop model: axes.{axis}.{part} needs 1 to '
+                                     f'{LOOP_MODEL_MAX_ORDER + 1} coefficients')
+                pair[part] = [_finite(v, f'linear loop model axes.{axis}.{part}') for v in values]
+            if pair['den'][0] == 0:
+                raise ValueError(f'linear loop model: axes.{axis}.den[0] must be non-zero')
+            result['axes'][axis] = pair
+        return result
+    raise ValueError(f'loop_model() type must be "pid" or "linear", not {kind!r}')
+
+
+def describe_loop_model(controller: TrackController) -> tuple[dict[str, Any] | None, str | None]:
+    """(validated model or None, error text or None); never raises."""
+    try:
+        return validate_loop_model(controller.loop_model()), None
+    except Exception as error:  # a user controller's fault is reported, not raised
+        return None, f'{type(error).__name__}: {error}'
 
 
 def camera_models(acquisition) -> dict[int, CameraModel]:

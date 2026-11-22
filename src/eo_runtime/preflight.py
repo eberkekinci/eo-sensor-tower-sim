@@ -85,7 +85,9 @@ def check_controller_python() -> None:
                          "recreate .venv or correct Webots Preferences > General > Python command.")
 
 
-def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") -> dict:
+def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", *,
+              controller: str | None = None, controller_settings: str | None = None) -> dict:
+    """Every launch check; `controller`/`controller_settings` select a per-run track controller."""
     from eo_cli.configure import read_local
     from eo_cli.run_example import load_traffic_settings, check_sumo_runtime
     from eo_acquisition.config_loader import load_acquisition_config
@@ -93,7 +95,7 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
     from eo_gimbal_control.config import load_control_config
     from eo_network.config import load_network_config
     from eo_operator.config import load_operator_config, validate_pan_world
-    from eo_tracking.config import load_tracking_config
+    from eo_tracking.config import load_tracking_config, with_controller
     from eo_pipeline.config import load_pipeline_config
     from eo_pipeline.emitter import load_emitter_config
     from eo_runtime.wall_pacer import load_pacer_config
@@ -114,7 +116,7 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
     load_control_config(root, acquisition)
     network = load_network_config(root, acquisition.cameras)
     operator = load_operator_config(root)
-    tracking = load_tracking_config(root)
+    tracking = with_controller(load_tracking_config(root), controller, controller_settings)
     # Build the selected track controller once so bad settings or a bad class
     # fail here, before Webots starts.
     from eo_tracking.controller import camera_models, load_track_controller
@@ -148,7 +150,9 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps") 
     pedestrians = load_pedestrians(scenario) if traffic is not None else None
     sumo = check_sumo_runtime(Path(local["webots_home"]), traffic["traci_port"]) if traffic else None
     return dict(local=local, source_world=world, scenario_config=scenario,
-                traffic=traffic, pedestrians=pedestrians, sumo=sumo, assets=assets)
+                traffic=traffic, pedestrians=pedestrians, sumo=sumo, assets=assets,
+                track_controller={'class': tracking.controller.spec,
+                                  'settings': tracking.controller.settings})
 
 
 def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fps",

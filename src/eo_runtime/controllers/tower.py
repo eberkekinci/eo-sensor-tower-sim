@@ -21,7 +21,7 @@ from eo_operator.config import load_operator_config, validate_pan_world
 from eo_operator.protocol import load_operator_codec
 from eo_operator.source import OperatorSource
 
-from eo_tracking.config import load_tracking_config
+from eo_tracking.config import controller_from_environment, load_tracking_config
 from eo_tracking.control import TrackingOperatorControl
 from eo_tracking.source import TrackingCommandSource, MeasurementProtocol
 from eo_tracking.measurement import load_measurement_codec
@@ -38,7 +38,8 @@ class TowerController(SensorNetworkController):
         if len(examples) > 1:
             raise ValueError("Specify --example only once")
         self.example_name = examples[0] if examples else "multi_drone"
-        self.tracking_config = load_tracking_config(ROOT)
+        # run_example.py --track-controller selects another controller for this run.
+        self.tracking_config = controller_from_environment(load_tracking_config(ROOT))
         cfg = load_operator_config(ROOT)
         self.operator_codec = load_operator_codec(cfg.codec)
         # Trackers send EOM2 measurements (and EOT1 FOV requests) only; they

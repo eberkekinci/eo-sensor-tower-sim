@@ -117,6 +117,23 @@ def check_sumo_runtime(webots_home: Path, port: int) -> dict[str, str]:
     }
 
 
+def track_controller_settings_path(path: Path | None) -> str | None:
+    """--track-controller-settings as the tower will read it.
+
+    Relative paths are taken from the current directory, like any command-line
+    path. A file inside the checkout is passed project-relative (as in
+    tracking_control.json); one outside it is passed absolute.
+    """
+    if path is None:
+        return None
+    resolved = path.expanduser().resolve()
+    if not resolved.is_file():
+        raise ValueError(f'--track-controller-settings {path} is not a file.')
+    try:
+        return resolved.relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        return str(resolved)
+
 def wait_for_simulator(process: subprocess.Popen, stop_requested: list, grace_s: float = 15.0) -> int:
     """Wait for the owned simulator; on Windows, escalate a stop that hangs.
 
@@ -144,13 +161,17 @@ def main():
     p.add_argument('--quit',action='store_true',help='Exit the owned Webots process at the duration, rather than pause.')
     p.add_argument('--truth',action='store_true',help='Write local Supervisor scenario poses to ground_truth.csv; not tracking-error reporting.')
     p.add_argument('--debug-tracking',action='store_true',help='Record truth plus the tower\'s tracking inputs, controller steps and frames for offline analysis (operator/tracking_debug/).')
+    p.add_argument('--track-controller',metavar='MODULE:CLASS',help='Track controller class for this run (default: config/tracking_control.json); "pid" or an installed module:Class subclassing TrackController.')
+    p.add_argument('--track-controller-settings',type=Path,metavar='JSON',help='Settings file for --track-controller (required when it names another class than the configured one).')
     p.add_argument('--unpaced',action='store_true',help='Run fast without wall pacing for capacity measurement.')
     p.add_argument('--output',type=Path,help='A new output directory; existing paths are refused.')
     a=p.parse_args()
     try:
         if not math.isfinite(a.duration) or a.duration<=0:raise ValueError('duration must be finite and positive')
         from eo_runtime.preflight import check_run
-        checked = check_run(ROOT, a.example, a.timing_profile)
+        controller_settings = track_controller_settings_path(a.track_controller_settings)
+        checked = check_run(ROOT, a.example, a.timing_profile, controller=a.track_controller,
+                            controller_settings=controller_settings)
         local = checked['local']
         source_world, scenario_config = checked['source_world'], checked['scenario_config']
         traffic, pedestrians, sumo = checked['traffic'], checked['pedestrians'], checked['sumo']
@@ -165,6 +186,10 @@ def main():
                 'EO_SCENE_TRUTH':'1' if a.truth or a.debug_tracking else '0',
                 'EO_TRACKING_DEBUG':'1' if a.debug_tracking else '0','EO_VALIDATION_RUN':'1' if a.headless else '0',
                 'EO_SCENE_PACED':'0' if a.unpaced else '1'})
+    if a.track_controller is not None or controller_settings is not None:
+        from eo_tracking.config import CONTROLLER_CLASS_ENV, CONTROLLER_SETTINGS_ENV
+        env[CONTROLLER_CLASS_ENV] = checked['track_controller']['class']
+        env[CONTROLLER_SETTINGS_ENV] = checked['track_controller']['settings']
     env['WEBOTS_HOME'] = local['webots_home']
     if sumo is not None:
         env['SUMO_HOME'] = sumo['home']
@@ -185,7 +210,12 @@ def main():
         identity={'example':a.example,'timing_profile':a.timing_profile,
             'paced':not a.unpaced,
             'truth':a.truth or a.debug_tracking,'debug_tracking':a.debug_tracking,
-            'duration_s':a.duration,'webots_command':local['webots_command'],
+            'duration_s':a.duration,
+            'track_controller':{**checked['track_controller'],
+                                'source':('command line' if a.track_controller is not None
+                                          or controller_settings is not None
+                                          else 'config/tracking_control.json')},
+            'webots_command':local['webots_command'],
             'webots_resolved_executable':str(Path(local['webots_command']).resolve()),
             'webots_commit':local['commit'],
             'webots_release_family':local['release_family'],

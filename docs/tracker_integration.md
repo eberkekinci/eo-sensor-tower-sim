@@ -19,4 +19,5 @@ network.protocol so a custom layout reaches the client too
 The [manual console](../example_apps/manual_control/README.md) and
 [optional OpenCV tracker](tutorials/example-tracker.md) are separate
 external examples. You can replace either app without importing Webots controller
-code or reading Supervisor truth. Ground-truth tracking-error reporting remains deferred.
+code or reading Supervisor truth. To check a tracker against truth offline, record with
+`--debug-tracking` and run the [tracking analyser](how-to/debug-tracking.md).

@@ -300,7 +300,8 @@ gyro/FF flags. Absence is null, not zero. `metadata_fresh`
 does not alone mean tracking_valid; mode and live measurement also matter.
 `tracking_error_deg` is the current image residual, not ground-truth tracking
 error. `target_deg` is the temporary Manual nudge destination and is null
-throughout tracking. Ground-truth tracking-error reporting is deferred.
+throughout tracking. Ground-truth tracking error is offline
+([tracking analysis](tracking-debug.md#analysis)).
 
 Output paths under the simulator run:
 

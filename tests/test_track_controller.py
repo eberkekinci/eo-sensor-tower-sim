@@ -10,11 +10,12 @@ from unittest.mock import patch
 from test_tracking_control import (CAMERAS, CFG, MOTOR_MAX, PID_SETTINGS, ROOT, control_input,
                                    make_pid, measurement)
 from test_manual_console import build, display_status
-from eo_tracking.config import load_tracking_config
+from eo_tracking.config import (CONTROLLER_CLASS_ENV, CONTROLLER_SETTINGS_ENV,
+                                controller_from_environment, load_tracking_config, with_controller)
 from eo_tracking.control import TrackingOperatorControl
 from eo_tracking.controller import (ControllerSetup, ControllerStatus, ResetEvent, TrackController,
-                                    controller_name, load_track_controller,
-                                    resolve_controller_class)
+                                    controller_name, describe_loop_model, load_track_controller,
+                                    resolve_controller_class, validate_loop_model)
 from eo_tracking.pid import TrackingPid
 
 
@@ -188,6 +189,58 @@ class PidSettings(unittest.TestCase):
         self.assertEqual(values['deadband_pan'], 0.)
         model = pid.loop_model()
         self.assertEqual((model['type'], model['kp'], model['step_s']), ('pid', [8., 8.], .008))
+        self.assertEqual(validate_loop_model(model), model)
+
+
+class LoopModelContract(unittest.TestCase):
+    LINEAR = {'type': 'linear', 'step_s': .008,
+              'axes': {'pan': {'num': [-3.], 'den': [1.]}, 'tilt': {'num': [-3., 1.], 'den': [1., -.5]}}}
+
+    def test_linear_model_is_copied_as_plain_lists(self):
+        model = dict(self.LINEAR, axes={'pan': {'num': (-3,), 'den': (1,)},
+                                        'tilt': self.LINEAR['axes']['tilt']})
+        self.assertEqual(validate_loop_model(model)['axes']['pan'], {'num': [-3.], 'den': [1.]})
+        self.assertIsNone(validate_loop_model(None))
+
+    def test_invalid_models_are_refused(self):
+        pid = make_pid().loop_model()
+        bad = [
+            [1, 2],
+            {'type': 'lead_lag'},
+            {k: v for k, v in pid.items() if k != 'kd'},
+            dict(pid, extra=1),
+            dict(pid, kp=[8.]),
+            dict(pid, kp=[8., math.nan]),
+            dict(pid, step_s=0.),
+            dict(pid, kd=[True, 1.]),
+            dict(self.LINEAR, axes={'pan': self.LINEAR['axes']['pan']}),
+            dict(self.LINEAR, axes={'pan': {'num': [1.], 'den': [0.]},
+                                    'tilt': self.LINEAR['axes']['tilt']}),
+            dict(self.LINEAR, axes={'pan': {'num': [], 'den': [1.]},
+                                    'tilt': self.LINEAR['axes']['tilt']}),
+            dict(self.LINEAR, axes={'pan': {'num': [1.] * 40, 'den': [1.]},
+                                    'tilt': self.LINEAR['axes']['tilt']}),
+        ]
+        for model in bad:
+            with self.subTest(model=model), self.assertRaises(ValueError):
+                validate_loop_model(model)
+
+    def test_describe_reports_errors_instead_of_raising(self):
+        class Raising(Constant):
+            def loop_model(self):
+                raise RuntimeError('no model')
+
+        class Invalid(Constant):
+            def loop_model(self):
+                return {'type': 'pid'}
+
+        setup = make_pid().setup
+        self.assertEqual(describe_loop_model(Raising(setup)), (None, 'RuntimeError: no model'))
+        model, error = describe_loop_model(Invalid(setup))
+        self.assertIsNone(model)
+        self.assertIn('missing', error)
+        self.assertEqual(describe_loop_model(Constant(setup)), (None, None))
+        self.assertEqual(describe_loop_model(make_pid())[0]['type'], 'pid')
 
 
 class TowerIntegration(unittest.TestCase):
@@ -367,6 +420,58 @@ class Preflight(unittest.TestCase):
                                     encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, 'tracking rate caps exceed motor envelope'):
                     preflight.check_run(root, 'single_drone')
+                # A per-run choice is built by preflight too, before Webots starts.
+                checked = preflight.check_run(
+                    root, 'single_drone',
+                    controller='eo_tracking.example_controller:ProportionalController',
+                    controller_settings='config/controllers/example_proportional.json')
+                self.assertEqual(checked['track_controller']['class'],
+                                 'eo_tracking.example_controller:ProportionalController')
+                with self.assertRaisesRegex(ValueError, 'give its settings file too'):
+                    preflight.check_run(
+                        root, 'single_drone',
+                        controller='eo_tracking.example_controller:ProportionalController')
+
+
+class PerRunControllerChoice(unittest.TestCase):
+    EXAMPLE = 'eo_tracking.example_controller:ProportionalController'
+    EXAMPLE_SETTINGS = 'config/controllers/example_proportional.json'
+
+    def test_with_controller(self):
+        self.assertIs(with_controller(CFG, None, None), CFG)
+        changed = with_controller(CFG, self.EXAMPLE, self.EXAMPLE_SETTINGS)
+        self.assertEqual((changed.controller.spec, changed.controller.settings),
+                         (self.EXAMPLE, self.EXAMPLE_SETTINGS))
+        self.assertEqual(changed.gyro_max_gap_s, CFG.gyro_max_gap_s)
+        # The configured class (or its alias) keeps the configured settings.
+        same = with_controller(CFG, 'eo_tracking.pid:TrackingPid', None)
+        self.assertEqual(same.controller.settings, CFG.controller.settings)
+        other = with_controller(CFG, None, '/elsewhere/pid.json')
+        self.assertEqual((other.controller.spec, other.controller.settings),
+                         (CFG.controller.spec, '/elsewhere/pid.json'))
+        for spec, settings in ((self.EXAMPLE, None), ('', None), (None, ' ')):
+            with self.subTest(spec=spec, settings=settings), self.assertRaises(ValueError):
+                with_controller(CFG, spec, settings)
+
+    def test_environment_reaches_the_tower_controller(self):
+        environ = {CONTROLLER_CLASS_ENV: self.EXAMPLE, CONTROLLER_SETTINGS_ENV: self.EXAMPLE_SETTINGS}
+        tracking = controller_from_environment(CFG, environ)
+        self.assertIs(controller_from_environment(CFG, {}), CFG)
+        controller = load_track_controller(ROOT, tracking, step_s=.008, cameras=CAMERAS,
+                                           motor_max_rate_rad_s=MOTOR_MAX)
+        self.assertEqual(controller_name(controller), self.EXAMPLE)
+
+    def test_launcher_settings_path(self):
+        from eo_cli.run_example import track_controller_settings_path
+        self.assertIsNone(track_controller_settings_path(None))
+        self.assertEqual(track_controller_settings_path(ROOT / self.EXAMPLE_SETTINGS),
+                         self.EXAMPLE_SETTINGS)
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = Path(tmp) / 'mine.json'
+            outside.write_text('{}', encoding='utf-8')
+            self.assertEqual(track_controller_settings_path(outside), str(outside.resolve()))
+            with self.assertRaisesRegex(ValueError, 'is not a file'):
+                track_controller_settings_path(Path(tmp) / 'missing.json')
 
 
 if __name__ == '__main__':

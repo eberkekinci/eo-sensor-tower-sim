@@ -36,4 +36,5 @@ math, settings and reset/failure behavior. The [measurement tutorial](../tutoria
 deliberately uses a synthetic fixed pixel input to explain the interface; it
 does not follow an object. The [optional tracker](../tutorials/example-tracker.md)
 uses CSRT/KCF appearance processing as a separate process. Neither uses Supervisor
-truth. Ground-truth tracking-error reporting remains deferred.
+truth. The offline [tracking analyser](../how-to/debug-tracking.md) compares a recorded
+run with truth afterwards.
