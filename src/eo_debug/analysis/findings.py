@@ -33,6 +33,20 @@ FINDING_IDS = {
     "outcome": ("outcome.oscillation", "outcome.steady_offset", "outcome.slow_settling"),
     "loop": ("loop.tracker_gain_destabilizes", "loop.low_phase_margin"),
 }
+#: Every chart the report draws, by report section and in page order. A finding's
+#: `charts` names the charts that show its evidence (report.html anchors).
+CHARTS = {
+    "outcome": ("true_error_timeseries", "true_error_spectrum"),
+    "tracker": ("bearing_timeseries", "tracker_geometry_x", "tracker_geometry_y", "tracker_residuals",
+                "latency_histogram", "capture_time_errors", "fov_timeline", "association_timeline",
+                "feedforward_vs_true", "refusals_timeline"),
+    "simulator": ("gyro_vs_truth", "encoder_vs_truth"),
+    "controller": ("controller_output", "controller_terms", "compensation_error", "controller_direction",
+                   "controller_call_time", "controller_events"),
+    "motors": ("motor_response",),
+    "loop": ("loop_bode",),
+}
+CHART_IDS = tuple(c for ids in CHARTS.values() for c in ids)
 #: Within a link, ties rank by this order: causes before the symptoms they produce.
 PRIORITY = {i: n for ids in FINDING_IDS.values() for n, i in enumerate(ids)}
 #: Findings that describe an effect of other faults (limits reached, the outcome):
@@ -58,6 +72,9 @@ class Finding:
             raise ValueError(f"finding {self.id} has link {self.link}")
         if self.severity not in SEVERITY_RANK or self.confidence not in CONFIDENCE_RANK:
             raise ValueError(f"finding {self.id}: bad severity/confidence")
+        unknown = [c for c in self.charts if c not in CHART_IDS]
+        if unknown:
+            raise ValueError(f"finding {self.id}: unknown chart ids {unknown}")
 
     @property
     def score(self) -> int:

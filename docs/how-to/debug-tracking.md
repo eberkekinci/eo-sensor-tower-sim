@@ -39,7 +39,8 @@ python scripts/analyze_tracking.py outputs/debug_run_01
 
 It refuses incomplete recordings with the reason (dropped rows, a run still
 going, truncated files, incomplete truth). It prints a summary and writes
-`outputs/debug_run_01/tracking_analysis/`. Run it again with `--force` after
+`outputs/debug_run_01/tracking_analysis/`, including `report.html`; the last line
+prints its full path. Add `--no-html` to skip the report. Run it again with `--force` after
 changing `config/tracking_analysis.json`. With several targets, `--target ID`
 names the one the tracker should follow (ids are in `truth_targets.json`).
 
@@ -48,7 +49,7 @@ names the one the tracker should follow (ids are in `truth_targets.json`).
 The first line is the verdict, for example:
 
 ```text
-Most likely cause: the tracker used about 52 deg FOV while camera 1 was at 70 deg; the effective loop gain is x0.76.
+Most likely cause: the tracker used about 52 deg FOV while camera 1 was at 70 deg; the effective loop gain is x0.70.
 ```
 
 Then the key metrics, the findings (each with severity and confidence, most
@@ -70,6 +71,42 @@ plots. Every check, formula and finding id is in the
 | `motors.*`, `simulator.*` | The plant or the tower's own sensors |
 | `loop.*` | The predicted stability from `loop_model()`: low margin from the controller and plant, or from your tracker's scale |
 | Skipped scale or lag "followed the target too closely" | Not measurable in this run; add a slew or a re-acquisition |
+
+## 4. Read the report
+
+Open `tracking_analysis/report.html` in a browser (double-click it; no network
+or server is needed). It shows the same results as the summary, with a chart
+behind each one. Read it top to bottom:
+
+1. **The banner** answers "what is wrong?" in one sentence. Red with ✕ means a
+   problem, yellow with ! only warnings, green with ✓ nothing found. The grey
+   chips under it are the key numbers (camera FOV, the FOV your tracker used,
+   bias, latency, how far off the target really was, phase margin).
+2. **The findings** are the individual diagnoses, most important first.
+   *Severity* says how much it matters, *confidence* how sure the analysis is.
+   Open *Evidence* for the numbers behind the claim. *Show in chart* jumps to the
+   chart that shows it; if the finding happened at a particular time, every
+   time chart zooms there and the moment is shaded red.
+3. **Skipped checks** say what this run could not measure and why. "Followed the
+   target too closely" is normal for a good track: the bearing never moved
+   enough to measure a scale or lag.
+4. **The charts**, grouped by link of the loop. Start with *True error* under
+   Outcome: it is how far the target really was from where the tower aimed, in
+   pixels, while the tracker had control (the shaded band). Near zero is good;
+   a constant offset is a bias; a regular wave is an oscillation. Then look at
+   the chart a finding points to. In each tracker chart, compare what your
+   tracker *reported* with the *true* value from the simulator: they should lie
+   on top of each other, or on the dashed identity line in the geometry charts.
+
+To look closer, drag or scroll in any time chart (or use the bar at the bottom
+of the page); all time charts follow, and *Reset zoom* shows the whole run
+again. Click legend entries to hide lines. The button at the top switches light
+and dark. Every chart is described in the
+[report reference](../reference/tracking-debug.md#report).
+
+For the real-run smoke below, the report shows a red banner for the bias
+(about −20 px on x), the true error sitting about 20 px off on x, and geometry
+charts whose fit line runs parallel to the identity line, offset by the bias.
 
 ## Real-run smoke
 

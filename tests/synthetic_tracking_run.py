@@ -440,5 +440,15 @@ def build_run(directory: Path, faults: Faults | None = None) -> Path:
     return run
 
 
+def read_report_data(report: Path) -> dict:
+    """The JSON a report.html embeds ({"findings": ..., "charts": ...})."""
+    import re
+    text = Path(report).read_text(encoding="utf-8")
+    match = re.search(r'<script type="application/json" id="report-data">(.*?)</script>', text, re.S)
+    if match is None:
+        raise ValueError(f"{report} has no embedded report data")
+    return json.loads(match.group(1))
+
+
 def with_faults(**changes) -> Faults:
     return replace(Faults(), **changes)

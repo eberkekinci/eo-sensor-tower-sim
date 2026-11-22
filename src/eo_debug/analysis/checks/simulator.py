@@ -79,6 +79,7 @@ def gyro(ctx: Context) -> None:
             fit = robust_line(x, y, fixed_slope=1.0)
             axes[axis] = {"scale": None, "scale_ci": None, "bias": fit.intercept,
                           "bias_ci": fit.intercept_ci(z), "noise": fit.residual_std, "span": span, "n": fit.n}
+    ctx.chart("gyro_vs_truth", use=use, true=true, measured=measured, lag_steps=lag)
     ctx.metrics["gyro"] = {"lag_steps": lag, **{a: {k: r(v) for k, v in d.items()} for a, d in axes.items()}}
     charts = ["gyro_vs_truth"]
     scaled = {a: d for a, d in axes.items() if d["scale"] is not None}
@@ -133,6 +134,7 @@ def encoders(ctx: Context) -> None:
     except ValueError:
         ci = None
     mean_vector = error.mean(axis=0) * 1e3
+    ctx.chart("encoder_vs_truth", use=use, error_mrad=size)
     ctx.metrics["encoders"] = {"median_error_mrad": r(median), "p95_error_mrad": r(float(np.percentile(size, 95))),
                                "max_error_mrad": r(float(size.max())), "mean_error_vector_mrad": r(list(mean_vector)),
                                "steps": n}

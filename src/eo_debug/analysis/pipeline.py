@@ -1,7 +1,8 @@
 """Analyse one `--debug-tracking` run: load, associate, check every link, rank.
 
 `analyse(run_dir)` writes RUN_DIR/tracking_analysis/{findings.json, signals.csv,
-measurements.csv, summary.txt} and returns the findings document. Checks run in
+measurements.csv, summary.txt, report.html} and returns the findings document
+(`html=False` skips report.html). Checks run in
 dependency order: tracker (sets the tracker scale), simulator, motors (motor
 model), outcome (observed oscillation), controller (deadband against that
 oscillation), loop (all of the above).
@@ -16,7 +17,7 @@ from typing import Any
 from .associate import associate, join_measurements
 from .checks import Context, controller, loop, motors, outcome, simulator, tracker
 from .config import load_analysis_config
-from .findings import rank, verdict, write_findings
+from .findings import SCHEMA_VERSION, rank, verdict, write_findings
 from .load import RunRefused, load_run
 from .signals import write_signals
 from .truth import FrameTree, camera_mounts
@@ -73,8 +74,24 @@ def _explanations(ctx: Context) -> dict[str, str]:
     return explain
 
 
+def analysis_version() -> str:
+    try:
+        from importlib.metadata import version
+        package = version("eo-sensor-tower-sim")
+    except Exception:       # not installed as a distribution
+        package = "unknown"
+    return f"schema {SCHEMA_VERSION}, eo-sensor-tower-sim {package}"
+
+
+def _recording_health(recording: dict[str, Any]) -> dict[str, Any]:
+    stats = recording.get("recording") or {}
+    recorders = stats.get("recorders") or {}
+    dropped = {name: int(r.get("dropped") or 0) for name, r in recorders.items()}
+    return {"complete": stats.get("complete"), "dropped": sum(dropped.values()), "dropped_by_recorder": dropped}
+
+
 def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | None = None,
-            force: bool = False) -> dict[str, Any]:
+            force: bool = False, html: bool = True) -> dict[str, Any]:
     run_dir = Path(run_dir)
     output = run_dir / OUTPUT_DIR
     if output.exists() and not force:
@@ -100,6 +117,11 @@ def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | Non
             "No tracker measurement could be matched to a truth target, so only the simulator and "
             "motor checks ran" + ("; see the warnings." if summary["verdict"]["top_finding"] else
                                   "; they found no problem."))
+    if html:
+        from .report import echarts_path
+        if not echarts_path().is_file():
+            html = False
+            run.notes.append(f"report.html not written: {echarts_path()} (vendored Apache ECharts) is missing")
     # Written whole into a temporary directory, then moved into place: an
     # interrupted analysis never leaves a partial tracking_analysis behind.
     final, output = output, run_dir / f".{OUTPUT_DIR}.tmp"
@@ -110,12 +132,19 @@ def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | Non
     identity = {"run_dir": str(run_dir.resolve()), "example": run.recording.get("example"),
                 "controller": run.controller, "step_s": run.step_s,
                 "tracked_target": association.tracked, "target_forced": association.forced,
-                "loop_model": run.loop_model.source, "files": rows}
+                "loop_model": run.loop_model.source, "files": rows,
+                "timing_profile": run.recording.get("timing_profile"),
+                "duration_s": float(run.steps["sim_time_s"][-1]) if run.steps.rows else 0.0,
+                "recording": _recording_health(run.recording), "analysis_version": analysis_version()}
     document = write_findings(output/"findings.json", run=identity, findings=ctx.findings, summary=summary,
                               skipped=ctx.skipped, config={"path": str(config_path), "sha256": config_sha,
                                                            "values": config})
     text = summary_text(document)
     (output/"summary.txt").write_text(text, encoding="utf-8")
+    if html:
+        from .charts import chart_data
+        from .report import REPORT_NAME, write_report
+        write_report(output/REPORT_NAME, document, chart_data(ctx, document))
     if final.exists():
         shutil.rmtree(final)
     output.rename(final)

@@ -29,8 +29,13 @@ by real runs. It also added `truth_targets.json`, fleet readback columns (they
 proved cars and pedestrians use truth row k), traffic truth for SUMO slots
 0..maxVehicles-1, the `loop_model()` contract, `run_example.py
 --track-controller` and `tools/validation/run_tracking_smoke.py` (a plain
-headless station tracks scenery in single_drone). The next step is session 05
-(HTML report). Read [project rules](project.md),
+headless station tracks scenery in single_drone). Step 05 (same branch) added
+`tracking_analysis/report.html`: a self-contained offline report (vendored
+Apache ECharts 6.1.0 in third_party/echarts/, verified and hash-tested) with the
+verdict, findings, skipped checks and 22 charts with stable ids
+(`eo_debug.analysis.findings.CHART_IDS`); the owner approved its look on
+2026-11-22. The next step is session 06 (truth stream, oracle tracker, fault
+injection). Read [project rules](project.md),
 [requirements](../requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 

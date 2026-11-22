@@ -89,8 +89,11 @@ def plant_polynomials(gain: float, tau_s: float, delay_s: float, step_s: float) 
     return np.trim_zeros(num, "b"), den
 
 
-def loop_response(nc, dc, np_, dp, k: float, m: int, step_s: float, frequencies: int) -> dict[str, Any]:
-    """Crossover, phase margin, closed-loop poles and the least-damped pole frequency."""
+def loop_response(nc, dc, np_, dp, k: float, m: int, step_s: float, frequencies: int,
+                  curve: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Crossover, phase margin, closed-loop poles and the least-damped pole frequency.
+    With `curve` (a dict), also the open-loop response for the report: frequency_hz,
+    magnitude_db and phase_deg."""
     num = k*np.convolve(np.pad(nc, (m, 0)), np_)          # z^-M Nc Np, times k
     den = np.convolve(dc, dp)
     # 1 + L = 0 with L = -num/den  ->  den - num = 0.
@@ -111,6 +114,9 @@ def loop_response(nc, dc, np_, dp, k: float, m: int, step_s: float, frequencies:
     L = -np.polyval(num[::-1], zinv)/np.polyval(den[::-1], zinv)
     magnitude = np.abs(L)
     phase = np.unwrap(np.angle(L))     # the margin is taken modulo 360 deg below
+    if curve is not None:
+        curve.update(frequency_hz=w/(2*math.pi), magnitude_db=20*np.log10(np.maximum(magnitude, 1e-300)),
+                     phase_deg=np.degrees(phase))
     above = magnitude > 1
     crossings = np.flatnonzero(above[:-1] & ~above[1:])
     if crossings.size == 0:
@@ -176,7 +182,10 @@ def check(ctx: Context) -> None:
         for tracker_label, kk in (("ideal", 1.0), ("measured", abs(k))):
             for delay_label, mm in delays.items():
                 label = tracker_label if delay_label == "estimate" else f"{tracker_label}_{delay_label}_delay"
-                cases[label] = loop_response(nc, dc, np_, dp, kk, mm, step_s, int(cfg["frequencies"]))
+                curve = {} if delay_label == "estimate" else None
+                cases[label] = loop_response(nc, dc, np_, dp, kk, mm, step_s, int(cfg["frequencies"]), curve)
+                if curve is not None:
+                    ctx.chart("loop_bode", **{f"{name}_{tracker_label}": curve})
         results[name] = {"k_tracker": k, "motor": {"gain": gain, "tau_s": tau, "delay_s": delay}, "cases": cases}
     ctx.metrics["loop"] = {
         "model_source": lm.source, "measurement_age_s": r(age), "delay_steps": delays,

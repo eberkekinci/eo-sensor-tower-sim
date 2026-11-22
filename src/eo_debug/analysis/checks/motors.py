@@ -15,7 +15,7 @@ import math
 import numpy as np
 
 from ..estimators import contiguous, fit_first_order_delay
-from . import Context, r, wilson
+from . import Context, r, time_window, wilson
 
 AXES = ("pan", "tilt")
 MIN_EXCITATION_RAD_S = 0.005    # std of the commanded rate needed for a fit
@@ -145,6 +145,8 @@ def _saturation(ctx: Context) -> None:
         return
     axis, k, n, limit = worst
     fraction = k / n
+    u = steps[f"commanded_{axis}_rate_rad_s"]
+    at_limit = tracking & np.isfinite(u) & (np.abs(u) >= 0.98*limit)
     ctx.metrics.setdefault("motors", {})["saturation"] = {"axis": axis, "fraction": r(fraction),
                                                           "steps": n, "limit_rad_s": limit}
     ctx.add("motors.saturation",
@@ -152,4 +154,5 @@ def _saturation(ctx: Context) -> None:
             f"The {axis} rate setpoint sat at the motor limit ({limit:.2f} rad/s) on {fraction:.0%} "
             "of the tracking steps.",
             {"axis": axis, "fraction": r(fraction), "steps_at_limit": k, "tracking_steps": n,
-             "limit_rad_s": limit}, ["motor_response"])
+             "limit_rad_s": limit, "time_window_s": time_window(steps["sim_time_s"][at_limit])},
+            ["motor_response"])

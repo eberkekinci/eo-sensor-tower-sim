@@ -29,7 +29,7 @@ import numpy as np
 
 from ..estimators import block_bootstrap, robust_least_squares, robust_line
 from ..truth import apparent_rate, rays_from_angles
-from . import Context, held_measurements, r, step_rows, step_truth, wilson
+from . import Context, held_measurements, r, step_rows, step_truth, time_window, wilson
 
 
 def check(ctx: Context) -> None:
@@ -153,6 +153,8 @@ def direction(ctx: Context, called: np.ndarray) -> None:
             if np.count_nonzero(k2) >= ctx.min_samples and np.std(t[k2]) > 0:
                 against_truth = robust_line(t[k2], u[k2]).slope
         results[axis] = (fit, against_truth)
+        ctx.chart("controller_direction", **{f"{axis}_error_change": dp[keep], f"{axis}_rate_change": du[keep],
+                                             f"{axis}_slope": fit.slope})
     if not results:
         ctx.skip("controller.wrong_direction", f"fewer than {ctx.min_samples} new measurements arrived "
                  "while the controller ran")
@@ -231,12 +233,14 @@ def resets(ctx: Context) -> None:
         ctx.skip("controller.reset_storm", "less than 10 s of tracking")
         return
     rate = count/tracking_min
+    reset_times = steps["sim_time_s"][np.array([bool(text) for text in steps["reset_events"]])]
     half = ctx.z*math.sqrt(max(count, 1))/tracking_min
     ctx.add("controller.reset_storm",
             ctx.grade(rate, (rate - half, rate + half), ctx.config["controller"]["resets_per_minute"], count),
             f"The tower reset the controller {rate:.0f} times per minute of tracking "
             f"({', '.join(f'{k} {v}' for k, v in events.most_common())}).",
-            {"resets": dict(events), "per_minute": r(rate), "tracking_minutes": r(tracking_min)},
+            {"resets": dict(events), "per_minute": r(rate), "tracking_minutes": r(tracking_min),
+             "time_window_s": time_window(reset_times)},
             ["controller_events"])
 
 
@@ -282,7 +286,7 @@ def compensation(ctx: Context, called: np.ndarray) -> None:
     use &= np.isfinite(since_x) & np.isfinite(since_y)
     off = ~held["gyro"]
     since_x, since_y = np.where(off, since_x, 0.0), np.where(off, since_y, 0.0)
-    residual = []
+    residual, rows = [], []
     for camera_id in np.unique(camera[use]).astype(int):
         sel = use & (camera == camera_id)
         kx, ky = corr.k.get(camera_id, (1.0, 1.0))
@@ -294,10 +298,13 @@ def compensation(ctx: Context, called: np.ndarray) -> None:
         dx = pan[sel] - (px - since_x[sel]) - ff_error_x[sel]*age[sel]
         dy = tilt[sel] - (py - since_y[sel]) - ff_error_y[sel]*age[sel]
         residual.append(np.stack([dx*f, dy*f], axis=1))
+        rows.append(np.flatnonzero(sel))
     if not residual or sum(len(x) for x in residual) < ctx.min_samples:
         ctx.skip("controller.compensation_error", "too few controller calls with truth")
         return
     values = np.concatenate(residual)
+    order = np.argsort(np.concatenate(rows), kind="stable")
+    ctx.chart("compensation_error", step=np.concatenate(rows)[order], error_px=values[order])
     noise = ctx.association.correction.sigma_px
     noise_px = float(np.median(list(noise.values()))) if noise else 0.0
 
@@ -333,12 +340,14 @@ def saturation(ctx: Context, called: np.ndarray) -> None:
         return
     k = int(np.count_nonzero(flag[use] > 0.5))
     fraction = k/n
+    saturated_times = ctx.run.steps["sim_time_s"][use & (flag > 0.5)]
     ctx.metrics["controller"]["saturated_fraction"] = r(fraction)
     ctx.add("controller.saturation",
             ctx.grade(fraction, wilson(k, n, ctx.z), ctx.config["controller"]["saturation_fraction"], n),
             f"A downstream limit (rate, acceleration or joint-limit shaping) changed the controller's "
             f"demand on {fraction:.0%} of its calls.",
-            {"fraction": r(fraction), "saturated_calls": k, "calls": n}, ["controller_terms"])
+            {"fraction": r(fraction), "saturated_calls": k, "calls": n,
+             "time_window_s": time_window(saturated_times)}, ["controller_terms"])
 
 
 def deadband(ctx: Context) -> None:
@@ -394,5 +403,6 @@ def deadband(ctx: Context) -> None:
             "calls)" + (f"; it hunts at {oscillation['frequency_hz']:.2f} Hz." if periodic else "."),
             {"axis": axis, "deadband_px": band_px, "excursion_px": r(amplitude),
              "excursion_ci_px": r(ci) if ci else None, "ratio": r(ratio), "ratio_range": [lo, hi],
-             "inside_share": r(share), "hunting_hz": r(oscillation["frequency_hz"]) if periodic else None},
+             "inside_share": r(share), "hunting_hz": r(oscillation["frequency_hz"]) if periodic else None,
+             "time_window_s": time_window(ctx.run.steps["sim_time_s"][[settled[0].start, settled[-1].stop - 1]])},
             ["true_error_timeseries", "controller_terms"])

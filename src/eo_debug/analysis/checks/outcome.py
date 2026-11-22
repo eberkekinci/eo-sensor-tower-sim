@@ -20,7 +20,7 @@ import math
 import numpy as np
 
 from ..estimators import block_bootstrap, contiguous, dominant_oscillation
-from . import Context, r, step_truth
+from . import Context, r, step_truth, time_window
 
 WINDOW_S = 4.0
 
@@ -47,6 +47,8 @@ def check(ctx: Context) -> None:
         **{f"rms_{a}_px": r(float(np.sqrt(np.mean(v[use]**2)))) for a, v in px.items()},
         **{f"peak_{a}_px": r(float(np.max(np.abs(v[use])))) for a, v in px.items()},
     }
+    ctx.chart("true_error_spectrum", segments=segments,
+              window_s=max(WINDOW_S, 3/cfg["oscillation_min_hz"]))
     settled = _settling(ctx, px, segments)
     _steady_offset(ctx, px, settled)
     _oscillation(ctx, px, segments, truth)
@@ -80,7 +82,7 @@ def _settling(ctx: Context, px, segments) -> list[slice]:
     cfg = ctx.config["outcome"]
     dt = ctx.run.step_s
     hold = int(round(cfg["settle_hold_s"]/dt))
-    times, settled, bands = [], [], []
+    times, settled, bands, windows = [], [], [], []
     for s in segments:
         worst = 0
         ok = True
@@ -93,8 +95,10 @@ def _settling(ctx: Context, px, segments) -> list[slice]:
             worst = max(worst, index)
         if not ok:
             times.append(math.inf)
+            windows.append((s.start, s.stop - 1))
             continue
         times.append(worst*dt)
+        windows.append((s.start, min(s.stop - 1, s.start + worst + int(round(2.0/dt)))))
         settled.append(slice(s.start + worst, s.stop))
     ctx.shared["settled"] = settled
     ctx.metrics.setdefault("outcome", {})["settling_s"] = [r(t) for t in times]
@@ -106,6 +110,8 @@ def _settling(ctx: Context, px, segments) -> list[slice]:
     # Each acquisition's settling time is measured exactly; confidence comes from
     # how consistently the acquisitions agree (the interval spans all of them).
     capped = [min(t, cap) for t in times]
+    slowest = windows[int(np.argmax(capped))]
+    clock = ctx.run.steps["sim_time_s"]
     ctx.add("outcome.slow_settling",
             ctx.grade(estimate, (min(capped), max(capped)), cfg["settling_s"], ctx.min_samples),
             (f"After acquisition the true error took {median:.1f} s to settle within "
@@ -113,7 +119,8 @@ def _settling(ctx: Context, px, segments) -> list[slice]:
             + f"{max(bands):.1f} px of its settled value (median of {n} acquisition(s)).",
             {"settling_s": [r(t) for t in times], "band_px": r(max(bands)),
              "configured_band_px": cfg["settle_band_px"],
-             "never_settled": sum(1 for t in times if not math.isfinite(t))}, ["true_error_timeseries"])
+             "never_settled": sum(1 for t in times if not math.isfinite(t)),
+             "time_window_s": time_window(clock[list(slowest)])}, ["true_error_timeseries"])
     return settled
 
 
@@ -140,7 +147,9 @@ def _steady_offset(ctx: Context, px, settled: list[slice]) -> None:
             ctx.grade(median, ci, cfg["steady_offset_px"], n, two_sided=True),
             f"Once settled, the target sat {median:+.1f} px off the aim point on {axis} (median).",
             {"axis": axis, "median_px": r(median), "median_ci_px": r(ci) if ci else None,
-             "other_axis_px": r(results["y" if axis == "x" else "x"][0])}, ["true_error_timeseries"])
+             "other_axis_px": r(results["y" if axis == "x" else "x"][0]),
+             "time_window_s": time_window(ctx.run.steps["sim_time_s"][[settled[0].start, settled[-1].stop - 1]])},
+            ["true_error_timeseries"])
 
 
 def _oscillation(ctx: Context, px, segments, truth) -> None:
@@ -185,7 +194,9 @@ def _oscillation(ctx: Context, px, segments, truth) -> None:
     evidence = {"axis": axis, "frequency_hz": r(osc.frequency_hz), "amplitude_px": r(osc.amplitude),
                 "amplitude_ci_px": r(ci) if ci else None, "decay_ratio": r(osc.decay_ratio),
                 "log_decrement": r(osc.log_decrement), "band_fraction": r(osc.band_fraction),
-                "peaks": osc.peaks, "windows": len(amplitudes)}
+                "peaks": osc.peaks, "windows": len(amplitudes),
+                "time_window_s": time_window(ctx.run.steps["sim_time_s"][[s.start, s.stop - 1]])}
+    ctx.chart("true_error_spectrum", oscillation_segment=s, oscillation_axis=axis)
     if not sustained:
         ctx.metrics["outcome"]["oscillation"]["note"] = "decaying (not sustained)"
         return

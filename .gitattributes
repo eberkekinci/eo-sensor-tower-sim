@@ -9,3 +9,9 @@
 *.jpeg binary
 *.gz binary
 *.zip binary
+
+# Vendored third-party files keep their exact upstream bytes (hash-tested).
+third_party/echarts/echarts.min.js -text
+third_party/echarts/LICENSE -text
+third_party/echarts/NOTICE -text
+third_party/echarts/LICENSE-d3 -text

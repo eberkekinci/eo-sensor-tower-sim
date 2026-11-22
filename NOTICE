@@ -5,6 +5,18 @@ This software, including udp_rtp, is licensed under Apache-2.0. See LICENSE.
 External Webots assets keep their own terms. They are downloaded or generated
 locally and are not included in this source distribution.
 
+This distribution includes Apache ECharts 6.1.0 in third_party/echarts/
+(Apache-2.0; its LICENSE, NOTICE and README are kept there). Its notice:
+
+  Apache ECharts
+  Copyright 2017-2026 The Apache Software Foundation
+
+  This product includes software developed at
+  The Apache Software Foundation (https://www.apache.org/).
+
+ECharts embeds parts of d3.js (Copyright 2010-2016 Mike Bostock, BSD-3-Clause;
+third_party/echarts/LICENSE-d3).
+
 If you use the software in research, please cite CITATION.cff and include the
 version or commit you used. Citation is appreciated, but is not an additional
 license condition.

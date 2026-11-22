@@ -34,6 +34,17 @@ notices for libraries included in its binary wheels. These dependencies are
 installed through pip and are not vendored here. Their distributed license
 texts apply to those packages.
 
+## Vendored JavaScript
+
+The offline tracking report (`scripts/analyze_tracking.py` writes `report.html`)
+inlines Apache ECharts 6.1.0 from `third_party/echarts/echarts.min.js`. ECharts
+is Apache-2.0, copyright The Apache Software Foundation; it embeds parts of d3.js
+under BSD-3-Clause. The upstream `LICENSE`, `NOTICE` and `LICENSE-d3` are kept
+next to it, the root [NOTICE](../NOTICE) repeats the ECharts notice, and
+`third_party/echarts/README.md` records the npm source, its sha512 integrity and
+the file hashes (checked by a test). A generated report contains the ECharts code
+and so carries the same terms.
+
 ## Citation
 
 If you use this software in a paper, please cite Ekin Berk Ekinci,
@@ -43,6 +54,7 @@ Citation is appreciated, but is not an additional license condition. No DOI or
 published release is currently listed.
 
 Sources: [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0),
+[Apache ECharts](https://echarts.apache.org/),
 [Webots license](https://github.com/cyberbotics/webots/blob/R2025a/LICENSE),
 [Mavic model notice](https://github.com/cyberbotics/webots/blob/R2025a/projects/robots/dji/mavic/protos/Mavic2Pro.proto),
 [GitHub citation files](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files).

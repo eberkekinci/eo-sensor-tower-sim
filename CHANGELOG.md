@@ -6,6 +6,20 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- The tracking analysis also writes `tracking_analysis/report.html`: one
+  self-contained page (no network, fonts or other files needed) with the
+  verdict, the ranked findings with their evidence, the skipped checks and 22
+  interactive charts by link of the loop (true error and its spectrum, tracker
+  geometry, latency, timing and FOV honesty, association, feedforward, refusals,
+  gyro and encoders against truth, controller output, terms, compensation,
+  direction, call time and resets, motor response with the fitted model, the
+  loop's frequency response and margins). Time charts zoom together; "Show in
+  chart" jumps to a finding's chart and time window; light and dark themes.
+  Series over 10 000 points are thinned for display (LTTB, peaks kept).
+  `--no-html` skips it. Apache ECharts 6.1.0 is vendored in `third_party/echarts/`
+  (npm integrity verified, hash-tested, Apache-2.0 notice in `NOTICE`).
+  `findings.json` stays at schema 1 with new optional fields: `evidence.time_window_s`
+  and the run's timing profile, duration, recording health and analysis version.
 - `scripts/analyze_tracking.py RUN_DIR` analyses a `--debug-tracking` run
   against truth, link by link, and names the most likely cause: tracker geometry
   (implied FOV, axis scale, bias, sign, noise), identity (wrong target, switches),

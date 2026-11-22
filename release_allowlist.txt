@@ -112,3 +112,6 @@ docs/how-to/debug-tracking.md
 # Cross-platform support: line-ending policy and the Windows CI workflow.
 .gitattributes
 .github/workflows/windows.yml
+
+# Vendored Apache ECharts for the offline tracking report (verified, hash-tested).
+third_party/

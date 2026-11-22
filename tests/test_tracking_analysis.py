@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from synthetic_tracking_run import STEP, build_run, with_faults
+from synthetic_tracking_run import STEP, build_run, read_report_data, with_faults
 from eo_debug.analysis import pipeline
 from eo_debug.analysis.checks.loop import controller_polynomials, loop_response, plant_polynomials
 from eo_debug.analysis.estimators import dominant_oscillation, robust_least_squares
@@ -113,6 +113,19 @@ def _fault_test(finding, faults, target):
         self.assertEqual(of_link[0]["id"], finding, [(f["id"], f["severity"], f["confidence"]) for f in of_link])
         self.assertIn(of_link[0]["severity"], ("warning", "problem"))
         self.assertTrue(of_link[0]["evidence"])
+        # The report draws every chart, including the ones that show this finding.
+        data = read_report_data(self.tmp/"run"/"tracking_analysis"/"report.html")
+        specs = data["charts"]["charts"]
+        failed = {c: s["unavailable"] for c, s in specs.items() if "could not be drawn" in (s.get("unavailable") or "")}
+        self.assertEqual(failed, {})
+        for chart in of_link[0]["charts"]:
+            self.assertNotIn("unavailable", specs[chart], f"{finding}: chart {chart} is not drawn")
+        for f in document["findings"]:
+            window = f["evidence"].get("time_window_s")
+            if window is not None:
+                self.assertLessEqual(window[0], window[1], f["id"])
+                self.assertGreaterEqual(window[1], 0.0, f["id"])
+                self.assertLessEqual(window[0], document["run"]["duration_s"], f["id"])
     return test
 
 
@@ -236,7 +249,8 @@ class Cli(_Runs):
         self.assertIn("Most likely cause: the tracker used about 52 deg FOV", out)
         output = run/"tracking_analysis"
         self.assertEqual(sorted(p.name for p in output.iterdir()),
-                         ["findings.json", "measurements.csv", "signals.csv", "summary.txt"])
+                         ["findings.json", "measurements.csv", "report.html", "signals.csv", "summary.txt"])
+        self.assertIn("Report: ", out)
         self.assertEqual(json.loads((output/"findings.json").read_text(encoding="utf-8"))["schema_version"], 1)
         code, _, err = self.main(run)
         self.assertEqual(code, 2)

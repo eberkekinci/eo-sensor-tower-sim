@@ -8,7 +8,7 @@ from typing import Any, Mapping
 
 import numpy as np
 
-from ..findings import Finding, grade
+from ..findings import CHART_IDS, Finding, grade
 
 
 @dataclass
@@ -23,6 +23,7 @@ class Context:
     metrics: dict[str, Any] = field(default_factory=dict)
     skipped: list[dict[str, str]] = field(default_factory=list)
     shared: dict[str, Any] = field(default_factory=dict)   # results later checks reuse
+    charts: dict[str, dict[str, Any]] = field(default_factory=dict)   # chart data for report.html
 
     @property
     def z(self) -> float:
@@ -45,6 +46,13 @@ class Context:
                           dict(evidence), list(charts))
         self.findings.append(finding)
         return finding
+
+    def chart(self, chart_id: str, **data: Any) -> None:
+        """Keep arrays a check fitted or derived, so the report's chart shows exactly
+        the samples behind the finding (not written to findings.json)."""
+        if chart_id not in CHART_IDS:
+            raise ValueError(f"unknown chart id {chart_id}")
+        self.charts.setdefault(chart_id, {}).update(data)
 
     def grade(self, estimate: float, interval, levels, samples: int, **kwargs):
         return grade(estimate, interval, levels, samples=samples, min_samples=self.min_samples,
@@ -93,6 +101,16 @@ def r(value: Any, digits: int = 4) -> Any:
     if not math.isfinite(f):
         return None
     return float(f"{f:.{digits}g}")
+
+
+def time_window(times: Any, pad_s: float = 0.0) -> list[float] | None:
+    """[first, last] simulation time (s) of an event, for evidence `time_window_s`
+    (the report zooms its charts there), or None without finite times."""
+    t = np.asarray(times, float)
+    t = t[np.isfinite(t)]
+    if t.size == 0:
+        return None
+    return [round(float(t.min()) - pad_s, 3), round(float(t.max()) + pad_s, 3)]
 
 
 def step_rows(run: Any) -> np.ndarray:

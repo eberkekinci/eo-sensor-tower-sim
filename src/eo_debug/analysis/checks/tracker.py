@@ -14,7 +14,7 @@ from ..estimators import (block_bootstrap, least_squares, robust_least_squares, 
                           robust_scale)
 from ..associate import SCALE_SPREAD_FACTOR
 from ..truth import apparent_rate, camera_angular_rate, los_rates, rays_from_angles, true_bearings
-from . import Context, r, wilson
+from . import Context, r, time_window, wilson
 
 DEG = math.pi / 180
 FOV_TOLERANCE_RAD = 1e-9      # the recorders print FOV with 12 significant digits
@@ -102,6 +102,11 @@ def geometry(ctx: Context) -> dict[str, Any] | None:
             fits[axis] = robust_line(np.tan(true[group]), np.tan(np.radians(rep[group])), fixed_slope=1.0)
             lags[axis] = None
     ctx.shared["geometry_lags"] = lags
+    for axis, rep, true in (("x", m.ax_deg, b.ax), ("y", m.ay_deg, b.ay)):
+        ctx.chart(f"tracker_geometry_{axis}", time_s=m.received_s[group], true_tan=np.tan(true[group]),
+                  reported_tan=np.tan(np.radians(rep[group])), k=fits[axis].slope, c=fits[axis].intercept,
+                  focal_px=focal, camera_id=camera, actual_fov_deg=math.degrees(fov),
+                  scale_determined=bool(determined[axis]))
     n = min(f.n for f in fits.values())
     groups = Counter((int(c), round(float(f), 6)) for c, f in zip(m.camera_id[mask], m.actual_fov_rad[mask]))
     base = {"camera_id": camera, "actual_fov_deg": r(math.degrees(fov)), "samples": n,
@@ -142,6 +147,7 @@ def geometry(ctx: Context) -> dict[str, Any] | None:
         error = math.degrees(used - fov)
         error_ci = (math.degrees(ci[0] - fov), math.degrees(ci[1] - fov))
         ctx.metrics["tracker_geometry"]["fov_used_deg"] = r(math.degrees(used), 6)
+        ctx.chart("tracker_geometry_x", fov_used_deg=math.degrees(used))
         ctx.add("tracker.fov_scale",
                 ctx.grade(error, error_ci, ctx.config["tracker"]["fov_error_deg"], n, two_sided=True),
                 f"The tracker used about {math.degrees(used):.1f} deg horizontal FOV while camera "
@@ -264,14 +270,16 @@ def identity(ctx: Context) -> None:
             + (f"; the nearest, {nearest['target']}, was a median {nearest['median_deg']:.1f} deg "
                f"({nearest['median_px']:.0f} px) away." if nearest else "."),
             {"nothing_near": nothing, "usable": n, "nearest": nearest,
-             "untracked_or_unmeasured_targets": untracked}, charts)
+             "untracked_or_unmeasured_targets": untracked,
+             "time_window_s": time_window(m.received_s[assoc.nothing_near])}, charts)
     if assoc.switches:
         many = len(assoc.switches) > 3
         ctx.add("tracker.target_switch", ("problem" if many else "warning", "high" if not untracked else "medium"),
                 f"The tracker switched targets {len(assoc.switches)} time(s) during continuous tracks "
                 f"(first at {assoc.switches[0]['received_s']:.2f} s: {assoc.switches[0]['from']} to "
                 f"{assoc.switches[0]['to']}).",
-                {"switches": assoc.switches[:20], "count": len(assoc.switches)}, charts)
+                {"switches": assoc.switches[:20], "count": len(assoc.switches),
+                 "time_window_s": time_window([assoc.switches[0]["received_s"]], pad_s=1.0)}, charts)
 
 
 def _nearest_target(ctx: Context, mask: np.ndarray) -> dict[str, Any] | None:
@@ -321,7 +329,8 @@ def timing_honesty(ctx: Context) -> None:
                 + (f"(median {np.median(difference):+.1f} ms off)." if difference.size else "(frame unknown)."),
                 {"mismatched": int(np.count_nonzero(mismatch)), "unknown_frame": int(np.count_nonzero(unknown)),
                  "valid": n, "median_difference_ms": r(np.median(difference)) if difference.size else None,
-                 "examples": examples}, ["capture_time_errors"])
+                 "examples": examples, "time_window_s": time_window(m.received_s[unknown | mismatch])},
+                ["capture_time_errors"])
     known = valid & m.frame_known
     off_actual = known & (np.abs(m.claimed_fov_rad - m.actual_fov_rad) > FOV_TOLERANCE_RAD)
     as_sent = off_actual & np.isfinite(m.metadata_fov_rad) & \
@@ -338,7 +347,8 @@ def timing_honesty(ctx: Context) -> None:
                 f"For {k} frames the metadata the simulator sent gave a FOV newer than the one the frame "
                 "was rendered with (during a zoom); the tracker used what it was sent.",
                 {"frames": k, "max_difference_deg": r(math.degrees(float(np.max(np.abs(
-                    m.claimed_fov_rad[as_sent] - m.actual_fov_rad[as_sent])))))}, ["fov_timeline"])
+                    m.claimed_fov_rad[as_sent] - m.actual_fov_rad[as_sent]))))),
+                 "time_window_s": time_window(m.received_s[as_sent], pad_s=0.5)}, ["fov_timeline"])
     if np.any(tracker_fault):
         k = int(np.count_nonzero(tracker_fault))
         worst = float(np.max(np.abs(m.claimed_fov_rad[tracker_fault] - m.actual_fov_rad[tracker_fault])))
@@ -346,7 +356,8 @@ def timing_honesty(ctx: Context) -> None:
                 f"{k} of {int(np.count_nonzero(known))} measurements claim a FOV that is neither the frame's "
                 f"FOV nor the one its metadata gave (up to {math.degrees(worst):.2f} deg off).",
                 {"mismatched": k, "metadata_dropped_for": int(np.count_nonzero(dropped)),
-                 "max_difference_deg": r(math.degrees(worst))}, ["fov_timeline"])
+                 "max_difference_deg": r(math.degrees(worst)),
+                 "time_window_s": time_window(m.received_s[tracker_fault], pad_s=0.5)}, ["fov_timeline"])
 
 
 def latency(ctx: Context) -> None:
@@ -562,4 +573,5 @@ def refusals(ctx: Context) -> None:
             {"refused_packets": k, "undecodable_datagrams": total_rejected, "total": total,
              "reasons": dict(reasons.most_common(10)), "undecodable_reasons": rejected,
              "first_refusal_s": r(float(times.min())) if times.size else None,
-             "last_refusal_s": r(float(times.max())) if times.size else None}, ["refusals_timeline"])
+             "last_refusal_s": r(float(times.max())) if times.size else None,
+             "time_window_s": time_window(times)}, ["refusals_timeline"])

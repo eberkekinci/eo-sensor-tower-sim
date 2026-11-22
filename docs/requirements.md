@@ -161,5 +161,5 @@ value, allowing for this timing difference; it is not independently calibrated
 capture-time optics. Ground-truth tracking-error reporting is offline:
 `--debug-tracking` records truth, tracker packets, frame FOVs and per-step
 controller data without affecting the control path, and
-`scripts/analyze_tracking.py` checks each link of the loop against truth
-([debug tracking](how-to/debug-tracking.md)).
+`scripts/analyze_tracking.py` checks each link of the loop against truth and
+writes a self-contained HTML report ([debug tracking](how-to/debug-tracking.md)).

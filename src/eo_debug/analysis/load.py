@@ -92,6 +92,8 @@ class Run:
     rejected_datagrams: Counter
     loop_model: LoopModel
     notes: list[str] = field(default_factory=list)
+    #: (simulation time s, reason) of each undecodable datagram, for the report.
+    rejected_datagram_times: list[tuple[float, str]] = field(default_factory=list)
 
     @property
     def controller(self) -> str:
@@ -167,15 +169,21 @@ def _truth_complete(run_dir: Path, truth: Truth) -> str | None:
     return None
 
 
-def _rejected(path: Path) -> Counter:
+def _rejected(path: Path) -> tuple[Counter, list[tuple[float, str]]]:
     reasons: Counter = Counter()
+    times: list[tuple[float, str]] = []
     if not path.is_file():
-        return reasons
+        return reasons, times
     with path.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
             if row.get("event") == "network_command_rejected":
-                reasons[(row.get("detail") or "").split(":", 1)[0] or "unknown"] += 1
-    return reasons
+                reason = (row.get("detail") or "").split(":", 1)[0] or "unknown"
+                reasons[reason] += 1
+                try:
+                    times.append((float(row.get("sim_time_s") or "nan"), reason))
+                except ValueError:
+                    pass
+    return reasons, times
 
 
 def _loop_model(recording: dict[str, Any], notes: list[str]) -> LoopModel:
@@ -257,7 +265,7 @@ def load_run(run_dir: Path) -> Run:
     summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else None
     if summary is None:
         notes.append("operator/operator_summary.json is missing: controller error counts unknown")
+    rejected, rejected_times = _rejected(run_dir / "operator" / "diagnostics.csv")
     return Run(run_dir, launcher, recording, step_s, steps, tables["packets"], tables["frames"],
-               tables["frame_metadata"], truth, summary,
-               _rejected(run_dir / "operator" / "diagnostics.csv"), _loop_model(recording, notes),
-               notes)
+               tables["frame_metadata"], truth, summary, rejected, _loop_model(recording, notes),
+               notes, rejected_times)

@@ -8,9 +8,9 @@ inputs, outputs and diagnostics on every physics step. It tells tracker faults
 from tower faults (controller tuning, saturation, motor lag).
 
 Truth never reaches the control path. It is written to files and read only after
-the run. This page covers the recording and the [analysis](#analysis)
-(`scripts/analyze_tracking.py`); the [how-to](../how-to/debug-tracking.md) walks
-through a session.
+the run. This page covers the recording, the [analysis](#analysis)
+(`scripts/analyze_tracking.py`) and its [HTML report](#report); the
+[how-to](../how-to/debug-tracking.md) walks through a session.
 
 ## Enabling
 
@@ -213,7 +213,7 @@ about 90 s and writes `alignment.json` with `matches_recorded_rule`.
 ## Analysis
 
 ```shell
-python scripts/analyze_tracking.py RUN_DIR [--target ID] [--config PATH] [--force]
+python scripts/analyze_tracking.py RUN_DIR [--target ID] [--config PATH] [--force] [--no-html]
 ```
 
 `RUN_DIR` is the `--output` of a `--debug-tracking` run. The analysis runs fully
@@ -226,6 +226,7 @@ an existing one without `--force`:
 | `signals.csv` | One row per tower step: mode, tracked target, true error (deg and px), the held measurement's error, the controller's compensated error, age, joint angles, controller output, commanded and measured rates |
 | `measurements.csv` | One row per tracker measurement: frame, claimed/actual/metadata FOV, outcome, reported bearing and feedforward, assigned target and its true bearing |
 | `summary.txt` | The console summary |
+| `report.html` | The [report](#report): verdict, findings and interactive charts in one file that opens offline (`--no-html` skips it) |
 
 It works for any tracker and any controller. Controller depth comes only from the
 optional hooks: diagnostics named `error_pan`/`error_tilt` (rad),
@@ -315,6 +316,94 @@ its link, with the injected size recovered (for example 52 deg FOV estimated as
 52.00 deg, a 120 ms reporting lag as 112 ms, a 120 ms motor time constant as
 120 ms), and clean runs with the default PID and the example controller have no
 finding.
+
+## Report
+
+`report.html` is one self-contained file: the vendored
+[Apache ECharts](../../third_party/echarts/README.md) 6.1.0, the page's own CSS
+and script, and the run's data as JSON are all inside it. It references no other
+file, font or network address, so it opens offline in any modern browser and can
+be mailed or archived on its own. It needs JavaScript; `summary.txt` and
+`findings.json` next to it hold the same results as text.
+
+Top to bottom: the run (world, duration, timing profile, controller, loop-model
+source, tracked target, recording health, analysis version); the verdict, coloured
+by status with an icon and a word (problem, warnings only, no problem found, not
+tracked); one card per finding in rank order with its severity and confidence,
+claim, evidence table (units from the key suffix: `_px`, `_deg`, `_s`, `_hz`,
+`_mrad`, `_rad_s`, `_per_s`, ...) and one "Show in chart" button per chart id;
+the skipped checks with their reasons and the notes; then the charts by link
+(outcome, tracker, simulator sensors, controller, motors, loop model, with the
+capture-time/FOV honesty table and the loop-model table); a footer with the
+regenerate command.
+
+Interaction:
+
+- Every time chart shares the run's time axis. Dragging or scrolling in one, or
+  moving the bar fixed at the bottom of the page, zooms all of them; "Reset zoom"
+  restores the whole run. Histograms, scatter plots, the spectrum and the
+  frequency response keep their own axes.
+- "Show in chart" scrolls to the chart. When the finding has an evidence
+  `time_window_s` (`[start, end]`, simulation seconds) and the chart is a time
+  chart, it also zooms every time chart around that window (25 % margin) and
+  shades it.
+- Tooltips give units; legend entries hide and show series; the two axes of a
+  quantity use different colours and line styles (x solid, y dashed).
+- Light and dark follow the system setting; the button at the top switches them
+  for this file (remembered by the browser) and redraws every chart.
+
+A 60 s run is drawn at full resolution (about 3.7-4.1 MB). A series with more than
+10 000 finite points (80 s of 8 ms steps) is thinned for display with
+largest-triangle-three-buckets: each unbroken stretch keeps its first and last
+point and its minimum and maximum, gaps stay gaps, and the chart and footer say
+which charts were thinned. Scatter plots keep at most 4000 evenly spaced points.
+The CSV files always hold every sample.
+
+A chart whose inputs the run lacks shows a card with the reason (for example the
+example controller has no diagnostics and no `loop_model()`). The ids are stable:
+a finding's `charts` names them, `eo_debug.analysis.findings.CHART_IDS` lists
+them, and each chart card is the element `card-<id>`.
+
+| Section | Chart id | Shows | Findings |
+|---|---|---|---|
+| Outcome | `true_error_timeseries` | True error x/y (px) on every TRACKER step; TRACKER mode shaded; controller resets and authority changes as vertical lines | `outcome.slow_settling`, `outcome.steady_offset`, `outcome.oscillation`, `controller.deadband_limit_cycle` |
+| Outcome | `true_error_spectrum` | Welch spectrum of the true error (px²/Hz) over the oscillation's segment (else the longest), with markers for the observed oscillation and the loop model's crossover and least-damped mode | `outcome.oscillation` |
+| Tracker | `bearing_timeseries` | Reported against true bearing (deg) per measurement, one panel per axis | `tracker.lag` |
+| Tracker | `tracker_geometry_x`, `tracker_geometry_y` | tan(reported) against tan(true) in px from the image centre for the fitted camera group, with the fit line, the identity line, the fit and the implied FOV | `tracker.fov_scale`, `tracker.axis_scale_mismatch`, `tracker.bias`, `tracker.sign_flip`, `tracker.noise` |
+| Tracker | `tracker_residuals` | Histogram of the residuals around the geometry fit (px) | — |
+| Tracker | `latency_histogram` | Receive minus capture time (ms), with the p95 and the warning level | `tracker.latency_high` |
+| Tracker | `capture_time_errors` | Claimed minus frame capture time (ms) per measurement | `tracker.capture_time_mismatch` |
+| Tracker | `fov_timeline` | Claimed, frame (actual) and metadata FOV (deg) | `tracker.fov_claim_mismatch`, `simulator.metadata_fov_stale` |
+| Tracker | `association_timeline` | The truth target each measurement was associated with, or none; switches as lines | `tracker.wrong_target`, `tracker.target_switch` |
+| Tracker | `feedforward_vs_true` | Reported feedforward against the true line-of-sight rate (deg/s), one panel per axis | `tracker.ff_units`, `tracker.ff_scale`, `tracker.ff_sign`, `tracker.ff_lag`, `tracker.ff_camera_rotation` |
+| Tracker | `refusals_timeline` | Refused tracker packets and undecodable datagrams over time, by reason | `tracker.refusals` |
+| Simulator | `gyro_vs_truth` | Payload gyro against the sensor head's true angular velocity (rad/s) at the fitted lag, one panel per IMU axis | `simulator.gyro_mismatch` |
+| Simulator | `encoder_vs_truth` | Angle between the encoder-implied and the true sensor-head attitude (mrad) | `simulator.encoder_mismatch` |
+| Controller | `controller_output` | True error (deg) and the controller's demanded rates (deg/s, before the safety layer) in two panels | — |
+| Controller | `controller_terms` | Default PID: proportional, integral, derivative, feedforward and vehicle-rotation terms stacked per axis, the final output as a line, saturation shaded; other controllers: their numeric diagnostics | `controller.saturation`, `controller.deadband_limit_cycle` |
+| Controller | `compensation_error` | The controller's age-compensated error minus the truth-based ideal (px) | `controller.compensation_error` |
+| Controller | `controller_direction` | Demanded-rate change against error change at each new measurement, with the fitted slopes | `controller.wrong_direction` |
+| Controller | `controller_call_time` | Histogram of controller call time (µs), with the p99 | `controller.slow_call` |
+| Controller | `controller_events` | Controller resets over time by reason; error counts (no times are recorded for errors) | `controller.reset_storm`, `controller.errors` |
+| Motors | `motor_response` | Commanded (after safety) and measured joint rate with the fitted delay + first-order model (deg/s), per axis | `motors.lag`, `motors.gain`, `motors.saturation` |
+| Loop | `loop_bode` | Open-loop magnitude (dB) and phase (deg) of the loop model, ideal and measured tracker scale, per axis, with the crossovers; the loop-model table below gives crossover, phase margin, stability and least-damped mode for each delay case | `loop.low_phase_margin`, `loop.tracker_gain_destabilizes` |
+
+`findings.json` stays at `schema_version` 1; the report added these optional
+fields:
+
+- `run`: `timing_profile`, `duration_s`, `recording` (`complete`, `dropped`,
+  `dropped_by_recorder`) and `analysis_version`.
+- `evidence.time_window_s` on findings that happen at a place in time:
+  `outcome.slow_settling` (the slowest acquisition until 2 s after it settled),
+  `outcome.steady_offset` and `controller.deadband_limit_cycle` (the settled
+  span), `outcome.oscillation` (its segment), `tracker.wrong_target` (reports near
+  no target), `tracker.target_switch` (the first switch ± 1 s), the capture-time,
+  FOV-claim and stale-metadata mismatches, `tracker.refusals`,
+  `controller.reset_storm`, `controller.saturation` and `motors.saturation`
+  (first to last occurrence). Fits over the whole run have none.
+
+If `third_party/echarts/echarts.min.js` is missing, the analysis still writes
+everything else and adds the note "report.html not written: ...".
 
 ## Performance evidence
 
