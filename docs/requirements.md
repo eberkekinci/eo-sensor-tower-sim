@@ -163,3 +163,9 @@ capture-time optics. Ground-truth tracking-error reporting is offline:
 controller data without affecting the control path, and
 `scripts/analyze_tracking.py` checks each link of the loop against truth and
 writes a self-contained HTML report ([debug tracking](how-to/debug-tracking.md)).
+The only live consumer of truth is the debug oracle tracker: `--truth-stream`
+(off by default, never enabled by configuration alone) makes the scene
+Supervisor send its truth rows on a separate debug port from a worker thread.
+The tower never opens, receives or reads that stream; the oracle reaches the
+tower only as a tracker does, with measurements through validation, authority
+and the safety layer ([scene truth](reference/protocols.md#scene-truth-debug-only)).

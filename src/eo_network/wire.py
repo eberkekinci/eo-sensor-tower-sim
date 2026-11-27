@@ -32,6 +32,7 @@ class MessageType(IntEnum):
     GIMBAL_STATE = 5
     CAMERA_METADATA = 6
     SENSOR_GEOMETRY = 7
+    SCENE_TRUTH = 8          # debug only: scene truth for the oracle tracker
     COMMAND = 0x10
 
 
@@ -322,6 +323,133 @@ def decode_sensor_geometry(payload: bytes) -> dict[str, Any]:
         raise WireError("bad_payload_length",
                         f"sensor_geometry has {len(payload) - offset} trailing bytes.")
     return {"version": version, "frames": frames}
+
+
+# --------------------------------------------------------------------------
+# Scene truth (debug only; type 8). One simulation step may span several
+# datagrams ("parts"); every part repeats the poses and carries a contiguous
+# slice of the targets, so each datagram stays within MAX_DATAGRAM_BYTES.
+# --------------------------------------------------------------------------
+#: part index, part count, total targets in the step, targets in this part, pose flags.
+_TRUTH_HEADER_STRUCT: Final = struct.Struct("!BBHBB")
+#: A world pose: translation, then the x/y/z/w quaternion.
+_TRUTH_POSE_STRUCT: Final = struct.Struct("!3d4d")
+#: class code, flags, position, yaw/pitch/bank, velocity, box centre, box half size.
+_TRUTH_TARGET_STRUCT: Final = struct.Struct("!BB3d3d3d3d3d")
+TRUTH_POSE_VEHICLE: Final = 1 << 0
+TRUTH_POSE_SENSOR_HEAD: Final = 1 << 1
+TRUTH_TARGET_VELOCITY: Final = 1 << 0
+TRUTH_TARGET_BOX: Final = 1 << 1
+#: Wire codes of the target classes (index + 1 into this tuple).
+TRUTH_TARGET_CLASSES: Final = ("fleet", "traffic", "pedestrian")
+TRUTH_MAX_ID_BYTES: Final = 32
+TRUTH_MAX_TARGETS_PER_PART: Final = 8
+TRUTH_MAX_PARTS: Final = 255
+#: The largest datagram the project sends: a 1500-byte Ethernet MTU minus IPv4 and UDP headers.
+MAX_DATAGRAM_BYTES: Final = 1472
+assert (HEADER_BYTES + _TRUTH_HEADER_STRUCT.size + 2*_TRUTH_POSE_STRUCT.size
+        + TRUTH_MAX_TARGETS_PER_PART*(1 + TRUTH_MAX_ID_BYTES + _TRUTH_TARGET_STRUCT.size)
+        <= MAX_DATAGRAM_BYTES)
+
+
+def scene_truth_part_count(target_count: int) -> int:
+    """Datagrams one step with `target_count` targets needs (at least one)."""
+    return max(1, -(-target_count // TRUTH_MAX_TARGETS_PER_PART))
+
+
+def encode_scene_truth(part_index: int, part_count: int, total_targets: int,
+                       vehicle: Any, sensor_head: Any, targets: Any) -> bytes:
+    """One part. `vehicle`/`sensor_head`: objects with translation_m and rotation_xyzw,
+    or None. `targets`: objects shaped like protocol.SceneTargetValues."""
+    targets = tuple(targets)
+    if not 0 < part_count <= TRUTH_MAX_PARTS or not 0 <= part_index < part_count:
+        raise WireError("bad_part", f"part {part_index} of {part_count}.")
+    if len(targets) > TRUTH_MAX_TARGETS_PER_PART or not len(targets) <= total_targets <= 0xFFFF:
+        raise WireError("bad_target_count",
+                        f"{len(targets)} targets in a part (at most {TRUTH_MAX_TARGETS_PER_PART}), "
+                        f"{total_targets} in the step.")
+    flags = ((TRUTH_POSE_VEHICLE if vehicle is not None else 0)
+             | (TRUTH_POSE_SENSOR_HEAD if sensor_head is not None else 0))
+    payload = bytearray(_TRUTH_HEADER_STRUCT.pack(part_index, part_count, total_targets,
+                                                  len(targets), flags))
+    for pose in (vehicle, sensor_head):
+        if pose is not None:
+            numbers = (*pose.translation_m, *pose.rotation_xyzw)
+            if not all(map(math.isfinite, numbers)):
+                raise WireError("non_finite_truth", "a tower pose has a non-finite value.")
+            payload += _TRUTH_POSE_STRUCT.pack(*numbers)
+    for target in targets:
+        name = target.target_id
+        if not (name.isascii() and name.isprintable() and 0 < len(name) <= TRUTH_MAX_ID_BYTES):
+            raise WireError("bad_target_id",
+                            f"target id {name!r} must be 1..{TRUTH_MAX_ID_BYTES} printable ASCII bytes.")
+        if target.target_class not in TRUTH_TARGET_CLASSES:
+            raise WireError("bad_target_class", f"target class {target.target_class!r}.")
+        velocity, centre, half = target.velocity_m_s, target.box_centre_m, target.box_half_size_m
+        box = centre is not None and half is not None
+        target_flags = ((TRUTH_TARGET_VELOCITY if velocity is not None else 0)
+                        | (TRUTH_TARGET_BOX if box else 0))
+        numbers = (*target.position_m, *target.yaw_pitch_bank_rad, *(velocity or (0.0, 0.0, 0.0)),
+                   *(centre if box else (0.0, 0.0, 0.0)), *(half if box else (0.0, 0.0, 0.0)))
+        if not all(map(math.isfinite, numbers)):
+            raise WireError("non_finite_truth", f"target {name!r} has a non-finite value.")
+        payload += bytes([len(name)]) + name.encode("ascii")
+        payload += _TRUTH_TARGET_STRUCT.pack(TRUTH_TARGET_CLASSES.index(target.target_class) + 1,
+                                             target_flags, *numbers)
+    return bytes(payload)
+
+
+def _truth_take(payload: bytes, offset: int, size: int) -> tuple[bytes, int]:
+    if offset + size > len(payload):
+        raise WireError("bad_payload_length",
+                        f"scene_truth payload ends at byte {len(payload)}, needed {offset + size}.")
+    return payload[offset:offset + size], offset + size
+
+
+def decode_scene_truth(payload: bytes) -> dict[str, Any]:
+    """Structural decode of one part; ids, codes, flags and exact length are enforced."""
+    raw, offset = _truth_take(payload, 0, _TRUTH_HEADER_STRUCT.size)
+    part_index, part_count, total, count, flags = _TRUTH_HEADER_STRUCT.unpack(raw)
+    if not 0 < part_count or not part_index < part_count:
+        raise WireError("bad_part", f"part {part_index} of {part_count}.")
+    if count > TRUTH_MAX_TARGETS_PER_PART or count > total:
+        raise WireError("bad_target_count", f"{count} targets in a part, {total} in the step.")
+    if flags & ~(TRUTH_POSE_VEHICLE | TRUTH_POSE_SENSOR_HEAD):
+        raise WireError("bad_truth_flags", f"undefined pose flag bits 0x{flags:02x}.")
+    poses: dict[str, Any] = {}
+    for name, bit in (("vehicle", TRUTH_POSE_VEHICLE), ("sensor_head", TRUTH_POSE_SENSOR_HEAD)):
+        poses[name] = None
+        if flags & bit:
+            raw, offset = _truth_take(payload, offset, _TRUTH_POSE_STRUCT.size)
+            numbers = _TRUTH_POSE_STRUCT.unpack(raw)
+            if not all(map(math.isfinite, numbers)):
+                raise WireError("non_finite_truth", f"{name} pose has a non-finite value.")
+            poses[name] = {"translation_m": numbers[0:3], "rotation_xyzw": numbers[3:7]}
+    targets = []
+    for _ in range(count):
+        raw, offset = _truth_take(payload, offset, 1)
+        raw, offset = _truth_take(payload, offset, raw[0])
+        if not raw or not raw.isascii() or not raw.decode("ascii").isprintable():
+            raise WireError("bad_target_id", f"target id {raw!r} is not printable ASCII.")
+        target_id = raw.decode("ascii")
+        raw, offset = _truth_take(payload, offset, _TRUTH_TARGET_STRUCT.size)
+        code, target_flags, *numbers = _TRUTH_TARGET_STRUCT.unpack(raw)
+        if not 1 <= code <= len(TRUTH_TARGET_CLASSES):
+            raise WireError("bad_target_class", f"class code {code}.")
+        if target_flags & ~(TRUTH_TARGET_VELOCITY | TRUTH_TARGET_BOX):
+            raise WireError("bad_truth_flags", f"undefined target flag bits 0x{target_flags:02x}.")
+        if not all(map(math.isfinite, numbers)):
+            raise WireError("non_finite_truth", f"target {target_id!r} has a non-finite value.")
+        box = bool(target_flags & TRUTH_TARGET_BOX)
+        targets.append({"target_id": target_id, "target_class": TRUTH_TARGET_CLASSES[code - 1],
+                        "position_m": tuple(numbers[0:3]), "yaw_pitch_bank_rad": tuple(numbers[3:6]),
+                        "velocity_m_s": tuple(numbers[6:9]) if target_flags & TRUTH_TARGET_VELOCITY else None,
+                        "box_centre_m": tuple(numbers[9:12]) if box else None,
+                        "box_half_size_m": tuple(numbers[12:15]) if box else None})
+    if offset != len(payload):
+        raise WireError("bad_payload_length", f"scene_truth has {len(payload) - offset} trailing bytes.")
+    return {"part_index": part_index, "part_count": part_count, "total_targets": total,
+            **poses, "targets": targets}
 
 
 def encode_command(kind: CommandKind, *, pan_rate_rad_s: float = 0.0,

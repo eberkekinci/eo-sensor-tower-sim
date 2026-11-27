@@ -152,8 +152,16 @@ class SceneSupervisor(Supervisor):
 
         self.truth_writer = None
         self.truth_file = None
+        # Debug only (run_example.py --truth-stream): truth rows also go to the
+        # oracle tracker over the network, from a worker thread.
+        self.truth_stream = None
+        self.truth_stream_sender = None
+        stream = os.environ.get("EO_SCENE_TRUTH_STREAM", "0").strip() == "1"
         if os.environ.get("EO_SCENE_TRUTH", "0").strip() == "1":
-            self._open_truth_log()
+            self._open_truth_log(stream)
+        elif stream:
+            raise RuntimeError("EO_SCENE_TRUTH_STREAM needs truth (EO_SCENE_TRUTH=1); "
+                               "launch through run_example.py --truth-stream.")
 
 
     def _sumo_vehicle_limit(self) -> int | None:
@@ -188,7 +196,7 @@ class SceneSupervisor(Supervisor):
                 "config/sensors.yaml, so the published sensor_geometry would be wrong: "
                 + "; ".join(problems) + ". Launch through scripts/run_example.py, which "
                 "writes the configured geometry into the world.")
-    def _open_truth_log(self) -> None:
+    def _open_truth_log(self, stream: bool = False) -> None:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
         from eo_debug import RecordLog, load_logging_bounds
         from eo_debug.ground_truth import truth_layout
@@ -226,9 +234,18 @@ class SceneSupervisor(Supervisor):
         self._planar_refs = [node._ref for _, node in (*self.traffic_nodes, *self.pedestrian_nodes)]
         for _, node, *_ in self.nodes:
             node.enablePoseTracking(self.time_step_ms)
-        self._write_truth_targets()
+        records = self._write_truth_targets()
+        if stream:
+            from eo_debug.truth_stream import RowLayout, open_truth_stream
+            layout = RowLayout([label for label, _ in self.truth_pose_nodes], len(self.nodes),
+                               len(self.nodes), len(self._planar_refs), self.time_step_ms / 1000.0)
+            self.truth_stream_sender = open_truth_stream(PROJECT_ROOT, layout, records,
+                                                         self.timing_profile.name)
+            self.truth_stream = self.truth_stream_sender.offer
+            print(f"[scene] debug truth stream to {self.truth_stream_sender.address[0]}:"
+                  f"{self.truth_stream_sender.address[1]} ({len(records)} targets)", flush=True)
 
-    def _write_truth_targets(self) -> None:
+    def _write_truth_targets(self) -> list:
         """truth_targets.json: each truth target's collision-shape box (startup only)."""
         from eo_debug import target_extent as te
         entries = [(member.member_id, "fleet", te.POSE_YAW_PITCH_BANK, node)
@@ -246,6 +263,7 @@ class SceneSupervisor(Supervisor):
                                 "type": node.getTypeName(), "bounds_min_m": None,
                                 "bounds_max_m": None, "error": f"{type(error).__name__}: {error}"})
         te.write_truth_targets(RESULTS_DIR / te.FILE_NAME, records)
+        return records
 
     def _planar_poses(self):
         """((x, y, z), (r00, r10)) of every tracked car and pedestrian: truth_values
@@ -293,7 +311,11 @@ class SceneSupervisor(Supervisor):
         if truth:
             planar = self._planar_poses()
             split = len(self.traffic_nodes)
-            truth(truth_values(now, poses, states, planar[:split], planar[split:], readbacks))
+            row = truth_values(now, poses, states, planar[:split], planar[split:], readbacks)
+            truth(row)
+            stream = self.truth_stream
+            if stream is not None:
+                stream(row, states)
 
     def run(self) -> None:
         enable_high_resolution_timer()  # 1 ms Windows timer for the wall pacer; no-op elsewhere
@@ -342,6 +364,9 @@ class SceneSupervisor(Supervisor):
         self._report(invalidated)
 
     def _report(self, invalidated: RunInvalidated | None) -> None:
+        stream = None
+        if self.truth_stream_sender is not None:
+            stream = self.truth_stream_sender.close()
         truth = None
         if self.truth_file is not None:
             truth = self.truth_file.close()
@@ -367,6 +392,8 @@ class SceneSupervisor(Supervisor):
             # The tracking analyser requires this: every queued truth row was written.
             lines += [f"ground_truth_rows: {truth['rows_written']}",
                       f"ground_truth_complete: {str(truth['complete']).lower()}"]
+        if stream is not None:
+            lines += [f"truth_stream_{key}: {value}" for key, value in stream.items()]
         if invalidated is not None:
             lines.append(f"INVALIDATED: {invalidated}")
         # This scene is NOT a scored run. Say so in the artifact itself so a

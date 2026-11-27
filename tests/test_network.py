@@ -275,7 +275,8 @@ class NetworkConfigTests(unittest.TestCase):
         self.assertEqual(config.video["cam1_rgb"].camera_id, 1)
         self.assertEqual(config.video["cam3_mono"].camera_id, 3)
         self.assertIn("gimbal_state", config.telemetry)
-        self.assertEqual(config.telemetry_enabled, frozenset(config.telemetry))
+        # Every stream is on except the debug truth stream (run_example.py --truth-stream).
+        self.assertEqual(config.telemetry_enabled, frozenset(config.telemetry) - {"scene_truth"})
         self.assertTrue(all(settings.metadata_enabled for settings in config.video.values()))
 
     def test_non_video_streams_can_be_disabled_without_losing_their_endpoint(self) -> None:

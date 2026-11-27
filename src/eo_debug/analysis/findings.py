@@ -45,6 +45,8 @@ CHARTS = {
                    "controller_call_time", "controller_events"),
     "motors": ("motor_response",),
     "loop": ("loop_bode",),
+    # Only drawn with analyze_tracking.py --compare RUN_B (the page hides the section otherwise).
+    "comparison": ("compare_true_error", "compare_true_error_spectrum"),
 }
 CHART_IDS = tuple(c for ids in CHARTS.values() for c in ids)
 #: Within a link, ties rank by this order: causes before the symptoms they produce.
@@ -173,7 +175,7 @@ def _plain(value: Any) -> Any:
 
 def write_findings(path: Path, *, run: Mapping[str, Any], findings: Sequence[Finding],
                    summary: Mapping[str, Any], skipped: Sequence[Mapping[str, str]],
-                   config: Mapping[str, Any]) -> dict[str, Any]:
+                   config: Mapping[str, Any], comparison: Mapping[str, Any] | None = None) -> dict[str, Any]:
     ranked = rank(findings)
     document = _plain({
         "schema_version": SCHEMA_VERSION,
@@ -184,6 +186,8 @@ def write_findings(path: Path, *, run: Mapping[str, Any], findings: Sequence[Fin
         "skipped_checks": list(skipped),
         "notes": summary.get("notes", []),
         "config": dict(config),
+        # Optional (schema 1, additive): analyze_tracking.py --compare RUN_B.
+        **({"comparison": dict(comparison)} if comparison is not None else {}),
     })
     temporary = path.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")

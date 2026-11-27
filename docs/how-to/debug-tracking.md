@@ -71,6 +71,7 @@ plots. Every check, formula and finding id is in the
 | `motors.*`, `simulator.*` | The plant or the tower's own sensors |
 | `loop.*` | The predicted stability from `loop_model()`: low margin from the controller and plant, or from your tracker's scale |
 | Skipped scale or lag "followed the target too closely" | Not measurable in this run; add a slew or a re-acquisition |
+| `controller.reset_storm` | The controller was reset often during steady tracking (operator mode changes and acquisitions are not counted) |
 
 ## 4. Read the report
 
@@ -107,6 +108,71 @@ and dark. Every chart is described in the
 For the real-run smoke below, the report shows a red banner for the bias
 (about −20 px on x), the true error sitting about 20 px off on x, and geometry
 charts whose fit line runs parallel to the identity line, offset by the bias.
+
+## 5. Swap test: your tracker or the tower?
+
+When the findings leave you unsure which side is at fault, run the same scenario
+again with the [oracle tracker](../../example_apps/oracle_tracker/README.md),
+a debug tracker that reports exactly where the target is. If the problem stays,
+it is on the tower side; if it goes away, it is in your tracker. The oracle
+reaches the tower only as a tracker does, so nothing else changes.
+
+1. Record your run (A) as in step 1:
+
+   ```shell
+   python scripts/run_example.py single_drone --debug-tracking --headless --quit --duration 50 --output outputs/swap_mine
+   ```
+
+   and run your tracker against it.
+
+2. Record the oracle run (B). `--truth-stream` sends simulator truth on a debug
+   port (5716); only the oracle reads it, never the tower:
+
+   ```shell
+   python scripts/run_example.py single_drone --truth-stream --headless --quit --duration 50 --output outputs/swap_oracle
+   ```
+
+   When it has started, in another terminal, on the camera your tracker used:
+
+   ```shell
+   python scripts/run_oracle_tracker.py --camera 1 --seconds 40 --output outputs/swap_oracle/oracle
+   ```
+
+   Repeat what you did in A (operator slews, re-acquisitions) so the runs are
+   comparable.
+
+3. Compare (after both simulators have exited):
+
+   ```shell
+   python scripts/analyze_tracking.py outputs/swap_mine --compare outputs/swap_oracle
+   ```
+
+   The comparison section names the side, for example
+   `Oscillation 1.6 Hz in A, none in B (oracle): tracker-side cause.` and lists
+   true error, oscillation, the FOV each tracker used, latency, saturation and
+   both verdicts side by side. Writing the oracle's output to `RUN/oracle` is what
+   marks B as the oracle.
+
+4. Reproduce the suspected fault: record a third run with the oracle and that
+   fault, for example the FOV the analysis implied:
+
+   ```shell
+   python scripts/run_example.py single_drone --truth-stream --headless --quit --duration 50 --output outputs/swap_fault
+   python scripts/run_oracle_tracker.py --camera 1 --seconds 40 --fault fov_deg=52 --output outputs/swap_fault/oracle
+   python scripts/analyze_tracking.py outputs/swap_fault
+   ```
+
+   Its verdict should name the same finding as A. Every fault and its expected
+   finding is in the [oracle reference](../reference/tracking-debug.md#oracle-tracker).
+
+The same comparison checks a controller: record two runs that differ only in
+`--track-controller` (and its settings) and compare them; the section then
+reports a controller swap. To confirm the analysis itself on this machine, run the
+[validation matrix](../reference/tracking-debug.md#validation-matrix):
+
+```shell
+python tools/validation/validate_tracking_debugger.py --output outputs/tracking_matrix_01
+```
 
 ## Real-run smoke
 

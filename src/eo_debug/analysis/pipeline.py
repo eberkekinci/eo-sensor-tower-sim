@@ -90,14 +90,8 @@ def _recording_health(recording: dict[str, Any]) -> dict[str, Any]:
     return {"complete": stats.get("complete"), "dropped": sum(dropped.values()), "dropped_by_recorder": dropped}
 
 
-def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | None = None,
-            force: bool = False, html: bool = True) -> dict[str, Any]:
-    run_dir = Path(run_dir)
-    output = run_dir / OUTPUT_DIR
-    if output.exists() and not force:
-        raise AnalysisExists(f"{output} exists; pass --force to replace it")
-    config_path = Path(config_path) if config_path is not None else default_config_path()
-    config, config_sha = load_analysis_config(config_path)
+def _context(run_dir: Path, config: dict[str, Any], target: str | None) -> Context:
+    """Load, associate and check one run in memory (nothing is written)."""
     run = load_run(run_dir)
     tree = FrameTree.from_run(run.recording)
     mounts = camera_mounts(tree)
@@ -109,6 +103,33 @@ def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | Non
     ctx = Context(run, config, measurements, association, mounts, tree)
     for _, module in CHECKS:
         module.check(ctx)
+    return ctx
+
+
+def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | None = None,
+            force: bool = False, html: bool = True, compare: Path | None = None,
+            compare_target: str | None = None) -> dict[str, Any]:
+    """`compare`: a second run (RUN_B), analysed in memory with the same configuration;
+    its comparison goes into A's findings.json and report.html (nothing is written into B)."""
+    run_dir = Path(run_dir)
+    output = run_dir / OUTPUT_DIR
+    if output.exists() and not force:
+        raise AnalysisExists(f"{output} exists; pass --force to replace it")
+    config_path = Path(config_path) if config_path is not None else default_config_path()
+    config, config_sha = load_analysis_config(config_path)
+    ctx = _context(run_dir, config, target)
+    run, association = ctx.run, ctx.association
+    ctx_b = comparison = None
+    if compare is not None:
+        compare = Path(compare)
+        if compare.resolve() == run_dir.resolve():
+            raise RunRefused("--compare names the same run")
+        try:
+            ctx_b = _context(compare, config, compare_target)
+        except RunRefused as error:
+            raise RunRefused(f"comparison run {compare}: {error}") from error
+        from .compare import comparison as compare_runs
+        comparison = compare_runs(ctx, run_dir, ctx_b, compare, config)
     summary = {"verdict": verdict(ctx.findings, _key_metrics(ctx), _explanations(ctx)),
                "metrics": ctx.metrics, "notes": run.notes}
     if association.tracked is None and summary["verdict"]["status"] != "problem":
@@ -138,13 +159,13 @@ def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | Non
                 "recording": _recording_health(run.recording), "analysis_version": analysis_version()}
     document = write_findings(output/"findings.json", run=identity, findings=ctx.findings, summary=summary,
                               skipped=ctx.skipped, config={"path": str(config_path), "sha256": config_sha,
-                                                           "values": config})
+                                                           "values": config}, comparison=comparison)
     text = summary_text(document)
     (output/"summary.txt").write_text(text, encoding="utf-8")
     if html:
         from .charts import chart_data
         from .report import REPORT_NAME, write_report
-        write_report(output/REPORT_NAME, document, chart_data(ctx, document))
+        write_report(output/REPORT_NAME, document, chart_data(ctx, document, compare=ctx_b))
     if final.exists():
         shutil.rmtree(final)
     output.rename(final)
@@ -174,6 +195,9 @@ def summary_text(document: dict[str, Any]) -> str:
         lines += [f"  {s['check']}: {s['reason']}" for s in document["skipped_checks"]]
     if document["notes"]:
         lines += ["", "Notes:"] + [f"  {n}" for n in document["notes"]]
+    if document.get("comparison"):
+        from .compare import summary_lines
+        lines += summary_lines(document["comparison"])
     return "\n".join(lines) + "\n"
 
 

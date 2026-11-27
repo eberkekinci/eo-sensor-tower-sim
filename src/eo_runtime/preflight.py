@@ -85,9 +85,53 @@ def check_controller_python() -> None:
                          "recreate .venv or correct Webots Preferences > General > Python command.")
 
 
+def check_scene_truth(network, truth_stream: bool) -> dict | None:
+    """The debug truth stream's start rules (docs/reference/protocols.md#scene-truth).
+
+    `run_example.py --truth-stream` is its only switch: an enabled entry without the
+    flag is refused, so a configuration can never turn truth on silently. With the
+    flag, the entry must exist, a loopback destination port must be free (no stale
+    consumer from another simulator), and the configured telemetry protocol must
+    transmit scene_truth records.
+    """
+    from eo_network.config import SCENE_TRUTH_CHANNEL
+    key = f"network.outbound.telemetry.{SCENE_TRUTH_CHANNEL}"
+    if not truth_stream:
+        if SCENE_TRUTH_CHANNEL in network.telemetry_enabled:
+            raise ValueError(f"{key}.enabled is true, but the debug truth stream starts only with "
+                             "run_example.py --truth-stream. Set it to false.")
+        return None
+    endpoint = network.telemetry.get(SCENE_TRUTH_CHANNEL)
+    if endpoint is None:
+        raise ValueError(f"--truth-stream needs {key} in config/network.yaml, for example "
+                         "scene_truth: { enabled: false, port: 5716 }.")
+    import ipaddress
+    try:
+        loopback = endpoint.host == "localhost" or ipaddress.ip_address(endpoint.host).is_loopback
+    except ValueError:
+        loopback = False
+    if loopback:
+        require_free_endpoints([(endpoint.host, endpoint.port)])
+    from eo_network import protocol as proto
+    instance = proto.load_telemetry_protocol(network.protocol)
+    record = proto.TelemetryRecord(proto.KIND_SCENE_TRUTH, SCENE_TRUTH_CHANNEL, 0, 0, 0,
+                                   proto.SceneTruthValues(None, None, ()))
+    try:
+        datagrams = tuple(instance.encode(record))
+    except Exception as error:
+        raise ValueError(f"--truth-stream: telemetry protocol {network.protocol!r} cannot encode "
+                         f"scene_truth: {type(error).__name__}: {error}") from error
+    if not datagrams:
+        raise ValueError(f"--truth-stream: telemetry protocol {network.protocol!r} transmits no "
+                         "scene_truth records, so the stream would be empty.")
+    return {"host": endpoint.host, "port": endpoint.port, "protocol": network.protocol}
+
+
 def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", *,
-              controller: str | None = None, controller_settings: str | None = None) -> dict:
-    """Every launch check; `controller`/`controller_settings` select a per-run track controller."""
+              controller: str | None = None, controller_settings: str | None = None,
+              truth_stream: bool = False) -> dict:
+    """Every launch check; `controller`/`controller_settings` select a per-run track
+    controller; `truth_stream` is run_example.py --truth-stream."""
     from eo_cli.configure import read_local
     from eo_cli.run_example import load_traffic_settings, check_sumo_runtime
     from eo_acquisition.config_loader import load_acquisition_config
@@ -146,11 +190,12 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
     if network.enabled:
         endpoints.append((network.command_channel.bind_host, network.command_channel.port))
     require_free_endpoints(endpoints)
+    scene_truth = check_scene_truth(network, truth_stream)
     traffic = load_traffic_settings(scenario, world, acquisition.basic_time_step_ms) if declares_city_scene(scenario, world) else None
     pedestrians = load_pedestrians(scenario) if traffic is not None else None
     sumo = check_sumo_runtime(Path(local["webots_home"]), traffic["traci_port"]) if traffic else None
     return dict(local=local, source_world=world, scenario_config=scenario,
-                traffic=traffic, pedestrians=pedestrians, sumo=sumo, assets=assets,
+                traffic=traffic, pedestrians=pedestrians, sumo=sumo, assets=assets, scene_truth=scene_truth,
                 track_controller={'class': tracking.controller.spec,
                                   'settings': tracking.controller.settings})
 
@@ -179,6 +224,41 @@ def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fp
     if (require_display and host.requires_display_environment()
             and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))):
         raise ValueError("Tracker needs a desktop graphics display, including --headless-seconds; use a desktop terminal or Xvfb.")
+
+
+def check_oracle(root: Path, camera_id: int, timing_profile: str = "baseline_25fps") -> dict:
+    """The oracle tracker's endpoints and codecs; its three receive ports must be free.
+
+    It receives the selected camera's metadata, sensor_geometry and the debug
+    scene_truth stream, and sends EOM2 measurements to the tower's tracker port.
+    """
+    from eo_acquisition.config_loader import load_acquisition_config
+    from eo_network import protocol as proto
+    from eo_network.config import SCENE_TRUTH_CHANNEL, load_network_config
+    from eo_tracking.config import load_tracking_config
+    from eo_tracking.measurement import load_measurement_codec
+    acquisition = load_acquisition_config(root, timing_profile)
+    network = load_network_config(root, acquisition.cameras)
+    video = network.video_for_camera_id(camera_id)
+    if video is None or not video.metadata_enabled:
+        raise ValueError(f"camera {camera_id} has no enabled metadata stream in config/network.yaml")
+    truth = network.telemetry.get(SCENE_TRUTH_CHANNEL)
+    if truth is None:
+        raise ValueError(f"config/network.yaml has no network.outbound.telemetry.{SCENE_TRUTH_CHANNEL}")
+    if "sensor_geometry" not in network.telemetry_enabled:
+        raise ValueError("the oracle needs the sensor_geometry stream (network.outbound.telemetry.sensor_geometry)")
+    receive = {"metadata": (video.metadata_endpoint.host, video.metadata_endpoint.port),
+               "sensor_geometry": (network.telemetry["sensor_geometry"].host,
+                                   network.telemetry["sensor_geometry"].port),
+               SCENE_TRUTH_CHANNEL: (truth.host, truth.port)}
+    require_free_endpoints(list(receive.values()))
+    spec = os.environ.get("EO_NETWORK_PROTOCOL", "").strip() or network.protocol
+    decode = proto.telemetry_decoder(proto.load_telemetry_protocol(spec), spec)
+    codec_spec = load_tracking_config(root).measurement_codec
+    return {"receive": receive, "metadata_channel": video.stream,
+            "tracker": (network.command_channel.bind_host, network.command_channel.port),
+            "decode": decode, "protocol": spec, "codec": load_measurement_codec(codec_spec),
+            "codec_spec": codec_spec, "step_s": acquisition.basic_time_step_ms / 1000.0}
 
 
 def check_station(root: Path, config: Path, timing_profile: str = "baseline_25fps",

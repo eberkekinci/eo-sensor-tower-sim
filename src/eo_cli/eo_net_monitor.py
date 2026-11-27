@@ -136,7 +136,8 @@ def load_endpoints() -> tuple[dict[str, tuple[str, int]], RtpClock]:
     host = network["outbound"]["host"]
     endpoints: dict[str, tuple[str, int]] = {}
     for stream, entry in network["outbound"]["telemetry"].items():
-        if entry.get("enabled", True):
+        # scene_truth is the oracle tracker's debug stream: leave its port to it.
+        if entry.get("enabled", True) and stream != "scene_truth":
             endpoints[stream] = (host, entry["port"])
     for stream, entry in network["outbound"]["video_metadata"].items():
         if entry.get("enabled", True):

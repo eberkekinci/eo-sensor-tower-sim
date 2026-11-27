@@ -84,6 +84,16 @@ class FrameTree:
             raise ValueError("run.json has no sensor_geometry frames")
         return cls(frames)
 
+    @classmethod
+    def from_frames(cls, frames: Sequence[Any]) -> "FrameTree":
+        """From sensor_geometry frames as received (eo_network.protocol.GeometryFrameValues)."""
+        tree = {f.name: {"name": f.name, "parent": f.parent, "translation_m": list(f.translation_m),
+                         "rotation_xyzw": list(f.rotation_xyzw),
+                         "joint_axis": None if f.joint_axis is None else list(f.joint_axis)} for f in frames}
+        if not tree:
+            raise ValueError("sensor_geometry has no frames")
+        return cls(tree)
+
     def static(self, name: str) -> tuple[np.ndarray, np.ndarray]:
         frame = self.frames[name]
         return np.array(frame["translation_m"], float), quaternion_matrix(frame["rotation_xyzw"])
@@ -156,7 +166,7 @@ class TargetTruth:
         return None if self.half_size is None else float(np.linalg.norm(self.half_size))
 
 
-def _presence(target_class: str, position: np.ndarray, step_s: float) -> tuple[np.ndarray, np.ndarray]:
+def presence(target_class: str, position: np.ndarray, step_s: float) -> tuple[np.ndarray, np.ndarray]:
     """(present, segment) per truth row: a parked SUMO slot is absent, and a jump
     faster than the class can move (a respawn) starts a new segment."""
     present = np.ones(len(position), bool)
@@ -168,6 +178,9 @@ def _presence(target_class: str, position: np.ndarray, step_s: float) -> tuple[n
     if speed is not None and len(position) > 1:
         breaks[1:] |= np.linalg.norm(np.diff(position, axis=0), axis=1) > speed * step_s
     return present, np.cumsum(breaks)
+
+
+_presence = presence
 
 
 class Truth:
@@ -194,6 +207,29 @@ class Truth:
         self.vehicle_position = self._vector("vehicle")
         self.vehicle_rotation = self._matrix("vehicle")
         self.targets = self._targets(Path(run_dir), require_targets)
+
+    @classmethod
+    def from_arrays(cls, step_s: float, time: np.ndarray, head_position: np.ndarray,
+                    head_rotation: np.ndarray, targets: Mapping[str, "TargetTruth"], *,
+                    vehicle_position: np.ndarray | None = None,
+                    vehicle_rotation: np.ndarray | None = None) -> "Truth":
+        """Truth from arrays already in memory, one row per step (row r at `time[r]`).
+
+        The live oracle tracker builds a short window of streamed rows this way, so
+        the bearing and rate functions below, and the timing rule in `pose_rows` and
+        `target_rows`, are the ones the offline analysis uses. Capture steps passed
+        to them are then relative to the window's first row.
+        """
+        self = cls.__new__(cls)
+        self.step_s = step_s
+        self.time = np.asarray(time, float)
+        self.count = self.time.size
+        self.columns, self._data = {}, np.empty((self.count, 0))
+        self.head_position, self.head_rotation = np.asarray(head_position, float), np.asarray(head_rotation, float)
+        self.vehicle_position, self.vehicle_rotation = vehicle_position, vehicle_rotation
+        self.targets = dict(targets)
+        self.untracked_targets = []
+        return self
 
     def column(self, name: str) -> np.ndarray:
         return self._data[:, self.columns[name]]

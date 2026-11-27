@@ -32,7 +32,9 @@ def main():
         parser.error("this baseline example expects 25 fps")
     network = yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))["network"]
     host = network["outbound"]["host"]
-    endpoints = {name: (host, value["port"]) for name, value in network["outbound"]["telemetry"].items()}
+    # scene_truth is the oracle tracker's debug stream: leave its port to it.
+    endpoints = {name: (host, value["port"]) for name, value in network["outbound"]["telemetry"].items()
+                 if name != "scene_truth"}
     endpoints.update({name + "_metadata": (host, value["port"]) for name, value in network["outbound"]["video_metadata"].items()})
     counts, matched, errors = Counter(), Counter(), Counter()
     previous = {}

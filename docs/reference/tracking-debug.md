@@ -8,9 +8,12 @@ inputs, outputs and diagnostics on every physics step. It tells tracker faults
 from tower faults (controller tuning, saturation, motor lag).
 
 Truth never reaches the control path. It is written to files and read only after
-the run. This page covers the recording, the [analysis](#analysis)
-(`scripts/analyze_tracking.py`) and its [HTML report](#report); the
-[how-to](../how-to/debug-tracking.md) walks through a session.
+the run; the one live consumer is the debug [oracle tracker](#oracle-tracker),
+fed by the [truth stream](#truth-stream) and acting only as a tracker. This page
+covers the recording, the [analysis](#analysis) (`scripts/analyze_tracking.py`),
+its [HTML report](#report), the oracle and its faults, and the
+[validation matrix](#validation-matrix); the [how-to](../how-to/debug-tracking.md)
+walks through a session, including the swap test.
 
 ## Enabling
 
@@ -213,7 +216,7 @@ about 90 s and writes `alignment.json` with `matches_recorded_rule`.
 ## Analysis
 
 ```shell
-python scripts/analyze_tracking.py RUN_DIR [--target ID] [--config PATH] [--force] [--no-html]
+python scripts/analyze_tracking.py RUN_DIR [--target ID] [--config PATH] [--force] [--no-html] [--compare RUN_B [--compare-target ID]]
 ```
 
 `RUN_DIR` is the `--output` of a `--debug-tracking` run. The analysis runs fully
@@ -272,7 +275,7 @@ The tracked target is the one followed most, or `--target`.
 | Tracker velocity | `tracker.ff_units`, `tracker.ff_scale`, `tracker.ff_sign`, `tracker.ff_lag`, `tracker.ff_camera_rotation` | Robust least squares of the reported feedforward on the true line-of-sight rate, its derivative (lag) and the camera's apparent rotation rate from truth. A ratio near 1/57.3 is rad/s sent as deg/s, near f pi/180 px/s. Rotation left in is judged only from rotation independent of the target (operator slews, acquisition); while the camera follows the target the two are collinear |
 | Tracker input | `tracker.refusals` | Refused tracker packets plus undecodable datagrams (`operator/diagnostics.csv`), Wilson interval |
 | Simulator | `simulator.gyro_mismatch`, `simulator.encoder_mismatch` | Payload gyro against the sensor head's truth angular velocity (scale and bias, best lag 0..2 steps); encoder angles through the frame tree against the truth head attitude (median mrad) |
-| Controller (any) | `controller.wrong_direction`, `controller.errors`, `controller.slow_call`, `controller.reset_storm` | Direction: at each new measurement, the change of the demanded bearing rate against the change of the error (held error plus the camera's rotation since capture), with the feedforward and vehicle-rotation changes as regressors; a stabilising controller is negative. Errors and refused outputs from `operator_summary.json`; call time p99 against the step; resets per tracking minute |
+| Controller (any) | `controller.wrong_direction`, `controller.errors`, `controller.slow_call`, `controller.reset_storm` | Direction: at each new measurement, the change of the demanded bearing rate against the change of the error (held error plus the camera's rotation since capture), with the feedforward and vehicle-rotation changes as regressors; a stabilising controller is negative. Errors and refused outputs from `operator_summary.json`; call time p99 against the step; resets per minute of steady tracking (resets on a step where the tower was not in TRACKER on that step and the one before, and each tracking segment's first new-source reset, are operator actions or acquisitions: listed in the evidence as `not_counted`, not counted) |
 | Controller (hooks) | `controller.compensation_error`, `controller.saturation`, `controller.deadband_limit_cycle` | `error_pan/tilt` against the true error now mapped through the tracker's fitted geometry, without the tracker's own feedforward error times age and (without gyro compensation) without the camera rotation since capture; RMS beyond the tracker noise. `saturated` share of calls. Deadband: settled error excursion ((p95 - p5)/2) between 0.5 and 2 times `deadband_px`, at least the oscillation warning, inside the deadband on most calls |
 | Motors | `motors.lag`, `motors.gain`, `motors.saturation` | Commanded (after safety) against measured joint rate: grid of pure delay (whole steps) and first-order time constant with least-squares gain; intervals from the four quarters of the run. A healthy plant shows one step of delay. Share of tracking steps at the motor envelope |
 | Outcome | `outcome.oscillation`, `outcome.steady_offset`, `outcome.slow_settling` | True error during TRACKER, in px. Welch spectrum (Hann, linear trend removed) over windows of three cycles of `oscillation_min_hz`; only a genuine peak counts, sustained when the band-passed peak ratio is at least `sustained_decay_ratio`, confirmed by two windows. Steady offset = median after settling. Settling ends when the error's 2 s envelope enters the band around its settled value |
@@ -316,6 +319,37 @@ its link, with the injected size recovered (for example 52 deg FOV estimated as
 52.00 deg, a 120 ms reporting lag as 112 ms, a 120 ms motor time constant as
 120 ms), and clean runs with the default PID and the example controller have no
 finding.
+
+### Comparison
+
+```shell
+python scripts/analyze_tracking.py RUN_A --compare RUN_B [--compare-target ID]
+```
+
+Analyses RUN_A as usual and RUN_B in memory with the same configuration
+(nothing is written into RUN_B), then adds `comparison` to RUN_A's
+`findings.json`, a comparison section to `summary.txt` and a "Comparison with run
+B" section to `report.html`. Side by side: true error RMS and peak, settled true
+error RMS, oscillation frequency and amplitude (a graded `outcome.oscillation`
+only), the FOV the tracker used and the camera's, latency p95, controller and
+motor saturation, the controller class and each run's verdict.
+
+- **Kind.** Different track controllers (class or settings file) make it a
+  *controller swap*; otherwise it is a *tracker swap*. B is the oracle when
+  `RUN_B/oracle/oracle_run.json` exists and records no faults (run the
+  [oracle tracker](#oracle-tracker) with `--output RUN_B/oracle`).
+- **Verdict line.** The first difference that matters, oscillation before settled
+  error (larger than `settle_band_px`): with the oracle as B, a symptom only in A
+  is a *tracker-side cause*, a symptom in both a *tower-side cause*; in a
+  controller swap, a symptom only in A is *A's controller*, in both *not the
+  controller*. For example "Oscillation 1.6 Hz in A, none in B (oracle):
+  tracker-side cause." Otherwise "No difference that matters: ...". When the two
+  analyses name different top findings, the line says so.
+- **Warnings.** Different worlds, timing profiles or tracked targets, and, in a
+  controller swap, different trackers.
+
+`comparison` holds `run_b`, `kind`, `verdict`, `statements` (every difference
+that matters), `warnings`, and `a` and `b` (the compared quantities).
 
 ## Report
 
@@ -366,6 +400,8 @@ them, and each chart card is the element `card-<id>`.
 
 | Section | Chart id | Shows | Findings |
 |---|---|---|---|
+| Comparison | `compare_true_error` | True error x and y (px) of A and B on their own simulation time, one panel per axis; A's TRACKER shaded. Only with `--compare` (the section is hidden otherwise) | — |
+| Comparison | `compare_true_error_spectrum` | Welch spectrum (px²/Hz) of each run's true error over its oscillating segment (else its longest), on the axis that oscillates most, with each run's oscillation marked. Only with `--compare` | — |
 | Outcome | `true_error_timeseries` | True error x/y (px) on every TRACKER step; TRACKER mode shaded; controller resets and authority changes as vertical lines | `outcome.slow_settling`, `outcome.steady_offset`, `outcome.oscillation`, `controller.deadband_limit_cycle` |
 | Outcome | `true_error_spectrum` | Welch spectrum of the true error (px²/Hz) over the oscillation's segment (else the longest), with markers for the observed oscillation and the loop model's crossover and least-damped mode | `outcome.oscillation` |
 | Tracker | `bearing_timeseries` | Reported against true bearing (deg) per measurement, one panel per axis | `tracker.lag` |
@@ -393,6 +429,15 @@ fields:
 
 - `run`: `timing_profile`, `duration_s`, `recording` (`complete`, `dropped`,
   `dropped_by_recorder`) and `analysis_version`.
+- `comparison` (session 06): only with `--compare`, see [Comparison](#comparison).
+- `metrics.input_health` (session 06): `camera_id`, `frames`, `measured_frames`
+  and `measurement_coverage`, the share of the measuring camera's frames between
+  its first and last valid measurement that got a valid measurement. A metric, not
+  a finding: a tracker that drops measurements shows here.
+- `metrics.outcome.settled_rms_px` (session 06): the true error RMS (px, x and y)
+  over the settled spans that `outcome.steady_offset` uses.
+- `metrics.controller.resets_not_counted` (session 06): the resets
+  `controller.reset_storm` leaves out (authority changes, acquisitions).
 - `evidence.time_window_s` on findings that happen at a place in time:
   `outcome.slow_settling` (the slowest acquisition until 2 s after it settled),
   `outcome.steady_offset` and `controller.deadband_limit_cycle` (the settled
@@ -404,6 +449,121 @@ fields:
 
 If `third_party/echarts/echarts.min.js` is missing, the analysis still writes
 everything else and adds the note "report.html not written: ...".
+
+## Truth stream
+
+`run_example.py --truth-stream` (implies `--debug-tracking`) makes the scene
+Supervisor also send each step's truth row as EOT1 type 8 on
+`network.outbound.telemetry.scene_truth` (port 5716) in the configured telemetry
+format. Layout, start rules and the custom-codec record are in the
+[protocol reference](protocols.md#scene-truth-debug-only). It is off by default;
+a configuration with `enabled: true` is refused without the flag. The tower never
+opens or reads it (a test checks that no tower-side module names it).
+
+- **On the simulation thread** the scene appends the truth row it already builds
+  for `ground_truth.csv`, plus the fleet states it already holds, to a bounded
+  deque (256 rows, the oldest dropped when full): no Supervisor read, formatting,
+  write, wait or network call is added.
+- **A worker thread** (`eo_debug.truth_stream`) polls the deque every 2 ms, builds
+  `SceneTruthValues` (quaternions from the rotation matrices, the target boxes
+  from `truth_targets.json`), encodes them with the telemetry protocol and sends
+  them, yielding the GIL after every row.
+- **Health** goes to `scene_summary.txt`: `truth_stream_rows_sent`,
+  `_datagrams_sent`, `_dropped` (gaps in the step index), `_send_errors` and
+  `_error`. Without a listener the datagrams are simply lost; that is normal.
+
+Its cost is in [Performance evidence](#truth-stream-cost).
+
+## Oracle tracker
+
+`scripts/run_oracle_tracker.py` ([README](../../example_apps/oracle_tracker/README.md))
+is a debug tracker fed by the truth stream, the sensor_geometry stream and the
+selected camera's metadata. Per frame it computes, with this analysis's own
+`eo_debug.analysis.truth` code on a short window of streamed rows
+(`Truth.from_arrays`, so the timing rule is the same), the true bearing of the
+target's box centre at the frame's capture time and the true line-of-sight rate
+with the camera's rotation removed. It sends an EOM2 measurement with the frame's
+honest capture time, sequence and FOV, `tracking_valid` while the box centre is
+in front of the camera and inside the image, the true rate as valid feedforward
+from the second consecutive frame and `gyro_enabled`; one clear when the target
+leaves the image. It reaches the tower only through the tracker port, validation,
+authority and the safety layer. `oracle_run.json` and `oracle_measurements.csv`
+(true and reported values per frame) go to its `--output`.
+
+Faults (`--fault name=value`, one or more), with the finding the analysis must
+rank first in the tracker link. Pixel offsets are `f tan(bearing)` from the image
+centre with the true focal length `f`; the faulty tracker converts back with its
+own focal lengths, as in the synthetic runs:
+
+| Fault | Effect | Expected finding |
+|---|---|---|
+| `fov_deg=V`, `fov_scale=K` | converts with FOV V, or K times the actual FOV (the FOV claim stays honest) | `tracker.fov_scale` |
+| `vertical_uses_height=1` | vertical focal length `H / (2 tan(FOV/2))` | `tracker.axis_scale_mismatch` |
+| `bias_px=X,Y` | constant pixel offset | `tracker.bias` |
+| `noise_px=S` | Gaussian pixel noise, S px per axis (seeded) | `tracker.noise` |
+| `flip=x`, `flip=y` | sign of that axis flipped | `tracker.sign_flip` |
+| `capture_shift_ms=D` | claims capture time + D ms (a claim in the future is refused by the tower: use D < 0) | `tracker.capture_time_mismatch` |
+| `extra_latency_ms=D` | sends D ms late, honest stamps (the tower refuses ages above 160 ms) | `tracker.latency_high` |
+| `drop_fraction=P` | drops each measurement with probability P (seeded) | none; `metrics.input_health.measurement_coverage` ≈ 1 - P |
+| `ff_units=rad`, `ff_units=px` | feedforward in rad/s or px/s | `tracker.ff_units` |
+| `ff_scale=K` | feedforward × K | `tracker.ff_scale` |
+| `ff_sign=-1` | feedforward sign flipped | `tracker.ff_sign` |
+| `ff_camera_rotation=K` | K × the camera's apparent rotation rate at the target left in the feedforward | `tracker.ff_camera_rotation` |
+| `switch_target_at_s=T,ID` | follows target ID from simulation time T | `tracker.target_switch` |
+
+## Validation matrix
+
+`tools/validation/validate_tracking_debugger.py --output DIR` proves that the
+analysis names each fault. Per case it launches its own headless simulator
+(`single_drone --truth-stream`; the target switch uses `multi_drone` with the
+first and second drone and the time taken from the fleet model), refusing if
+another simulator or client holds the ports; runs the oracle on camera 1 for 40 s
+with `--output RUN/oracle`; every 8 s sends OP1 MODE MANUAL and CENTER, then MODE
+TRACKER once centred, so the true bearing moves and the camera turns
+independently of the target (scale, lag and feedforward camera rotation are only
+judged then); analyses the run and scores it:
+
+- **baseline:** no tracker finding, and settled true error RMS at most 3 px
+  (`settle_band_px`);
+- **each fault:** the first tracker-link finding is the expected id;
+- **drop_fraction:** no tracker finding, and measurement coverage within 0.05 of
+  1 - P.
+
+`matrix.json` and `matrix.md` are rewritten after every case. A case with a
+`result.json` is skipped on a rerun; an interrupted case gets a new `attemptN`
+directory. `--cases`, `--duration`, `--cycle`, `--no-reacquire` and `--list` select
+and tune runs. `tests/test_tracking_validation_matrix.py` and
+`tests/test_oracle_tracker.py` cover the scoring and the fault maths offline.
+
+Session 06 result (`outputs/s06_matrix_1`, Ubuntu, 13 min of simulator runs): 15
+of 15 cases pass, and in every fault case the injected fault is the only tracker
+finding.
+
+| Case | Fault | Top tracker finding | Settled true error RMS x / y, px | Coverage |
+|---|---|---|---|---|
+| baseline | — | none | 0.84 / 0.97 | 1.000 |
+| fov_deg | `fov_deg=52` | `tracker.fov_scale` (52.0 deg fitted, camera 70) | 1.15 / 1.40 | 1.000 |
+| vertical_uses_height | `vertical_uses_height=1` | `tracker.axis_scale_mismatch` | 0.88 / 0.78 | 1.000 |
+| bias_px | `bias_px=8,-5` | `tracker.bias` | 8.09 / 5.90 | 1.000 |
+| noise_px | `noise_px=3` | `tracker.noise` | 1.13 / 1.18 | 1.000 |
+| flip_x | `flip=x` | `tracker.sign_flip` | never settled (diverges until the target leaves the image) | 0.336 |
+| capture_shift_ms | `capture_shift_ms=-24` | `tracker.capture_time_mismatch` | 0.83 / 0.97 | 1.000 |
+| extra_latency_ms | `extra_latency_ms=100` | `tracker.latency_high` | 1.11 / 0.97 | 1.000 |
+| drop_fraction | `drop_fraction=0.3` | none | 0.99 / 0.65 | 0.696 |
+| ff_units_rad | `ff_units=rad` | `tracker.ff_units` | 6.06 / 1.04 | 1.000 |
+| ff_units_px | `ff_units=px` | `tracker.ff_units` | 44.1 / 4.20 | 1.000 |
+| ff_scale | `ff_scale=1.5` | `tracker.ff_scale` | 3.02 / 0.96 | 1.000 |
+| ff_sign | `ff_sign=-1` | `tracker.ff_sign` | 12.3 / 1.24 | 1.000 |
+| ff_camera_rotation | `ff_camera_rotation=1` | `tracker.ff_camera_rotation` | 6.40 / 1.28 | 1.000 |
+| switch_target | `switch_target_at_s=14,orbit_fast` (multi_drone, from `loiter_slow`) | `tracker.target_switch` (at 14.02 s) | — (the error is against the target followed most) | 1.000 |
+
+Two procedure fixes came out of the first full run: the analysis is never told the
+intended target (with `--target` forced, a switch to another target for most of
+the run is correctly `tracker.wrong_target`), and the switch case runs without
+re-acquisitions (from the home pose the multi_drone targets leave camera 1's view,
+so a CENTER turned the planned switch into a fresh acquisition of the other
+drone). The re-acquisitions also exposed operator mode changes counted as a
+`controller.reset_storm`; that check now counts only steady-tracking resets.
 
 ## Performance evidence
 
@@ -516,3 +676,27 @@ The cost (about +0.7 ms at the render step and +1 ms at position 2; positions 3
 and 4 still caught up) was accepted by the owner. `single_drone` runs show no
 change at any position.
 
+### Truth stream cost
+
+Session 06, 60 s headless runs without a client, `--debug-tracking` alone and with
+`--truth-stream`, alternated (`outputs/s06_perf_*`). In these runs `moving_cars`
+rendered in two machine-dependent regimes (render step median about 6 or about
+12 ms), with and without the stream, so runs are compared within a regime:
+
+| Runs | Lateness p50 by position 0 / 1 / 2, ms | p99 position 0 / 4, ms | Catch-up p99 |
+|---|---|---|---|
+| moving_cars slow regime, no stream (2) | 12.29–12.55 / 9.36–9.44 / 4.08–4.27 | 19.1–21.0 / 2.9–4.3 | 9–19 |
+| moving_cars slow regime, stream (1) | 12.20 / 9.17 / 4.00 | 19.1 / 2.3 | 9 |
+| moving_cars, session 04 recording (2) | 12.49–12.65 / 9.55–9.65 / 4.38–4.52 | 19.7–20.9 / 2.8–4.0 | 9–19 |
+| moving_cars fast regime, no stream (1) | 6.90 / 4.37 / 0 | 16.5 / 1.7 | 8 |
+| moving_cars fast regime, stream (2) | 6.06–6.83 / 3.76–4.56 / 0 | 17.9–18.4 / 3.2–3.5 | 9 |
+| single_drone, no stream (2) | 6.02–6.12 / 0 / 0 | 10.6–11.7 / 0 | 2 |
+| single_drone, stream (2) | 5.89–6.03 / 0 / 0 | 9.2–9.4 / 0 | 2 |
+
+No run had an interruption; every stream run sent all 7501 rows with no drop and
+no send error, and truth was complete. Runs without the flag match the session 04
+recording runs (their only new code is one `None` check per step). With the
+stream, medians are equal or lower; in the fast `moving_cars` regime its p99 was
+1–2 ms above the single run without it, which is within what the slow regime
+shows between identical runs. One stream run that overlapped a CPU-heavy test
+was discarded and repeated.

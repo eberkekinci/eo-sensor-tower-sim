@@ -11,6 +11,7 @@ from ..protocol import (
     KIND_GIMBAL_STATE,
     KIND_IMU,
     KIND_LRF,
+    KIND_SCENE_TRUTH,
     KIND_SENSOR_GEOMETRY,
     COMMAND_CENTER,
     COMMAND_FOV,
@@ -26,8 +27,11 @@ from ..protocol import (
     ImuValues,
     LrfValues,
     ProtocolError,
+    SceneTargetValues,
+    SceneTruthValues,
     SensorGeometryValues,
     TelemetryProtocolBase,
+    WorldPoseValues,
     TelemetryRecord,
 )
 
@@ -65,6 +69,7 @@ _DECODED_STREAMS: Final = {
     wire.MessageType.LRF_RANGE: (KIND_LRF, "lrf_range"),
     wire.MessageType.GIMBAL_STATE: (KIND_GIMBAL_STATE, "gimbal_state"),
     wire.MessageType.SENSOR_GEOMETRY: (KIND_SENSOR_GEOMETRY, "sensor_geometry"),
+    wire.MessageType.SCENE_TRUTH: (KIND_SCENE_TRUTH, "scene_truth"),
 }
 _CAMERA_STREAMS: Final = ("cam1_rgb", "cam2_mono", "cam3_mono")
 _LIMIT_STATES: Final = {code: name for name, code in LIMIT_STATE_CODES.items()}
@@ -116,6 +121,10 @@ class Eot1TelemetryProtocol(TelemetryProtocolBase):
         return "EOT1 v1, big-endian, 32-byte header, CRC32 (docs/interface_contract.md §6)"
 
     def encode(self, record: TelemetryRecord) -> Iterable[Datagram]:
+        if record.kind == KIND_SCENE_TRUTH:
+            return tuple(Datagram(wire.encode(wire.MessageType.SCENE_TRUTH, record.seq, record.sim_time_ns,
+                                              record.rtp_timestamp, payload))
+                         for payload in scene_truth_payloads(record.values))
         message_type, payload = self._payload(record)
         return (Datagram(wire.encode(message_type, record.seq, record.sim_time_ns,
                                      record.rtp_timestamp, payload)),)
@@ -196,7 +205,31 @@ class Eot1TelemetryProtocol(TelemetryProtocolBase):
                                rtp_timestamp=header.rtp_timestamp, values=values)
 
 
+def scene_truth_payloads(values: SceneTruthValues) -> list[bytes]:
+    """EOT1 payloads of one scene_truth record: the targets split, in order, into
+    parts of at most wire.TRUTH_MAX_TARGETS_PER_PART. A record that already is
+    one part (part_count > 1) is encoded as that part."""
+    targets = tuple(values.targets)
+    if values.part_count > 1:
+        return [wire.encode_scene_truth(values.part_index, values.part_count, len(targets),
+                                        values.vehicle, values.sensor_head, targets)]
+    count = wire.scene_truth_part_count(len(targets))
+    size = wire.TRUTH_MAX_TARGETS_PER_PART
+    return [wire.encode_scene_truth(index, count, len(targets), values.vehicle, values.sensor_head,
+                                    targets[index*size:(index + 1)*size]) for index in range(count)]
+
+
+def _decode_scene_truth(payload: bytes) -> SceneTruthValues:
+    fields = wire.decode_scene_truth(payload)
+    poses = {name: None if fields[name] is None else WorldPoseValues(**fields[name])
+             for name in ("vehicle", "sensor_head")}
+    return SceneTruthValues(targets=tuple(SceneTargetValues(**t) for t in fields["targets"]),
+                            part_index=fields["part_index"], part_count=fields["part_count"], **poses)
+
+
 def _decode_values(kind: str, payload: bytes) -> Any:
+    if kind == KIND_SCENE_TRUTH:
+        return _decode_scene_truth(payload)
     if kind == KIND_IMU:
         fields = wire.decode_imu(payload)
         return ImuValues(**{name: tuple(value) for name, value in fields.items()})

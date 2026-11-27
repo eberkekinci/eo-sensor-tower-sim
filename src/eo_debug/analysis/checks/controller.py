@@ -9,7 +9,7 @@ Works for every controller from steps.csv alone:
   sign error in the controller, independent of any tracker fault;
 - errors: operator_summary.json controller_errors and controller_output_refused;
 - call time: 99th percentile of controller_call_ns against the step;
-- resets per minute of tracking.
+- resets per minute of steady tracking (authority changes and acquisitions not counted).
 
 Optional, by diagnostic name (the default PID provides them):
 - `error_pan`, `error_tilt` (rad): the compensated error the controller used,
@@ -221,26 +221,54 @@ def call_time(ctx: Context, called: np.ndarray) -> None:
 
 
 def resets(ctx: Context) -> None:
+    """Resets per minute of steady tracking.
+
+    Resets the operator or an authority change causes are not counted: a reset on a step
+    where the tower was not in TRACKER on that step and the one before (MODE, CENTER,
+    STOP, a tracker clear), and each tracking segment's first new-source reset (the
+    acquisition's first measurement). They are reported separately.
+    """
     steps = ctx.run.steps
-    tracking_min = float(np.count_nonzero(steps["mode"] == "TRACKER"))*ctx.run.step_s/60
-    events = Counter()
-    for text in steps["reset_events"]:
-        if text:
-            events.update(str(text).split("|"))
+    tracker = steps["mode"] == "TRACKER"
+    tracking_min = float(np.count_nonzero(tracker))*ctx.run.step_s/60
+    events, authority, acquisitions = Counter(), Counter(), 0
+    counted_steps = []
+    acquired = False
+    for i, text in enumerate(steps["reset_events"]):
+        steady = bool(tracker[i]) and i > 0 and bool(tracker[i - 1])
+        if not steady:
+            acquired = False
+        if not text:
+            continue
+        names = str(text).split("|")
+        if not steady:
+            authority.update(names)
+            continue
+        first = next((n for n in names if n.lower() == "new_source"), None)
+        if not acquired and first is not None:
+            names.remove(first)
+            acquisitions += 1
+        acquired = True
+        if names:
+            events.update(names)
+            counted_steps.append(i)
     count = sum(events.values())
     ctx.metrics["controller"]["resets"] = dict(events)
+    ctx.metrics["controller"]["resets_not_counted"] = {"authority_changes": dict(authority),
+                                                       "acquisitions": acquisitions}
     if tracking_min < 10/60:
         ctx.skip("controller.reset_storm", "less than 10 s of tracking")
         return
     rate = count/tracking_min
-    reset_times = steps["sim_time_s"][np.array([bool(text) for text in steps["reset_events"]])]
+    reset_times = steps["sim_time_s"][np.array(counted_steps, int)]
     half = ctx.z*math.sqrt(max(count, 1))/tracking_min
     ctx.add("controller.reset_storm",
             ctx.grade(rate, (rate - half, rate + half), ctx.config["controller"]["resets_per_minute"], count),
-            f"The tower reset the controller {rate:.0f} times per minute of tracking "
+            f"The tower reset the controller {rate:.0f} times per minute of steady tracking "
             f"({', '.join(f'{k} {v}' for k, v in events.most_common())}).",
             {"resets": dict(events), "per_minute": r(rate), "tracking_minutes": r(tracking_min),
-             "time_window_s": time_window(reset_times)},
+             "not_counted": {"authority_changes": dict(authority), "acquisitions": acquisitions},
+             **({"time_window_s": time_window(reset_times)} if reset_times.size else {})},
             ["controller_events"])
 
 

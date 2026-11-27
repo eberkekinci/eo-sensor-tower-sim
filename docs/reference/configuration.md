@@ -227,6 +227,8 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `network.outbound.telemetry.sensor_geometry.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false (clients then draw no laser mark) | N | — |
 | `network.outbound.telemetry.sensor_geometry.port` | number; `5715` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.telemetry.sensor_geometry.period_s` | number; `1.0` | simulation seconds 0.1..60, a whole number of physics steps; static tree repeated for late clients | N | — |
+| `network.outbound.telemetry.scene_truth.enabled` | boolean; `false` | must stay false: `run_example.py --truth-stream` is the debug truth stream's only switch, and preflight refuses `true` without it | N | — |
+| `network.outbound.telemetry.scene_truth.port` | number; `5716` | integer UDP 1024..65535, distinct from every other endpoint; the scene Supervisor sends to it and the oracle tracker binds it ([scene truth](protocols.md#scene-truth-debug-only)); optional, needed only for `--truth-stream` | N | — |
 | `network.inbound.command_channel.bind_host` | string; `"127.0.0.1"` | IPv4 address/host string accepted by backend; port preflight uses AF_INET | N | — |
 | `network.inbound.command_channel.port` | number; `5820` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.inbound.command_channel.receive_timeout_ms` | number; `100` | positive integer; entries / milliseconds / bytes by suffix; diagnostic capacity only int-coerced | N | — |

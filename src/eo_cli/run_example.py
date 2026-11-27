@@ -161,17 +161,19 @@ def main():
     p.add_argument('--quit',action='store_true',help='Exit the owned Webots process at the duration, rather than pause.')
     p.add_argument('--truth',action='store_true',help='Write local Supervisor scenario poses to ground_truth.csv; not tracking-error reporting.')
     p.add_argument('--debug-tracking',action='store_true',help='Record truth plus the tower\'s tracking inputs, controller steps and frames for offline analysis (operator/tracking_debug/).')
+    p.add_argument('--truth-stream',action='store_true',help='Debug only: also send scene truth on network.outbound.telemetry.scene_truth for the oracle tracker (implies --debug-tracking; the tower never receives it).')
     p.add_argument('--track-controller',metavar='MODULE:CLASS',help='Track controller class for this run (default: config/tracking_control.json); "pid" or an installed module:Class subclassing TrackController.')
     p.add_argument('--track-controller-settings',type=Path,metavar='JSON',help='Settings file for --track-controller (required when it names another class than the configured one).')
     p.add_argument('--unpaced',action='store_true',help='Run fast without wall pacing for capacity measurement.')
     p.add_argument('--output',type=Path,help='A new output directory; existing paths are refused.')
     a=p.parse_args()
+    if a.truth_stream:a.debug_tracking=True
     try:
         if not math.isfinite(a.duration) or a.duration<=0:raise ValueError('duration must be finite and positive')
         from eo_runtime.preflight import check_run
         controller_settings = track_controller_settings_path(a.track_controller_settings)
         checked = check_run(ROOT, a.example, a.timing_profile, controller=a.track_controller,
-                            controller_settings=controller_settings)
+                            controller_settings=controller_settings, truth_stream=a.truth_stream)
         local = checked['local']
         source_world, scenario_config = checked['source_world'], checked['scenario_config']
         traffic, pedestrians, sumo = checked['traffic'], checked['pedestrians'], checked['sumo']
@@ -184,7 +186,8 @@ def main():
                 'EO_MANUAL_DURATION_S':str(a.duration),'EO_SCENE_DURATION_S':str(a.duration),
                 'EO_SCENE_QUIT_ON_COMPLETE':'1' if a.quit else '0',
                 'EO_SCENE_TRUTH':'1' if a.truth or a.debug_tracking else '0',
-                'EO_TRACKING_DEBUG':'1' if a.debug_tracking else '0','EO_VALIDATION_RUN':'1' if a.headless else '0',
+                'EO_TRACKING_DEBUG':'1' if a.debug_tracking else '0',
+                'EO_SCENE_TRUTH_STREAM':'1' if a.truth_stream else '0','EO_VALIDATION_RUN':'1' if a.headless else '0',
                 'EO_SCENE_PACED':'0' if a.unpaced else '1'})
     if a.track_controller is not None or controller_settings is not None:
         from eo_tracking.config import CONTROLLER_CLASS_ENV, CONTROLLER_SETTINGS_ENV
@@ -210,6 +213,7 @@ def main():
         identity={'example':a.example,'timing_profile':a.timing_profile,
             'paced':not a.unpaced,
             'truth':a.truth or a.debug_tracking,'debug_tracking':a.debug_tracking,
+            'truth_stream':checked['scene_truth'] or False,
             'duration_s':a.duration,
             'track_controller':{**checked['track_controller'],
                                 'source':('command line' if a.track_controller is not None

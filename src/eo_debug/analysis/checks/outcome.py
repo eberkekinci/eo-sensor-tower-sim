@@ -141,6 +141,9 @@ def _steady_offset(ctx: Context, px, settled: list[slice]) -> None:
             ci = None
         results[axis] = (median, ci, values.size)
     ctx.metrics.setdefault("outcome", {})["steady_offset_px"] = {a: r(v[0]) for a, v in results.items()}
+    finite = {a: e[index][np.isfinite(e[index])] for a, e in px.items()}
+    ctx.metrics["outcome"]["settled_rms_px"] = {a: r(float(np.sqrt(np.mean(v**2)))) if v.size else None
+                                                for a, v in finite.items()}
     axis = max(results, key=lambda a: abs(results[a][0]))
     median, ci, n = results[axis]
     ctx.add("outcome.steady_offset",

@@ -23,6 +23,7 @@ own its endpoints. UDP sends have no acknowledgement of motor application.
 | out | pan_tilt_state | 5713 | 125 Hz / EOT1 type 4 |
 | out | gimbal_state | 5714 | 125 Hz / EOT1 type 5 |
 | out | sensor_geometry | 5715 | every `period_s` (1 s) / EOT1 type 7 |
+| out (debug only) | scene_truth | 5716 | 125 Hz, only with `run_example.py --truth-stream` / EOT1 type 8 ([scene truth](#scene-truth-debug-only)) |
 | in | tracker input | 5820 | EOM2 measurements; EOT1 FOV requests only |
 | request/reply | manual | 5800 | OP1 requests and JSON status, loopback only |
 
@@ -111,7 +112,7 @@ One datagram is one message. The 32-byte header is `!4sBBHQQII`:
 | 28 | uint32 | zlib/IEEE CRC32 of header with these four bytes zero + payload |
 
 Reject wrong magic/version/type, bad CRC, truncated/trailing data and wrong
-payload size (type 7 is variable length and validated by its own decoder). `wire.decode` validates framing; the type-specific decoder validates
+payload size (types 7 and 8 are variable length and validated by their own decoders). `wire.decode` validates framing; the type-specific decoder validates
 size. Neither generic decoder establishes semantic plausibility or freshness.
 Stream identity and control validation are additional checks.
 
@@ -123,6 +124,7 @@ Stream identity and control validation are additional checks.
 | 5 gimbal state | `!9d4BqII` | 92 / 124 |
 | 6 camera metadata | `!BBHHdIB` | 19 / 51 |
 | 7 sensor geometry | variable, below | 5 + frames / one datagram |
+| 8 scene truth (debug only) | variable, [below](#scene-truth-debug-only) | at most 1358 / 1390 |
 | 16 command | `!BBH3d` | 28 / 60 |
 
 ### Sensor geometry
@@ -150,6 +152,45 @@ axis by the angle of the same name on pan_tilt_state (`pan`, `tilt`). Compose
 up the parents to relate any two frames; camera and LRF boresight is local +X.
 Decoders reject bad lengths, names, flags and non-finite values; the CRC covers
 the whole datagram as for every EOT1 message.
+
+### Scene truth (debug only)
+
+Simulator truth for the [oracle tracker](../../example_apps/oracle_tracker/README.md).
+The scene Supervisor sends it, never the tower, and the tower never receives or
+reads it. It is off unless the simulator is launched with
+`run_example.py --truth-stream` (which implies `--debug-tracking`). The
+`network.outbound.telemetry.scene_truth` entry gives only the port: `enabled`
+must stay false, and preflight refuses `enabled: true` without the flag. With the
+flag, preflight refuses a destination port on loopback that another process
+holds, and a telemetry protocol that transmits nothing for this record.
+
+One message per simulation step (from step 0), header sequence = step index,
+header time = the step's simulation time. The values are that step's
+ground_truth.csv row, so the [truth timing rule](tracking-debug.md#truth-timing-rule)
+applies unchanged: a frame captured at step k shows fleet targets as in row k-1
+and the vehicle, sensor head, cars and pedestrians as in row k. A step with more
+than 8 targets is split into parts, in target order; every part repeats the poses,
+so each datagram stays at or below 1390 bytes (the UDP limit is 1472). Payload:
+
+| Field | Type | Meaning |
+|---|---|---|
+| part index, part count | 2 × uint8 | this datagram's part, 0-based, of the step's parts (1..255) |
+| total targets | uint16 | targets in the whole step |
+| targets here | uint8 | targets in this part, 0..8 |
+| pose flags | uint8 | bit 0: vehicle pose follows; bit 1: sensor-head pose follows; other bits 0 |
+| vehicle, sensor head | 7 × float64 each, if flagged | world translation (m), then unit quaternion x, y, z, w (world from body) |
+| per target: id | uint8 length + ASCII | as in truth_targets.json, printable, 1..32 bytes |
+| per target: class, flags | 2 × uint8 | class 1 fleet, 2 traffic, 3 pedestrian; flags bit 0: velocity valid, bit 1: box valid |
+| per target: position | 3 × float64 | world, m: the target frame's origin |
+| per target: yaw, pitch, bank | 3 × float64 | rad, `R = Rz(yaw) Ry(pitch) Rx(bank)`; cars and pedestrians are level |
+| per target: velocity | 3 × float64 | m/s, the scenario model's analytic velocity (fleet only; zero when not valid) |
+| per target: box centre, half size | 6 × float64 | m, collision-shape box in the target's frame (zero when not valid) |
+
+`eo_network.protocol.SceneTruthValues` (with `WorldPoseValues` and
+`SceneTargetValues`) is the record a [custom codec](codec-api.md) encodes and
+decodes. Decoders reject bad lengths, part numbers, ids, codes, flags and
+non-finite values. Sender drops (a full queue) show as gaps in the sequence and
+are counted in scene_summary.txt (`truth_stream_*`).
 
 ### IMUs, LRF and feedback
 

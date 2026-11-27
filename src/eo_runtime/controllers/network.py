@@ -335,7 +335,7 @@ class SensorNetworkController(Robot):
     def run(self) -> None:
         enable_high_resolution_timer()  # 1 ms Windows timer for paced workers; no-op elsewhere
         print(f"[network] {self.duration_s:g} s, backend {self.backend.name!r}, "
-              f"{len(self.network.video)} video + {len(self.network.telemetry)} telemetry "
+              f"{len(self.network.video)} video + {len(set(self.network.telemetry) - {'scene_truth'})} telemetry "
               f"streams, commands on {self.network.command_channel.bind_host}:"
               f"{self.network.command_channel.port}")
         self._write_sdp()

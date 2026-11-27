@@ -6,6 +6,26 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- Swap test and analyser validation for the tracking debugger.
+  `run_example.py --truth-stream` (implies `--debug-tracking`; off by default and
+  never enabled by configuration alone) makes the scene Supervisor send each
+  step's truth on a debug-only stream (`scene_truth`, EOT1 type 8, port 5716,
+  `SceneTruthValues` in the telemetry codec seam, at most 1390 bytes per datagram)
+  from a worker thread; the tower never opens it, and runs without the flag are
+  unchanged. The new oracle tracker (`scripts/run_oracle_tracker.py`,
+  `example_apps/oracle_tracker/`) turns it into perfect EOM2 measurements, or
+  measurements with one injected fault (`--fault fov_deg=52`, `bias_px=8,-5`,
+  `flip=x`, `extra_latency_ms=100`, `ff_units=rad`, `switch_target_at_s=T,ID`
+  and more), and reaches the tower only as a tracker does.
+  `analyze_tracking.py RUN_A --compare RUN_B` compares two runs (your tracker
+  against the oracle, or two track controllers) in findings.json, the summary and
+  a new report section with two charts, and names the side of the loop at fault.
+  `tools/validation/validate_tracking_debugger.py` runs every fault through a
+  real simulator and checks that the analysis names it: 15 of 15 cases pass.
+  The analysis adds `metrics.input_health` (measurement coverage) and
+  `metrics.outcome.settled_rms_px`, and `controller.reset_storm` no longer counts
+  resets caused by operator mode changes or acquisitions.
+
 - The tracking analysis also writes `tracking_analysis/report.html`: one
   self-contained page (no network, fonts or other files needed) with the
   verdict, the ranked findings with their evidence, the skipped checks and 22

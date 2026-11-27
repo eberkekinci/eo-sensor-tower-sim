@@ -46,6 +46,9 @@ network:
       pan_tilt_state: { enabled: true, port: 5713 }
       gimbal_state:   { enabled: true, port: 5714 }
       sensor_geometry: { enabled: true, port: 5715, period_s: 1.0 }  # static frame tree, repeated for late clients
+      # Debug only: scene truth for the oracle tracker, sent by the scene Supervisor
+      # (never the tower). Turned on per run by run_example.py --truth-stream; keep false.
+      scene_truth:    { enabled: false, port: 5716 }
 
   inbound:
     command_channel:

@@ -89,7 +89,7 @@ class ReportOnSyntheticRuns(unittest.TestCase):
         self.assertEqual([f["id"] for f in data["findings"]["findings"]], ["tracker.fov_scale"])
         specs = data["charts"]["charts"]
         self.assertEqual(list(specs), list(CHART_IDS))
-        self.assertEqual(len(CHART_IDS), 22)
+        self.assertEqual(len(CHART_IDS), 24)
         for chart_id, spec in specs.items():
             with self.subTest(chart=chart_id):
                 self.assertEqual(spec["id"], chart_id)
@@ -99,7 +99,9 @@ class ReportOnSyntheticRuns(unittest.TestCase):
             for chart_id in finding["charts"]:
                 self.assertNotIn("unavailable", specs[chart_id])
         # Only the refusals timeline lacks data in this run (it has no refusals).
-        self.assertEqual([c for c, s in specs.items() if "unavailable" in s], ["refusals_timeline"])
+        # Comparison charts are drawn only with --compare RUN_B.
+        self.assertEqual([c for c, s in specs.items() if "unavailable" in s],
+                         ["refusals_timeline", "compare_true_error", "compare_true_error_spectrum"])
 
     def test_charts_show_the_fault(self):
         specs = read_report_data(self.fov_report)["charts"]["charts"]

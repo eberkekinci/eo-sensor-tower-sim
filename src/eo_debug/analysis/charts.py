@@ -57,8 +57,9 @@ def _merge_markers(markers: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class _Builder:
-    def __init__(self, ctx: Context, document: dict[str, Any]):
+    def __init__(self, ctx: Context, document: dict[str, Any], compare: Context | None = None):
         self.ctx = ctx
+        self.other = compare
         self.doc = document
         self.run = ctx.run
         self.steps = ctx.run.steps
@@ -197,6 +198,75 @@ class _Builder:
                 "description": f"Welch power spectrum of the true error over the tracking segment "
                                f"{t0:.1f}-{t1:.1f} s, with the observed oscillation and the loop model's predicted "
                                "crossover and least-damped mode.",
+                "x": {"name": "frequency", "unit": "Hz", "type": "log", "min": 0.1, "max": 20},
+                "panels": [{"y": {"name": "power", "unit": "px²/Hz", "type": "log"}, "series": series}],
+                "vlines": _merge_markers(markers)}
+
+    # ------------------------------------------------------------ comparison (--compare RUN_B)
+    def _compare_inputs(self):
+        if self.other is None:
+            return None, "no comparison run (analyze_tracking.py RUN_A --compare RUN_B)"
+        a, b = step_truth(self.ctx), step_truth(self.other)
+        if a is None or b is None:
+            return None, "a run has no tracked target: its true error is unknown"
+        return (a, b), None
+
+    def _labels(self) -> tuple[str, str]:
+        comparison = self.doc.get("comparison") or {}
+        kind = comparison.get("kind")
+        b = comparison.get("b") or {}
+        if kind == "controller":
+            return (f"A ({(comparison.get('a') or {}).get('controller')})", f"B ({b.get('controller')})")
+        return "A", "B (oracle)" if b.get("oracle") else "B"
+
+    def compare_true_error(self) -> dict[str, Any]:
+        inputs, reason = self._compare_inputs()
+        if inputs is None:
+            return {"unavailable": reason}
+        (a, b), (label_a, label_b) = inputs, self._labels()
+        b_t = np.asarray(self.other.run.steps["sim_time_s"], float)
+        b_tracker = self.other.run.steps["mode"] == "TRACKER"
+        panels = []
+        for axis in ("x", "y"):
+            ea = a["e" + axis] * a["focal"]
+            eb = np.where(b_tracker, b["e" + axis] * b["focal"], np.nan)
+            panels.append({"y": {"name": f"true error {axis}", "unit": "px"},
+                           "series": [self.series(label_a, ea, base="steps", slot=1),
+                                      self.series(label_b, eb, x=b_t, slot=3, dash=True)]})
+        return {"kind": "time", "title": "True error: A and B",
+                "description": "The true error of both runs on their own simulation time (same world, so the "
+                               "target flies the same path), on TRACKER steps. Shaded: A in TRACKER.",
+                "x": {"name": "time", "unit": "s"}, "panels": panels,
+                "areas": self.bands(self.steps["mode"] == "TRACKER", "A TRACKER")}
+
+    def compare_true_error_spectrum(self) -> dict[str, Any]:
+        inputs, reason = self._compare_inputs()
+        if inputs is None:
+            return {"unavailable": reason}
+        (a, b), (label_a, label_b) = inputs, self._labels()
+        series, markers = [], []
+        for ctx, truth, label, slot, dash in ((self.ctx, a, label_a, 1, False), (self.other, b, label_b, 3, True)):
+            hook = ctx.charts.get("true_error_spectrum")
+            if not hook or not hook.get("segments"):
+                return {"unavailable": f"{label} has no tracking segment for a spectrum"}
+            seg = hook.get("oscillation_segment") or max(hook["segments"], key=lambda s: s.stop - s.start)
+            axis = hook.get("oscillation_axis") or "x"
+            fs = 1/ctx.run.step_s
+            px = (truth["e" + axis]*truth["focal"])[seg]
+            px = px[np.isfinite(px)]
+            try:
+                freqs, psd = welch(px, fs, min(int(round(hook["window_s"]*fs)), px.size))
+            except ValueError:
+                return {"unavailable": f"{label}'s tracking segment is too short for a spectrum"}
+            keep = (freqs > 0) & (freqs <= 20)
+            series.append(self.series(f"{label} ({axis})", np.maximum(psd[keep], 1e-12), x=freqs[keep], slot=slot,
+                                      dash=dash))
+            osc = ctx.shared.get("oscillation")
+            if osc:
+                markers.append({"at": osc["frequency_hz"], "label": f"{label} oscillation {osc['frequency_hz']:.2f} Hz"})
+        return {"kind": "xy", "title": "True error spectrum: A and B",
+                "description": "Welch spectrum of each run's true error over its oscillating segment (else its "
+                               "longest tracking segment), on the axis that oscillates most.",
                 "x": {"name": "frequency", "unit": "Hz", "type": "log", "min": 0.1, "max": 20},
                 "panels": [{"y": {"name": "power", "unit": "px²/Hz", "type": "log"}, "series": series}],
                 "vlines": _merge_markers(markers)}
@@ -607,9 +677,10 @@ class _Builder:
                 "vlines": _merge_markers(markers)}
 
 
-def chart_data(ctx: Context, document: dict[str, Any]) -> dict[str, Any]:
-    """{"time_bases", "charts" (one spec per CHART_IDS entry), "decimated", "point_cap"}."""
-    b = _Builder(ctx, document)
+def chart_data(ctx: Context, document: dict[str, Any], compare: Context | None = None) -> dict[str, Any]:
+    """{"time_bases", "charts" (one spec per CHART_IDS entry), "decimated", "point_cap"}.
+    `compare`: run B's analysis context for the comparison charts."""
+    b = _Builder(ctx, document, compare)
     builders: dict[str, Callable[[], dict[str, Any]]] = {
         "tracker_geometry_x": lambda: b.tracker_geometry("x"),
         "tracker_geometry_y": lambda: b.tracker_geometry("y"),

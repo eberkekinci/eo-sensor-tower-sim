@@ -26,6 +26,7 @@ def check(ctx: Context) -> None:
         "packets": int(len(m)), "usable": int(np.count_nonzero(m.usable)),
         "outcomes": dict(Counter(str(o) for o in m.outcome)),
     }
+    input_health(ctx)
     timing_honesty(ctx)
     latency(ctx)
     refusals(ctx)
@@ -39,6 +40,24 @@ def check(ctx: Context) -> None:
     if samples is not None:
         lag(ctx, samples)
     feedforward(ctx)
+
+
+def input_health(ctx: Context) -> None:
+    """Measurement coverage: the share of the measuring camera's frames, between its first
+    and last valid measurement, that got a valid measurement (a metric, not a finding: a
+    tracker may legitimately skip frames; dropped measurements show here)."""
+    m = ctx.measurements
+    valid = (m.tracking_valid == 1) & np.isfinite(m.camera_id) & np.isfinite(m.frame_seq)
+    if not np.any(valid):
+        return
+    cameras, counts = np.unique(m.camera_id[valid].astype(int), return_counts=True)
+    camera = int(cameras[np.argmax(counts)])
+    seqs = np.unique(m.frame_seq[valid & (m.camera_id == camera)].astype(int))
+    frames = ctx.run.frames
+    span = (frames["camera_id"] == camera) & (frames["frame_seq"] >= seqs[0]) & (frames["frame_seq"] <= seqs[-1])
+    total = int(np.count_nonzero(span))
+    ctx.metrics["input_health"] = {"camera_id": camera, "frames": total, "measured_frames": int(seqs.size),
+                                   "measurement_coverage": round(seqs.size / total, 4) if total else None}
 
 
 # ------------------------------------------------------------------ samples

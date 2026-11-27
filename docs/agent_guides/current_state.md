@@ -34,8 +34,17 @@ headless station tracks scenery in single_drone). Step 05 (same branch) added
 Apache ECharts 6.1.0 in third_party/echarts/, verified and hash-tested) with the
 verdict, findings, skipped checks and 22 charts with stable ids
 (`eo_debug.analysis.findings.CHART_IDS`); the owner approved its look on
-2026-11-22. The next step is session 06 (truth stream, oracle tracker, fault
-injection). Read [project rules](project.md),
+2026-11-22. Step 06 (same branch, 2026-11-24..26) added the debug-only truth
+stream (`run_example.py --truth-stream`, EOT1 type 8 on port 5716, sent by the
+scene Supervisor from a worker; the tower never opens it; no measurable pacing
+cost), the oracle tracker (`example_apps/oracle_tracker`,
+`scripts/run_oracle_tracker.py`, 13 injectable tracker faults, truth maths
+shared with the analyser through `Truth.from_arrays`), compare mode
+(`analyze_tracking.py RUN_A --compare RUN_B`, tracker or controller swap) and
+the validation matrix (`tools/validation/validate_tracking_debugger.py`; 15 of
+15 cases pass on Ubuntu). `controller.reset_storm` now counts only
+steady-tracking resets. The series is complete pending the owner's checks and
+the single merge of draft PR #3; no next session is selected. Read [project rules](project.md),
 [requirements](../requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 

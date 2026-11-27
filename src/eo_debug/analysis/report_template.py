@@ -64,6 +64,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--s1); outline-of
 .verdict.ok { border-left-color: var(--good); } .verdict.ok .icon { background: var(--good); }
 .verdict .status { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
 .verdict .sentence { font-size: 16px; font-weight: 600; margin: 2px 0 8px; }
+.comparison-verdict { font-size: 15px; font-weight: 600; margin: 4px 0 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { background: var(--surface-2); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; color: var(--ink-2); }
 .chip b { color: var(--ink); font-weight: 600; }
@@ -110,8 +111,16 @@ APP = r"""
   "use strict";
   var DATA = JSON.parse(document.getElementById("report-data").textContent);
   var DOC = DATA.findings, CH = DATA.charts, BASES = CH.time_bases;
-  var SECTIONS = [["outcome", "Outcome"], ["tracker", "Tracker"], ["simulator", "Simulator sensors"],
-                  ["controller", "Controller"], ["motors", "Motors"], ["loop", "Loop model"]];
+  var SECTIONS = [["comparison", "Comparison with run B"], ["outcome", "Outcome"], ["tracker", "Tracker"],
+                  ["simulator", "Simulator sensors"], ["controller", "Controller"], ["motors", "Motors"],
+                  ["loop", "Loop model"]];
+  var COMPARE_ROWS = [["controller", "Track controller", ""], ["tracker", "Tracker", ""],
+    ["true_error_rms_px", "True error RMS x, y", "px"], ["true_error_peak_px", "True error peak x, y", "px"],
+    ["settled_rms_px", "Settled true error RMS x, y", "px"], ["oscillation_hz", "Oscillation frequency", "Hz"],
+    ["oscillation_amplitude_px", "Oscillation amplitude", "px"], ["tracker_fov_used_deg", "FOV the tracker used", "deg"],
+    ["camera_fov_deg", "Camera FOV", "deg"], ["latency_p95_s", "Latency p95", "s"],
+    ["controller_saturated_fraction", "Controller saturated (share of calls)", ""],
+    ["motor_saturation_fraction", "Motors at their limit (share of steps)", ""], ["verdict", "Verdict", ""]];
   var THEME_KEY = "eo-tracking-report-theme";
   var charts = {};          // chart id -> ECharts instance (initialised lazily)
   var zoom = {start: 0, end: CH.duration_s || 1};
@@ -317,6 +326,26 @@ APP = r"""
     var notes = ["Model: " + loop.model_source, "measurement delay " + fmt(d.estimate) + " step(s) (bracket " + fmt(d.low) + "–" + fmt(d.high) + ")",
                  "median measurement age " + fmt(loop.measurement_age_s) + " s"].concat(loop.notes || []);
     return el("div", {cls: "card chart-card wide"}, [el("h3", {text: "Loop model"}), t, el("div", {cls: "note", text: notes.join("; ")})]);
+  }
+
+  function compareTable() {
+    var c = DOC.comparison;
+    var cell = function (v, unit) {
+      if (v === null || v === undefined) return "—";
+      if (Array.isArray(v)) return v.map(function (x) { return fmt(x); }).join(", ") + (unit ? " " + unit : "");
+      return (typeof v === "number" ? fmt(v) : String(v)) + (unit && typeof v === "number" ? " " + unit : "");
+    };
+    var t = el("table", {cls: "grid"}, [el("tr", null, [el("th", {text: "Quantity"}), el("th", {text: "A (this run)"}),
+                                                         el("th", {text: "B"})])]);
+    COMPARE_ROWS.forEach(function (r) {
+      t.appendChild(el("tr", null, [el("td", {text: r[1]}), el("td", {text: cell(c.a[r[0]], r[2])}),
+                                    el("td", {text: cell(c.b[r[0]], r[2])})]));
+    });
+    var children = [el("h3", {text: "A against B (" + c.kind + " swap)"}),
+                    el("p", {cls: "comparison-verdict", text: c.verdict})];
+    c.warnings.forEach(function (w) { children.push(el("div", {cls: "note", text: "Warning: " + w})); });
+    children.push(t, el("div", {cls: "note", text: "B: " + c.run_b + " (analysed with the same configuration; nothing was written there)."}));
+    return el("div", {cls: "card chart-card wide", id: "comparison"}, children);
   }
 
   // ------------------------------------------------------------ charts
@@ -530,9 +559,11 @@ APP = r"""
   }
   function renderSections(root) {
     SECTIONS.forEach(function (sec) {
+      if (sec[0] === "comparison" && !DOC.comparison) return;   // only with --compare RUN_B
       var ids = Object.keys(CH.charts).filter(function (id) { return CH.charts[id].section === sec[0]; });
       root.appendChild(el("h2", {id: "section-" + sec[0], text: sec[1]}));
       var grid = el("div", {cls: "charts"});
+      if (sec[0] === "comparison") grid.appendChild(compareTable());
       ids.forEach(function (id) {
         grid.appendChild(chartCard(id));
         if (id === "refusals_timeline") grid.appendChild(honestyTable());

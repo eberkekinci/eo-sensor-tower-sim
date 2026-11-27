@@ -20,7 +20,15 @@ TelemetryRecord has kind, stream, seq (int), sim_time_ns (int), rtp_timestamp
 encoder/EncoderValues (pan,tilt), lrf/LrfValues (range,flag),
 gimbal_state/GimbalStateValues, camera_metadata/CameraMetadataValues,
 sensor_geometry/SensorGeometryValues (version and GeometryFrameValues: name,
-parent, translation_m, rotation_xyzw, joint_axis or None). Field names
+parent, translation_m, rotation_xyzw, joint_axis or None), and, debug only,
+scene_truth/SceneTruthValues (vehicle and sensor_head WorldPoseValues or None,
+SceneTargetValues per target: target_id, target_class, position_m,
+yaw_pitch_bank_rad, velocity_m_s, box_centre_m, box_half_size_m, each optional
+value None when absent; part_index/part_count when one step spans several
+datagrams). The scene Supervisor encodes scene_truth only in
+`run_example.py --truth-stream` runs and only the oracle tracker decodes it; the
+tower never sees it. A protocol that returns `()` for it is refused by that
+launch's preflight. Field names
 and SI units match the [protocol reference](protocols.md). Missing optional state
 values are None; preserve absence deliberately. `Datagram(payload:bytes,channel=None)`
 uses the record stream's endpoint unless channel is named. Optional
@@ -72,7 +80,7 @@ or ValueError requests count as malformed. Operator codec failures/status-send
 errors are surfaced by its worker; custom codecs must meet its interface.
 
 `example_compact` remains a deliberately lossy demonstration (float32/degrees,
-16-bit sequence/checksum, omitted timing/metadata); it is unsuitable for source
-cadence. The worked timestamp-preserving ELRF codec and live peers are in
+16-bit sequence/checksum, omitted timing/metadata/scene truth); it is unsuitable
+for source cadence or the oracle tracker. The worked timestamp-preserving ELRF codec and live peers are in
 [custom-codec walkthrough](../how-to/custom-codecs.md). Unchanged streams delegate
 byte-for-byte to EOT1, OP1 safety remains independent, and restoration is verified.
