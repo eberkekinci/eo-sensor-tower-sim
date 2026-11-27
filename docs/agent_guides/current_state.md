@@ -43,8 +43,9 @@ shared with the analyser through `Truth.from_arrays`), compare mode
 (`analyze_tracking.py RUN_A --compare RUN_B`, tracker or controller swap) and
 the validation matrix (`tools/validation/validate_tracking_debugger.py`; 15 of
 15 cases pass on Ubuntu). `controller.reset_storm` now counts only
-steady-tracking resets. The series is complete pending the owner's checks and
-the single merge of draft PR #3; no next session is selected. Read [project rules](project.md),
+steady-tracking resets. The series is complete: the owner checked it and merged
+it into `main` on 2026-11-27 (PR #3, merge commit 73c4089; the branch is
+deleted). No next session is selected. Read [project rules](project.md),
 [requirements](../requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 
