@@ -201,6 +201,80 @@ class EmitterReleaseSpacing(unittest.TestCase):
         self.assertGreaterEqual(min(at_625), 6.0)
 
 
+class EmitterInterruptionRecovery(unittest.TestCase):
+    """A stalled simulation invalidates the run, but output resumes afterwards."""
+
+    EPOCH_STEP = 625
+
+    def _run_with_stall(self, config: EmitterConfig, stall_after: int = 20,
+                        stall_ms: float = 300, steps: int = 60):
+        recorder = ReleaseRecorder()
+        emitter = PacedEmitter(config, recorder)
+        epoch_ns = host_monotonic_ns()
+        emitter.start(epoch_ns, epoch_step_index=self.EPOCH_STEP)
+        submit_ns: dict[int, int] = {}
+        shift_ns = 0
+        try:
+            for offset in range(steps):
+                if offset == stall_after:
+                    shift_ns = int(stall_ms * NS_PER_MS)  # the loop produces nothing meanwhile
+                target_ns = epoch_ns + offset * PERIOD_NS + shift_ns + int(0.3 * NS_PER_MS)
+                remaining = target_ns - host_monotonic_ns()
+                if remaining > 0:
+                    time.sleep(remaining / 1_000_000_000.0)
+                index = self.EPOCH_STEP + offset
+                submit_ns[index] = host_monotonic_ns()
+                emitter.submit(index, [index])
+        finally:
+            self.assertTrue(emitter.stop(timeout_s=5.0), "emitter thread did not join")
+        return emitter, recorder, submit_ns
+
+    def test_output_resumes_after_a_short_stall_without_a_burst(self) -> None:
+        config = make_config(interruption_recovery_limit=5,
+                             interruption_recovery_window_ns=60 * 1_000_000_000)
+        emitter, recorder, submit_ns = self._run_with_stall(config)
+        self.assertTrue(emitter.stats.invalidated)
+        self.assertEqual(emitter.stats.recoveries, 1)
+        self.assertFalse(emitter.stats.gave_up)
+        self.assertEqual(emitter.stats.dropped_batches, 0)
+        released = [index for index, _ in recorder.releases]
+        last = self.EPOCH_STEP + 59
+        self.assertIn(last, released, "output must keep flowing after the stall")
+        self.assertGreaterEqual(min(recorder.intervals_ms), FLOOR_NS / NS_PER_MS)
+        # After recovery the hand-off latency is back to about one step, not the stall.
+        tail = [ns - submit_ns[index] for index, ns in recorder.releases[-10:]]
+        self.assertLess(max(tail) / NS_PER_MS, 3 * PERIOD_NS / NS_PER_MS)
+
+    def test_without_allowance_the_emitter_stops_as_before(self) -> None:
+        emitter, recorder, _ = self._run_with_stall(make_config())
+        self.assertTrue(emitter.stats.invalidated)
+        self.assertTrue(emitter.stats.gave_up)
+        self.assertEqual(emitter.stats.recoveries, 0)
+        self.assertNotIn(self.EPOCH_STEP + 59, [index for index, _ in recorder.releases])
+
+    def test_recovery_discards_a_stale_backlog_and_resumes_with_the_newest(self) -> None:
+        # Deterministic: no release thread; drive the recovery path directly.
+        config = make_config(interruption_recovery_limit=5,
+                             interruption_recovery_window_ns=60 * 1_000_000_000)
+        emitter = PacedEmitter(config, ReleaseRecorder())
+        emitter._pacer.start(1_000_000)
+        for index in range(10):
+            emitter.submit(index, [index])
+        emitter._pacer.recoveries = 1  # as if wait_for just re-anchored at index 2
+        release_ns = 900 * NS_PER_MS
+        self.assertEqual(emitter._recover(2, release_ns), 9)
+        self.assertEqual(emitter.stats.recovery_discarded_batches, 9)
+        self.assertEqual(list(emitter._pending), [9])
+        self.assertEqual(emitter._pacer.deadline_ns(emitter._pacer_index(9)), release_ns)
+        self.assertEqual((emitter.stats.recoveries, emitter.stats.invalidated), (1, True))
+        self.assertEqual(emitter.stats.dropped_batches, 0)
+
+    def test_project_configuration_enables_recovery(self) -> None:
+        config = load_emitter_config(ROOT, PERIOD_NS)
+        self.assertEqual(config.interruption_recovery_limit, 5)
+        self.assertEqual(config.pacer_config().interruption_recovery_window_ns, 60 * 1_000_000_000)
+
+
 class EmitterBounding(unittest.TestCase):
     def test_buffer_is_bounded_and_drops_are_counted(self) -> None:
         # No emitter thread is started, so nothing drains: the buffer must bound

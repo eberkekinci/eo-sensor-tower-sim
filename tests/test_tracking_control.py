@@ -14,9 +14,25 @@ from eo_tracking.motion import *
 from eo_tracking.producer import MeasurementProducer
 from eo_tracking.pid import TrackingPid
 from eo_tracking.control import TrackingOperatorControl
+from eo_tracking.controller import ControlInput, ControllerSetup, camera_models, load_controller_settings
+from eo_acquisition.config_loader import load_acquisition_config
 from test_manual_console import build,request
 
 CFG = load_tracking_config(ROOT)
+ACQUISITION = load_acquisition_config(ROOT)
+CAMERAS = camera_models(ACQUISITION)
+MOTOR_MAX = (ACQUISITION.pan_motor.max_rate_rad_s, ACQUISITION.tilt_motor.max_rate_rad_s)
+PID_SETTINGS = dict(load_controller_settings(ROOT, CFG.controller.settings))
+
+def make_pid(**overrides):
+    """The default controller from the shipped pid.json, with optional setting overrides."""
+    return TrackingPid(ControllerSetup({**PID_SETTINGS, **overrides}, CFG, .008, CAMERAS, MOTOR_MAX))
+
+def control_input(measurement, *, now_s, dt_s=.008, joint_positions_rad=(0., 0.),
+                  joint_rates_rad_s=(0., 0.), gyro=(), desired_angles_rad=(0., 0.),
+                  camera=CAMERAS[1], limit_shape=lambda rates: rates):
+    return ControlInput(now_s, dt_s, measurement, joint_positions_rad, joint_rates_rad_s,
+                        list(gyro), desired_angles_rad, camera, limit_shape)
 def measurement(t=.016,seq=1,**kw):
     return replace(TrackingMeasurement(seq,seq,round(t*1e9),1,math.radians(70),True,False,False,5.,-3.,0.,0.,t),**kw)
 
@@ -56,11 +72,11 @@ class Geometry(unittest.TestCase):
         for change in (dict(position_error_x=float('nan')),dict(seq=True),dict(speed_feedforward_x=1)):
             with self.assertRaises(ValueError): encode(replace(m,**change))
     def test_pid_saturation_holds_integral_and_caps_slew(self):
-        p=TrackingPid(CFG)
+        p=make_pid()
         for i in range(50):
-            out=p.update(measurement(),.016,.008,0,(0,0),[],lambda r:(0.,0.))
+            out=p.update(control_input(measurement(),now_s=.016,limit_shape=lambda r:(0.,0.)))
             self.assertEqual(p.integral,[0.,0.]); self.assertTrue(p.saturated)
-            self.assertLessEqual(abs(out[0]),CFG.max_acceleration_rad_s2[0]*.008)
+            self.assertLessEqual(abs(out[0]),p.config.max_acceleration_rad_s2[0]*.008)
 
 def replace_meta(meta,**kw): return SimpleNamespace(**(vars(meta)|kw))
 
@@ -200,18 +216,18 @@ class BoundaryTests(unittest.TestCase):
         op.mode='TRACKER'
         op._tracker(measurement(),.016,True)
         for change in (dict(camera_id=2),dict(horizontal_fov_rad=.5),dict(gyro_enabled=True)):
-            op.pid.integral=[.1,.1]
+            op.controller.integral=[.1,.1]
             t=op.last_capture_ns/1e9+.04
             op._tracker(measurement(t,op.last_tracker_seq+1,**change),t,True)
-            self.assertEqual(op.pid.integral,[0.,0.])
+            self.assertEqual(op.controller.integral,[0.,0.])
     def test_downstream_limit_holds_integral_and_allows_retreat(self):
         old=build();op=TrackingOperatorControl(old.config,old.safety,old.acquisition,old.control,tracking_config=CFG)
         op.mode='TRACKER'
         pos=(math.pi-.001,0.)
         op.step(.016,pos,[],[measurement(position_error_x=-5.,position_error_y=0.)])
-        self.assertEqual(op.pid.integral,[0.,0.]); self.assertTrue(op.pid.saturated)
-        self.assertGreater(op.pid.output[0],0.)
-        self.assertLess(op.pid.output[0],.01)
+        self.assertEqual(op.controller.integral,[0.,0.]); self.assertTrue(op.controller.saturated)
+        self.assertGreater(op.controller.output[0],0.)
+        self.assertLess(op.controller.output[0],.01)
     def test_codec_rejects_untrusted_received_field(self):
         import json
         data=json.loads(encode(measurement()));data['received_s']=1
@@ -219,17 +235,17 @@ class BoundaryTests(unittest.TestCase):
 
 class DelayTests(unittest.TestCase):
     def test_delayed_stationary_ray_is_propagated_before_pid(self):
-        pid=TrackingPid(replace(CFG,deadband_px=0.))
+        pid=make_pid(deadband_px=0.)
         h=[GyroPoint(i,i*8_000_000,(0,0,1.)) for i in range(6)]
         m=measurement(0,gyro_enabled=True,position_error_x=0.,position_error_y=0.)
-        pid.update(m,.04,.008,0,(1.,0.),h,lambda r:r)
+        pid.update(control_input(m,now_s=.04,joint_rates_rad_s=(1.,0.),gyro=h))
         self.assertAlmostEqual(pid.error[0],.04,places=9)
         self.assertLess(pid.output[0],0.)
     def test_vehicle_rotation_is_cancelled_at_zero_error(self):
-        pid=TrackingPid(CFG)
+        pid=make_pid()
         h=[GyroPoint(0,16_000_000,(0,0,.1))]
         m=measurement(gyro_enabled=True,position_error_x=0.,position_error_y=0.)
-        out=pid.update(m,.016,.008,0,(0,0),h,lambda r:r)
+        out=pid.update(control_input(m,now_s=.016,gyro=h))
         self.assertAlmostEqual(out[0],-.1)
     def test_explicit_overage_capture_cannot_start_motion(self):
         old=build();op=TrackingOperatorControl(old.config,old.safety,old.acquisition,old.control,tracking_config=CFG)

@@ -1,4 +1,4 @@
-"""Worked custom LRF and rate-command layouts; defaults remain EOT1/EOM2/OP1."""
+"""Worked custom LRF layout (ELRF); defaults remain EOT1/EOM2/OP1."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,13 +6,11 @@ import struct
 from typing import Iterable
 
 from ..protocol import (
-    COMMAND_MOVE, KIND_LRF, CommandProtocolBase, CommandRequest, Datagram,
-    LrfValues, ProtocolError, TelemetryProtocolBase, TelemetryRecord,
+    KIND_LRF, Datagram, LrfValues, ProtocolError, TelemetryProtocolBase, TelemetryRecord,
 )
 
 VERSION = 1
 LRF_LAYOUT = struct.Struct("<4sBQQdB")
-RATE_LAYOUT = struct.Struct("<4sBQdd")
 
 
 def _unpack(layout: struct.Struct, magic: bytes, data: bytes) -> tuple:
@@ -64,16 +62,3 @@ class TimestampedLrfProtocol(TelemetryProtocolBase):
             return TelemetryRecord(KIND_LRF, "lrf_range", packet.seq, packet.sim_time_ns, 0,
                                    LrfValues(packet.range_m, packet.in_configured_range))
         return super().decode(datagram, channel)
-
-
-def encode_rate_command(seq: int, pan_rate_rad_s: float, tilt_rate_rad_s: float) -> bytes:
-    return RATE_LAYOUT.pack(b"ERAT", VERSION, seq, pan_rate_rad_s, tilt_rate_rad_s)
-
-
-class RateCommandProtocol(CommandProtocolBase):
-    """A MOVE-only example. Reception simulation time still determines freshness."""
-
-    def decode(self, data: bytes) -> CommandRequest:
-        _, _, seq, pan, tilt = _unpack(RATE_LAYOUT, b"ERAT", data)
-        # Semantic validation and freshness remain in the unchanged safety layer.
-        return CommandRequest(COMMAND_MOVE, seq, pan, tilt)

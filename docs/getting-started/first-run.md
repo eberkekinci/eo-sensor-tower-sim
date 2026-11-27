@@ -88,7 +88,8 @@ A useful completed run has the requested final simulation time, no unexplained
 warnings/errors, bounded queues without drops/errors, active emitter and clean
 shutdown. The [validation guide](../validation.md) describes packet, cadence and
 safety measurements; a visible image alone does not establish those results.
-Ground-truth tracking-error reporting is not part of this workflow.
+Ground-truth tracking-error reporting is not part of this workflow; see
+[debug tracking](../how-to/debug-tracking.md).
 Follow [record/check a run](../how-to/validate-and-record-a-run.md) for a copyable
 receiver/truth check and [command reference](../reference/commands.md) for options.
 

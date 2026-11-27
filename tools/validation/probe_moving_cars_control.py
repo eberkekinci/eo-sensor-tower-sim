@@ -1,9 +1,24 @@
 #!/usr/bin/env python3
-"""Exercise live OP1 authority and EOT1 safety in a paced moving_cars run."""
+"""Exercise live OP1 authority, EOM2 tracking and safety in a paced moving_cars run.
+
+Trackers send EOM2 measurements and may request zoom; they never command motor
+rates. This probe sends a constant off-centre synthetic pixel against LIVE
+Camera 1 capture metadata. The camera turns but the pixel never changes, so the
+tower PID keeps turning pan. No appearance tracker or Supervisor truth is used.
+
+Timeline (simulation seconds):
+  2-5   fresh measurement per new Camera 1 frame; the first one acquires
+        TRACKER automatically (automatic authority policy)
+  5     silence: measurement expiry, safety timeout and decay to zero
+  7     EOT1 FOV request: Camera 1 to 60 degrees
+  8     exactly one measurement with an unsupported bearing (refused)
+  11    OP1 STOP: final mode MANUAL
+"""
 from __future__ import annotations
 
 import argparse
 import csv
+from dataclasses import replace
 import json
 import math
 from pathlib import Path
@@ -11,9 +26,9 @@ import select
 import socket
 import sys
 import time
+from types import SimpleNamespace
 
 # Direct maintainer entry point uses this checkout's editable install.
-import sys
 _ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_ROOT / "controllers"))
 from runtime_deps import bootstrap_project
@@ -21,26 +36,56 @@ bootstrap_project(_ROOT)
 from eo_runtime.paths import project_root
 ROOT = project_root()
 
+import yaml  # noqa: E402
+
 from eo_network import wire  # noqa: E402
 from eo_network.command_source import encode_command_datagram  # noqa: E402
+from eo_network.protocols.eot1 import SAFETY_STATE_CODES  # noqa: E402
 from eo_operator.protocol import OperatorRequest, decode_status, encode  # noqa: E402
 from eo_runtime.host import ignore_udp_connreset  # noqa: E402
+from eo_tracking.config import load_tracking_config  # noqa: E402
+from eo_tracking.measurement import encode as encode_measurement  # noqa: E402
+from eo_tracking.producer import MeasurementProducer  # noqa: E402
+
+#: Left of image centre on the boresight row: positive pan (left), no tilt.
+SYNTHETIC_PIXEL = (296.0, 256.0)
+UNSUPPORTED_BEARING_DEG = 89.0
+TIMEOUT_DECAY = SAFETY_STATE_CODES["timeout_decay"]
+
+
+def endpoints() -> dict[str, tuple[str, int]]:
+    net = yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))["network"]
+    operator = json.loads((ROOT / "config/operator.json").read_text(encoding="utf-8"))
+    host = net["outbound"]["host"]
+    channel = net["inbound"]["command_channel"]
+    return {
+        "gimbal_state": (host, net["outbound"]["telemetry"]["gimbal_state"]["port"]),
+        "cam1_metadata": (host, net["outbound"]["video_metadata"]["cam1_rgb"]["port"]),
+        "tracker": (channel["bind_host"], channel["port"]),
+        "operator": (operator["bind_host"], operator["port"]),
+    }
 
 
 def probe(output: Path, timeout_s: float) -> dict:
     output.mkdir(parents=True, exist_ok=False)
+    points = endpoints()
     telemetry = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    telemetry.bind(("127.0.0.1", 5714))
+    telemetry.bind(points["gimbal_state"])
+    metadata_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    metadata_socket.bind(points["cam1_metadata"])
     operator = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     ignore_udp_connreset(operator)
-    command = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sockets = (telemetry, operator)
+    tracker = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sockets = (telemetry, metadata_socket, operator)
+    producer = MeasurementProducer(load_tracking_config(ROOT))
     # Match the shipped manual console sequence identity; seq=1 is stale if it is running.
     op_seq = time.monotonic_ns()
-    command_seq = 0
+    # One tracker sequence space covers EOM2 and EOT1 FOV in this fresh run.
+    tracker_seq = 0
+    tracker_sent = measurements_sent = 0
     next_ping = 0.0
-    next_mode = 0.0
-    next_move = 0.0
+    latest_meta = None
+    last_sent_frame = None
     mode_confirmed = False
     fov_sent = bad_sent = stop_sent = False
     modes: set[str] = set()
@@ -51,13 +96,22 @@ def probe(output: Path, timeout_s: float) -> dict:
     def send_op(verb: str, *args: str) -> None:
         nonlocal op_seq
         op_seq += 1
-        operator.sendto(encode(OperatorRequest(op_seq, verb, args)), ("127.0.0.1", 5800))
+        operator.sendto(encode(OperatorRequest(op_seq, verb, args)), points["operator"])
 
-    def send_command(kind: wire.CommandKind, **fields: float | int) -> None:
-        nonlocal command_seq
-        command_seq += 1
-        command.sendto(encode_command_datagram(kind, command_seq, **fields),
-                       ("127.0.0.1", 5820))
+    def send_tracker(datagram: bytes) -> None:
+        nonlocal tracker_sent
+        tracker.sendto(datagram, points["tracker"])
+        tracker_sent += 1
+
+    def next_seq() -> int:
+        nonlocal tracker_seq
+        tracker_seq += 1
+        return tracker_seq
+
+    def measurement(meta, **changes):
+        m = producer.measure(next_seq(), meta, SYNTHETIC_PIXEL, [], gyro_enabled=False)
+        return replace(m, tracking_valid=True, feedforward_valid=False,
+                       speed_feedforward_x=0., speed_feedforward_y=0., **changes)
 
     try:
         while time.monotonic() - start < timeout_s and sim_s < 17.0:
@@ -65,19 +119,18 @@ def probe(output: Path, timeout_s: float) -> dict:
             if now >= next_ping:
                 send_op("PING")
                 next_ping = now + 0.05
-            if 1.0 <= sim_s < 10.0 and not mode_confirmed and now >= next_mode:
-                send_op("MODE", "TRACKER")
-                next_mode = now + 0.25
-            if mode_confirmed and 2.0 <= sim_s < 5.0 and now >= next_move:
-                send_command(wire.CommandKind.MOVE, pan_rate_rad_s=0.35,
-                             tilt_rate_rad_s=0.12)
-                next_move = now + 0.008
-            if mode_confirmed and sim_s >= 7.0 and not fov_sent:
-                send_command(wire.CommandKind.FOV, camera_id=1,
-                             fov_rad=math.radians(60.0))
+            if (2.0 <= sim_s < 5.0 and latest_meta is not None
+                    and latest_meta.sequence != last_sent_frame):
+                send_tracker(encode_measurement(measurement(latest_meta)))
+                last_sent_frame = latest_meta.sequence
+                measurements_sent += 1
+            if sim_s >= 7.0 and not fov_sent:
+                send_tracker(encode_command_datagram(wire.CommandKind.FOV, next_seq(),
+                                                     camera_id=1, fov_rad=math.radians(60.0)))
                 fov_sent = True
-            if mode_confirmed and sim_s >= 8.0 and not bad_sent:
-                send_command(wire.CommandKind.MOVE, pan_rate_rad_s=99.0)
+            if sim_s >= 8.0 and not bad_sent and latest_meta is not None:
+                send_tracker(encode_measurement(measurement(
+                    latest_meta, position_error_x=UNSUPPORTED_BEARING_DEG)))
                 bad_sent = True
             if sim_s >= 11.0 and not stop_sent:
                 send_op("STOP")
@@ -92,15 +145,22 @@ def probe(output: Path, timeout_s: float) -> dict:
                         continue
                     modes.add(status["mode"])
                     mode_confirmed |= status["mode"] == "TRACKER"
-                else:
-                    header, payload = wire.decode(data)
-                    if header.message_type != wire.MessageType.GIMBAL_STATE:
+                    continue
+                header, payload = wire.decode(data)
+                if sock is metadata_socket:
+                    if header.message_type != wire.MessageType.CAMERA_METADATA:
                         continue
+                    values = wire.decode_camera_metadata(payload)
+                    if values["camera_id"] == 1:
+                        latest_meta = SimpleNamespace(
+                            camera_id=1, sequence=header.seq, sim_time_ns=header.sim_time_ns,
+                            horizontal_fov_rad=values["active_fov_rad"])
+                elif header.message_type == wire.MessageType.GIMBAL_STATE:
                     sim_s = header.sim_time_ns / 1e9
                     state = wire.decode_gimbal_state(payload)
                     rows.append({"sim_s": sim_s, "seq": header.seq, **state})
     finally:
-        for sock in (telemetry, operator, command):
+        for sock in (telemetry, metadata_socket, operator, tracker):
             sock.close()
 
     if rows:
@@ -109,32 +169,43 @@ def probe(output: Path, timeout_s: float) -> dict:
             writer.writeheader()
             writer.writerows(rows)
     moving = [row for row in rows if 2.0 <= row["sim_s"] < 5.0]
+    decaying = [row for row in rows if 5.0 <= row["sim_s"] < 6.0]
     settled = [row for row in rows if 6.0 <= row["sim_s"] < 7.0]
     zoomed = [row for row in rows if 9.0 <= row["sim_s"] < 10.0]
+    peak = max((abs(row["pan_rate_cmd_rad_s"]) for row in moving), default=None)
+    pan_change = moving[-1]["pan_position_rad"] - moving[0]["pan_position_rad"] if moving else None
+    settled_peak = max((abs(row["pan_rate_cmd_rad_s"]) for row in settled), default=None)
+    decay_observed = any(row["safety_state"] == TIMEOUT_DECAY for row in decaying)
+    fov_final = math.degrees(zoomed[-1]["active_fov_cam1_rad"]) if zoomed else None
     result = {
         "status": "PASS" if (mode_confirmed and moving and settled and zoomed
-                             and max(abs(row["pan_rate_cmd_rad_s"]) for row in moving) > 0.1
-                             and moving[-1]["pan_position_rad"] - moving[0]["pan_position_rad"] > 0.3
-                             and max(abs(row["pan_rate_cmd_rad_s"]) for row in settled) < 0.01
+                             and peak > 0.1 and pan_change > 0.3
+                             and decay_observed and settled_peak < 0.01
                              and abs(zoomed[-1]["active_fov_cam1_rad"] - math.radians(60)) < 0.01
                              and rows[-1]["accepted_commands"] > 0) else "FAIL",
+        "input": "EOM2 measurements (synthetic pixel, live Camera 1 metadata)",
+        "synthetic_pixel": list(SYNTHETIC_PIXEL),
         "last_sim_s": sim_s, "gimbal_samples": len(rows), "operator_modes": sorted(modes),
-        "mode_confirmed": mode_confirmed, "move_sent": command_seq,
+        "mode_confirmed": mode_confirmed, "tracker_sent": tracker_sent,
+        "measurements_sent": measurements_sent,
         "fov_sent": fov_sent, "bad_sent": bad_sent, "stop_sent": stop_sent,
-        "peak_commanded_pan_rate_rad_s": max((abs(row["pan_rate_cmd_rad_s"]) for row in moving), default=None),
-        "pan_change_rad": moving[-1]["pan_position_rad"] - moving[0]["pan_position_rad"] if moving else None,
-        "settled_peak_commanded_pan_rate_rad_s": max((abs(row["pan_rate_cmd_rad_s"]) for row in settled), default=None),
-        "fov_cam1_final_deg": math.degrees(zoomed[-1]["active_fov_cam1_rad"]) if zoomed else None,
+        "peak_commanded_pan_rate_rad_s": peak,
+        "pan_change_rad": pan_change,
+        "timeout_decay_observed": decay_observed,
+        "settled_peak_commanded_pan_rate_rad_s": settled_peak,
+        "fov_cam1_final_deg": fov_final,
         "accepted_commands": rows[-1]["accepted_commands"] if rows else None,
         "rejected_commands_in_motor_safety": rows[-1]["rejected_commands"] if rows else None,
-        "note": "Score the injected invalid rate through operator_summary.json; the operator refuses it before the motor safety report.",
+        "note": "Score the injected unsupported bearing through operator_summary.json; "
+                "the tower refuses it before the motor safety layer.",
     }
     (output / "control_probe.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path)
     parser.add_argument("--timeout", type=float, default=50.0)
     args = parser.parse_args()

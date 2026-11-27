@@ -23,7 +23,7 @@ Use the source root in each terminal and run one simulator at a time:
 
 ```shell
 # Terminal 1
-python scripts/run_example.py single_drone --tracker-input measurements
+python scripts/run_example.py single_drone
 # Terminal 2: commands and status
 python scripts/run_operator_station.py
 ```
@@ -133,7 +133,10 @@ For an unattended check, `--headless-seconds N` opens no window and reads no
 keys: it acquires the centred box on the first selected frame, runs N wall
 seconds, then clears the track, requests STOP and exits. It needs no display.
 It checks transport, measurement acceptance and authority, not that the box
-holds the intended target.
+holds the intended target: in `single_drone` at the home pose the drone is not in
+camera 1's centred box, so the station tracks scenery.
+`tools/validation/run_tracking_smoke.py` aims camera 3 at the drone first
+([debug tracking](../../docs/how-to/debug-tracking.md#real-run-smoke)).
 
 `app.py` wires the loop, `station.py` maps keys and records events, `session.py`
 is the measurement loop of `tracker/session13_app.py` as an object, `keys.py`

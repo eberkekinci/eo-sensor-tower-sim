@@ -3,8 +3,11 @@
 Build a Webots test rig for external trackers. Do not develop appearance
 tracking, autonomous target selection or camera handover. The owner-approved
 example-app scope permits packaging the existing manual console and unchanged
-OpenCV tracker under example_apps, and the owner-approved operator station that
-combines them without changing the tracker; keep tracker dependencies optional. Document
+OpenCV measurement tracker under example_apps, and the owner-approved operator
+station that combines them without changing the tracker; keep tracker
+dependencies optional. Trackers send measurements and may request zoom; they
+never command motor rates. The owner approved removing the tracker's legacy
+rate app (2026-11-21); its measurement app stays unchanged. Document
 the shared eo_tracking contract and how users can build their own clients.
 Read requirements.md,
 architecture.md and the configuration before changing behavior.

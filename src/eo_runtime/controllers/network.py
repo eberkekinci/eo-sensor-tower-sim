@@ -1,4 +1,8 @@
-'EO integration controller: every stream on the network, commands off it.'
+'''EO integration controller base: every stream on the network, commands off it.
+
+Not a standalone controller. TowerController (eo_tower_controller) subclasses it
+and replaces tracker-command handling, so trackers never command motor rates.
+'''
 
 from __future__ import annotations
 
@@ -245,6 +249,8 @@ class SensorNetworkController(Robot):
             wheel.setVelocity(0.0)
 
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        #: eo_debug.tower.TrackingDebugRecorder when --debug-tracking records (tower only).
+        self.tracking_debug = None
         from eo_runtime.csv_log import CsvLog
         self.step_file = CsvLog(RESULTS_DIR / "controller_steps.csv", STEP_FIELDS, PROJECT_ROOT)
         self.step_writer = self.step_file
@@ -329,7 +335,7 @@ class SensorNetworkController(Robot):
     def run(self) -> None:
         enable_high_resolution_timer()  # 1 ms Windows timer for paced workers; no-op elsewhere
         print(f"[network] {self.duration_s:g} s, backend {self.backend.name!r}, "
-              f"{len(self.network.video)} video + {len(self.network.telemetry)} telemetry "
+              f"{len(self.network.video)} video + {len(set(self.network.telemetry) - {'scene_truth'})} telemetry "
               f"streams, commands on {self.network.command_channel.bind_host}:"
               f"{self.network.command_channel.port}")
         self._write_sdp()
@@ -362,7 +368,10 @@ class SensorNetworkController(Robot):
                     setpoint = self.gimbal.update(now, joint.pan_rad, joint.tilt_rad)
                     self.rate_adapter.apply(setpoint)
                     # Gimbal state shares this step's scheduled release.
-                    batch.append((GIMBAL_STATE_STREAM, self.gimbal.report()))
+                    report = self.gimbal.report()
+                    batch.append((GIMBAL_STATE_STREAM, report))
+                    if self.tracking_debug is not None:
+                        self.tracking_debug.step(step_index, now, joint, setpoint, report)
                 if step_index % self.geometry_period_steps == 0:
                     # Static, so only repeated for clients that start late. An
                     # integer step grid keeps the cadence exact (no float drift).
@@ -413,6 +422,10 @@ class SensorNetworkController(Robot):
                 f"paced_emitter_released_samples: {self.emitter.stats.released_samples}",
                 f"paced_emitter_dropped_batches: {self.emitter.stats.dropped_batches}",
                 f"paced_emitter_invalidated: {self.emitter.stats.invalidated}",
+                f"paced_emitter_interruption_recoveries: {self.emitter.stats.recoveries}",
+                f"paced_emitter_recovery_discarded_batches: "
+                f"{self.emitter.stats.recovery_discarded_batches}",
+                f"paced_emitter_gave_up: {self.emitter.stats.gave_up}",
                 f"paced_emitter_min_release_interval_ms: {minimum_ms:.6f}",
                 f"paced_emitter_stacked_pairs: {stacked}"]
 
@@ -444,6 +457,10 @@ class SensorNetworkController(Robot):
         clean = self.pipeline.shutdown()
         self.outputs.close()
         self.step_file.close()
+        tracking_debug = getattr(self, "tracking_debug", None)
+        if tracking_debug is not None:
+            # After the pipeline: the camera senders no longer append metadata rows.
+            tracking_debug.close()
 
         self.pipeline.write_stats_csv(RESULTS_DIR / "queue_stats.csv")
         self.diagnostics.write_csv(RESULTS_DIR / "diagnostics.csv")
@@ -480,11 +497,11 @@ class SensorNetworkController(Robot):
             raise RuntimeError("EO pipeline shutdown did not join every worker.")
         if emitter_error is not None:
             raise RuntimeError(f"EO paced emitter failed: {emitter_error}") from emitter_error
+        # A recovered interruption leaves the run invalidated (reported above and
+        # refused by the scorers) but the output kept flowing, so it is not an
+        # emitter failure. Running out of recoveries stopped the output: that is.
         if not emitter_joined or (self.emitter is not None and
                                   (self.emitter.stats.dropped_batches or
-                                   self.emitter.stats.invalidated)):
+                                   self.emitter.stats.gave_up)):
             raise RuntimeError("EO paced emitter did not complete cleanly; see network_summary.txt.")
 
-
-if __name__ == "__main__":
-    SensorNetworkController().run()

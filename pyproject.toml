@@ -11,7 +11,7 @@ dynamic = ["dependencies", "optional-dependencies"]
 
 [tool.setuptools.packages.find]
 where = ["src", "example_apps"]
-include = ["eo_*", "manual_control*", "tracker*", "operator_station*"]
+include = ["eo_*", "manual_control*", "tracker*", "operator_station*", "oracle_tracker*"]
 namespaces = false
 
 [tool.setuptools.dynamic]

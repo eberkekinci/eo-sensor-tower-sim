@@ -3,7 +3,19 @@
 Webots fast mode supplies capacity; the project Supervisor schedules simulation
 steps against `monotonic_ns()` deadlines from one immutable epoch. Sensor
 timestamps always remain simulation time. Ordinary lateness shortens the next
-wait; a configured large interruption invalidates the run.
+wait; a configured large interruption (default 250 ms late, for example a desktop
+stall while dragging a window) invalidates the run permanently.
+
+An invalidated run is never timing evidence, but it does not have to stop. The
+scene pacer and the output emitter each re-anchor their schedule at the late
+release and continue: skipped wall time is never paid back, so there is no
+catch-up burst, and the emitter discards any stale backlog and resumes with the
+newest batch. Video and telemetry therefore keep flowing to clients. More than
+`interruption_recovery_limit` interruptions within `interruption_recovery_window_s`
+(default 5 within 60 s, in `config/simulation.yaml` and `config/pipeline.yaml`)
+ends recovery: a validation run stops, an interactive scene continues unpaced
+and the emitter stops releasing. `scene_summary.txt` and `network_summary.txt`
+keep `invalidated` set and count the recoveries; the scorers refuse such runs.
 
 Camera rendering occurs inside `robot.step()` and makes camera steps longer
 than intervening steps. Releasing data directly after that call can bunch packet
@@ -35,7 +47,7 @@ required long-run timing tests. `--unpaced` bypasses both stages for capacity me
 ## Use the right clock
 
 Each stream has its own sequence; cameras/metadata carry capture simulation time,
-EOM2 preserves that time, and direct-rate freshness uses simulation reception time.
+EOM2 preserves that time, and EOT1 FOV requests are stamped with simulation reception time.
 Their exact rules and restart/wrap behavior live in [protocols](reference/protocols.md).
 A matched sidecar's FOV is read on the sender worker and can be newer than capture
 during slew/backlog; it is not a frozen capture-time optics snapshot. Local truth

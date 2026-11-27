@@ -55,6 +55,7 @@ to run the same check on my_example.
 | Rig ground_truth.csv | t=0 plus each step: analytic commanded target poses; Supervisor vehicle/head/city readbacks. [Truth limitations](../tutorials/create-a-world.md#truth-fields) |
 | Rig operator/queue_stats.csv | Eight streams: published/consumed counts, depth 0 after shutdown, high-water ≤ capacity, no dropped_oldest/consumer_errors |
 | Rig operator/network_summary.txt | Sender errors 0, active emitter, no emitter drops/invalidation, clean pipeline/emitter/command thread joins |
+| Rig operator/tracking_debug/ (only with --debug-tracking) | Per-step controller inputs/outputs/diagnostics, tracker packets with outcomes, frame FOVs and run.json with recorder completeness; [tracking debug](../reference/tracking-debug.md) |
 | Rig operator/operator_summary.json, diagnostics.csv, tracking_pid.json | Authority, accepted/ignored/refused/expired counters and bounded diagnostics/PID history when written; not a complete event archive |
 | Receiver summary.json | Complete/matched frame and all telemetry counts, bounded join and native loss/error diagnostics |
 | Receiver samples.csv | Every received non-video sample: stream, sequence, simulation ns, RTP ticks and decoded values |
@@ -80,10 +81,11 @@ and evidence out of distributed source.
 For clean input expect no unexplained warnings/errors, no pacing invalidation,
 bounded empty queues and clean shutdown. Control refusal demonstrations inject
 specific malformed/unsafe packets on purpose: correlate their diagnostics with
-the [measurement](../tutorials/measurement-control.md) or [rate](../tutorials/rate-control.md)
+the [measurement](../tutorials/measurement-control.md) demonstration
 phase, rather than calling them unexplained corruption. Capture every failed
-attempt separately. An interactive run can continue visually after invalidation;
-a successful visual check does not turn that run into a timing pass.
+attempt separately. After a short interruption a run re-anchors its pacing and
+keeps streaming (see [paced output](../paced_output.md)); it stays invalidated,
+and a successful visual check does not turn that run into a timing pass.
 
 Use **simulation** timestamp differences and sequences for cadence, matching and
 measurement freshness. Kernel receive times measure local arrival; application
@@ -99,4 +101,5 @@ receiver, then Ctrl+C in the launcher; preserve partial outputs and use `_02`
 paths for the retry. No config changes in this recipe need restoration.
 [First-run recovery](../getting-started/first-run.md#locate-results-retry-and-clean-up)
 and [troubleshooting](../troubleshooting.md) cover missing files/data or port owners.
-Ground-truth tracking-error reporting remains deferred.
+For ground-truth tracking error, record with `--debug-tracking` and analyse the run
+([debug tracking](debug-tracking.md)).

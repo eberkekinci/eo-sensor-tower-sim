@@ -1,8 +1,11 @@
 # Build your own client
 
-Start with the [receive-streams](receive-streams.md) walkthrough, then choose
-[measurements](measurement-control.md) or [rates](rate-control.md). Those pages
-explain setup, terminals, endpoints, expected responses, outputs and safe shutdown.
+Start with the [receive-streams](receive-streams.md) walkthrough, then follow
+[measurements](measurement-control.md). Those pages explain setup, terminals,
+endpoints, expected responses, outputs and safe shutdown. A tracker says where
+the target is (EOM2 captured-frame measurements) and may request zoom (EOT1 FOV).
+It never commands motor rates: the tower closes the track loop and refuses EOT1
+MOVE, CENTER and STOP on the tracker port.
 They use the base editable installation and native transport, so no appearance
 library is needed for the synthetic examples.
 
@@ -23,13 +26,14 @@ To build a client, work through these interfaces in order:
    unmatched or incomplete frames and count gaps. Decode the two IMUs, LRF,
    joint feedback and gimbal state using each stream's own sequence.
 3. Obtain a manual or appearance-selected pixel location in the matched image.
-   For measurement mode project it using actual FOV, send EOM2 once per new
-   source frame; no new capture time on repeats. For rate mode compute your own
-   bounded joint-rate demand with a short sender lease, then encode EOT1.
-4. Request authority and wait for status to confirm it. Measurements can acquire
-   Tracker automatically only while that policy is armed; rates need OP1 MODE
-   TRACKER. Check status and measured feedback to see whether motion was applied.
-   Keep OP1 status polling separate from movement renewal.
+   Project it using actual FOV and send EOM2 once per new source frame; no new
+   capture time on repeats. To change zoom, send an EOT1 FOV request for Camera
+   1 or 2; it uses the same tracker sequence space as EOM2.
+4. Wait for status to confirm authority. Fresh valid measurements acquire
+   Tracker automatically while that policy is armed; under the explicit policy
+   the operator grants it with OP1 MODE TRACKER. Check status and measured
+   feedback to see whether motion was applied. Keep OP1 status polling separate
+   from measurement sending.
 5. On target loss/clear send fresh false EOM2, on shutdown request OP1 STOP,
    and ensure stale imagery cannot renew movement. Test hard input loss as well:
    timeout/decay must reach zero. Preserve STOP/Manual barriers and packet order.
@@ -61,9 +65,9 @@ authority, physics, PID/offset state and scheduling in shared core. Changing the
 optional appearance algorithm is outside this walkthrough. The example app's
 existing code seams are documented in its [README](../../example_apps/tracker/README.md).
 
-Before using a new client, repeat the two finite demonstrations and inspect
+Before using a new client, repeat the finite demonstration and inspect
 actual refusal messages/counters: valid-but-Manual input, malformed data,
-out-of-range/nonfinite rates, capture future/staleness, packet/frame replay,
+unsupported bearing, capture future/staleness, packet/frame replay,
 clear, silence/decay, STOP barrier, explicit resume and final Manual/zero wheels.
 Use simulation timestamps/sequences for sensor timing. Use monotonic wall time
 only for watchdogs, leases, pacing/latency and local sequence seeding. An

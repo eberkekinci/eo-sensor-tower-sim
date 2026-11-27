@@ -1,8 +1,11 @@
 # Authority and safety
 
 The rig owns authority and safety regardless of which external app is running.
-At startup mode is MANUAL and commanded motion is zero. Selecting input format
-does not itself grant movement. [Wire fields](../reference/protocols.md) and
+At startup mode is MANUAL and commanded motion is zero. Trackers send EOM2
+measurements and may request zoom (EOT1 FOV); they never command motor rates.
+The tower's track controller turns measurements into rates, and the safety
+layer below it cannot be bypassed. EOT1 MOVE, CENTER and STOP on the tracker
+port are always refused (`wrong_profile`). [Wire fields](../reference/protocols.md) and
 [measurement control](../reference/tracking-control.md) define exact validation.
 
 Each tick processes valid OP1 manual requests first. MODE changes stop the tower
@@ -12,12 +15,10 @@ FREEZE zeros the tower and selects MANUAL; HALT affects wheels. Tracker packets
 are then validated; valid-but-barred/Manual packets consume tracker sequence
 space but do not move. Internal safety commands get a separate increasing sequence.
 
-In rate mode, explicitly select TRACKER (console T or OP1 MODE TRACKER), wait for
-status, then send fresh rates. EOT1 STOP zeros tower demand while retaining
-TRACKER mode; a later valid MOVE can release it. Independent OP1 STOP supplies
-the all-stop authority barrier. EOT1 FOV is also subject to Tracker authority.
+EOT1 FOV requests from trackers are subject to Tracker authority, like
+measurements. OP1 STOP is the independent all-stop authority barrier.
 
-In measurement mode, default automatic policy starts armed. A fresh true track
+The default automatic policy starts armed. A fresh true track
 can acquire TRACKER; a fresh false track stops tower and returns MANUAL, rearming
 automatic acquisition. Explicit MODE, STOP/FREEZE and Manual CENTER/NUDGE disarm
 it. Continuing true measurements cannot undo a deliberate stop. Resume with
@@ -45,6 +46,5 @@ position hold. Center is a local controlled slew to the shortest equivalent
 forward pan heading and horizontal tilt. Do not infer authority from a successful
 UDP send or receiver 'accepted' count; inspect status plus feedback/counters.
 
-Use the [rate](../tutorials/rate-control.md) and
-[measurement](../tutorials/measurement-control.md) socket demonstrations to
-observe ignored, applied, decaying and stopped states separately.
+Use the [measurement](../tutorials/measurement-control.md) socket demonstration
+to observe ignored, applied, decaying and stopped states separately.

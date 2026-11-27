@@ -16,9 +16,11 @@ the source directory using its `.venv`.
 ## Connect an external client
 
 - [Receive complete frames and telemetry](tutorials/receive-streams.md).
-- [Send measurements](tutorials/measurement-control.md) or [direct rates](tutorials/rate-control.md).
+- [Send measurements](tutorials/measurement-control.md) (trackers never command motor rates).
 - [Build your own client](tutorials/build-a-control-client.md); [example apps and extension points](../example_apps/README.md).
 - [Work and restore a custom codec](how-to/custom-codecs.md).
+- [Write a custom track controller](how-to/custom-controller.md) that turns measurements into tower rates.
+- [Debug a tracking run against truth](how-to/debug-tracking.md): record, analyse, read the findings.
 
 ## Customize and contribute
 
@@ -41,6 +43,8 @@ the source directory using its `.venv`.
 | RTP pixels, metadata, EOT1/EOM2/OP1 | [Protocol reference](reference/protocols.md) |
 | Devices, parent frames, signs and units | [Frames and units](reference/frames-and-units.md) |
 | Shared PID/gyro/feedforward/offset APIs | [Tracking control](reference/tracking-control.md) |
+| Replaceable track controller (measurements to rates) | [Track controller API](reference/track-controller.md) |
+| Recording and analysing a tracking run against truth | [Tracking debug recording and analysis](reference/tracking-debug.md) |
 | Replacement codec interfaces | [Codec API](reference/codec-api.md) |
 | Eligible vs measured simulator builds | [Runtime compatibility](runtime.md) |
 | Platforms, experimental profile and model limits | [Known limits](known_issues.md) |

@@ -30,6 +30,8 @@ class ValidationBoundaryTests(unittest.TestCase):
             # fixture complete enough to exercise those links without Git.
             (root / "external/udp_rtp").mkdir(parents=True)
             shutil.copy2(ROOT / "external/udp_rtp/USAGE.md", root / "external/udp_rtp/USAGE.md")
+            (root / "third_party/echarts").mkdir(parents=True)   # the tracking report docs link here
+            shutil.copy2(ROOT / "third_party/echarts/README.md", root / "third_party/echarts/README.md")
             (root / "tests").mkdir()
             shutil.copy2(ROOT / "tests/test_release_package.py", root / "tests/test_release_package.py")
             for scaffold in (False, True):

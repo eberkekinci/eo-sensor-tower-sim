@@ -2,7 +2,8 @@
 
 Shared Python code lives in `src/`. Webots starts the small entry points under
 `controllers/`, which load the checkout's editable `.venv`, set the project path
-and start `eo_runtime.controllers.{tower,network,scene}`. You do not need to set
+and start `eo_runtime.controllers.{tower,scene}` (`network` is the tower's base
+class, not a standalone controller). You do not need to set
 PYTHONPATH. Keeping the implementation under eo_runtime also avoids name clashes
 with Webots controller files. Existing `eo_*` imports, codec module strings and
 Webots controller names and arguments still work.
@@ -14,7 +15,7 @@ Webots controller names and arguments still work.
 | `src/eo_pipeline` | Bounded queues, workers, paced output emitter and sender spacing |
 | `src/eo_network` | Neutral records, codecs, RTP clocks, native/Python transport backends |
 | `src/eo_operator` | OP1 manual requests/status, authority and safety integration |
-| `src/eo_tracking` | Shared measurement projection, gyro/feedforward, PID and persistent offsets |
+| `src/eo_tracking` | Shared measurement projection, gyro/feedforward, persistent offsets and the swappable track controller (`controller.py` base class, default PID in `pid.py`) |
 | `src/eo_runtime` | Explicit root/resource context, immutable-epoch pacing, logging, build policy and controller composition |
 | `src/eo_scenarios` | Deterministic target motion, scenario paths, graphics asset transform and scene helpers |
 | `src/eo_cli` | Public configure/build/run/monitor/command/scaffold implementations |
@@ -32,7 +33,7 @@ See [time and delivery](../paced_output.md).
 
 Both [example apps](../../example_apps/README.md) are separate external clients.
 The appearance tracker sends captured-frame EOM2 measurements to shared tower
-control; optional direct EOT1 rates retain authority and downstream safety.
+control, which turns them into rates; trackers never command motor rates.
 The console sends OP1 requests. Neither app accesses Webots devices or truth.
 The tower composes core modules; the scene Supervisor owns scripted target poses
 and graphics animation. New scenes share these implementations.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Finite synthetic-input demonstration of authority, refusals and safe stopping.
+"""Finite synthetic-measurement demonstration of authority, refusals and safe stopping.
 
+Trackers send EOM2 measurements; the tower closes the loop and owns motor rates.
 Measurements use a manually supplied pixel location and LIVE capture metadata.
 They do not follow an object. No Supervisor truth or appearance tracker is used.
 """
@@ -16,8 +17,6 @@ from types import SimpleNamespace
 import yaml
 
 from client_common import ROOT, UdpInputs, OperatorPeer, wire
-from eo_network.command_source import encode_command_datagram
-from eo_network.protocols.example_timestamped import encode_rate_command
 from eo_operator.protocol import OperatorRequest, encode as encode_op
 from eo_tracking.config import load_tracking_config
 from eo_tracking.measurement import encode as encode_measurement
@@ -26,7 +25,6 @@ from eo_tracking.producer import MeasurementProducer
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("measurements", "rates", "custom-rates"), required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=65)
     parser.add_argument("--slow", action="store_true", help="Stretch phases threefold for GUI inspection")
@@ -70,18 +68,6 @@ def main():
         return replace(m, tracking_valid=valid, feedforward_valid=False,
                        speed_feedforward_x=0., speed_feedforward_y=0.)
 
-    def rate(pan=.10, tilt=.04):
-        nonlocal seq
-        seq += 1
-        if args.mode == "custom-rates":
-            return encode_rate_command(seq, pan, tilt)
-        return encode_command_datagram(wire.CommandKind.MOVE, seq, pan_rate_rad_s=pan, tilt_rate_rad_s=tilt)
-
-    def next_sequence():
-        nonlocal seq
-        seq += 1
-        return seq
-
     def once(name, at, action):
         if t >= at and name not in sent:
             action()
@@ -89,35 +75,25 @@ def main():
 
     def fresh(valid=True, camera=1):
         nonlocal previous_meta, last_packet
-        if args.mode == "measurements":
-            meta = metadata.get(camera)
-            if meta is None or (camera, meta.sequence) == previous_meta:
-                return
-            previous_meta = (camera, meta.sequence)
-            last_packet = encode_measurement(measurement(meta, valid))
-        else:
-            last_packet = rate()
-        transmit(last_packet, "fresh measurement" if args.mode == "measurements" else "fresh rate")
+        meta = metadata.get(camera)
+        if meta is None or (camera, meta.sequence) == previous_meta:
+            return
+        previous_meta = (camera, meta.sequence)
+        last_packet = encode_measurement(measurement(meta, valid))
+        transmit(last_packet, "fresh measurement")
 
     def reject_future():
-        if args.mode == "measurements":
-            m = measurement(metadata[1])
-            transmit(encode_measurement(replace(m, sim_time_ns=m.sim_time_ns + 1_000_000_000)), "future capture")
-        else:
-            transmit(rate(99., 0.), "out of range")
+        m = measurement(metadata[1])
+        transmit(encode_measurement(replace(m, sim_time_ns=m.sim_time_ns + 1_000_000_000)), "future capture")
 
     def reject_invalid():
-        if args.mode == "measurements":
-            transmit(encode_measurement(replace(measurement(metadata[1]), position_error_x=89.)), "unsupported bearing")
-        else:
-            transmit(rate(float("nan"), 0.), "nonfinite rate")
+        transmit(encode_measurement(replace(measurement(metadata[1]), position_error_x=89.)), "unsupported bearing")
 
     t = 0.
     error = None
     try:
         points = {"gimbal_state": (net["outbound"]["host"], net["outbound"]["telemetry"]["gimbal_state"]["port"])}
-        if args.mode == "measurements":
-            points.update({str(i): (net["outbound"]["host"], net["outbound"]["video_metadata"][name]["port"]) for i, name in enumerate(("cam1_rgb", "cam2_mono", "cam3_mono"), 1)})
+        points.update({str(i): (net["outbound"]["host"], net["outbound"]["video_metadata"][name]["port"]) for i, name in enumerate(("cam1_rgb", "cam2_mono", "cam3_mono"), 1)})
         inputs = UdpInputs(points)
         print("READY: start the matching rig now; synthetic input, no target tracking", flush=True)
         deadline = time.monotonic() + args.timeout
@@ -138,13 +114,9 @@ def main():
                     if h.message_type != wire.MessageType.CAMERA_METADATA or values["camera_id"] != camera or values["ssrc"] != net["rtp"]["ssrc"][("cam1_rgb", "cam2_mono", "cam3_mono")[camera-1]]:
                         raise ValueError("wrong camera metadata identity")
                     metadata[camera] = SimpleNamespace(camera_id=camera, sequence=h.seq, sim_time_ns=h.sim_time_ns, horizontal_fov_rad=values["active_fov_rad"])
-            if status is None or gimbal is None or (args.mode == "measurements" and len(metadata) != 3):
+            if status is None or gimbal is None or len(metadata) != 3:
                 continue
             if anchor is None:
-                identity = status.get("identity", {}).get("profile", "")
-                expected_mode = "measurements" if args.mode == "measurements" else "rates"
-                if expected_mode + " input" not in identity:
-                    raise ValueError("rig input mode disagrees with --mode")
                 anchor = status["sim_time_s"]
                 op("MODE", "MANUAL")
             t = (status["sim_time_s"] - anchor) / scale
@@ -161,16 +133,11 @@ def main():
                 next_send = wall + .04
                 if .2 <= t < .8 or 1.5 <= t < 3 or 4.5 <= t < 5.3 or 6.3 <= t < 7 or 7.5 <= t < 8.7:
                     fresh(camera=2 if 4.5 <= t < 5.3 else 1)
-            if args.mode == "measurements":
-                once("clear_initial", 1., lambda: fresh(False))
-                if 3.3 <= t < 3.5 and stale_meta is None:
-                    stale_meta = metadata[1]
-                once("stale", 3.9, lambda: transmit(encode_measurement(measurement(stale_meta)), "stale capture"))
-                once("clear", 5.4, lambda: fresh(False, camera=2))
-            else:
-                once("grant", 1., lambda: op("MODE", "TRACKER"))
-                if args.mode == "rates":
-                    once("rate_stop", 5.4, lambda: transmit(encode_command_datagram(wire.CommandKind.STOP, next_sequence()), "EOT1 STOP"))
+            once("clear_initial", 1., lambda: fresh(False))
+            if 3.3 <= t < 3.5 and stale_meta is None:
+                stale_meta = metadata[1]
+            once("stale", 3.9, lambda: transmit(encode_measurement(measurement(stale_meta)), "stale capture"))
+            once("clear", 5.4, lambda: fresh(False, camera=2))
             # Commands are separated in simulation time so warning replies can be observed.
             once("replay", 3., lambda: transmit(last_packet, "replay identical packet"))
             once("future_or_range", 3.2, reject_future)
@@ -187,7 +154,7 @@ def main():
     except (ValueError, OSError, TimeoutError, KeyError, TypeError) as failure:
         error = f"{type(failure).__name__}: {failure}"
     finally:
-        # Independent all-stop also works with a MOVE-only custom codec.
+        # Independent OP1 all-stop, whatever state the demonstration reached.
         try:
             peer.send("STOP")
         finally:
@@ -212,16 +179,13 @@ def main():
         "final_manual_zero_rates_wheels": bool(rows(9.5, 10.1)) and all(r["status"]["mode"] == "MANUAL" and zero(r) and r["status"]["wheel_rates_rad_s"] == [0., 0.] for r in rows(9.5, 10.1)),
         "completed_without_error": error is None,
     }
-    if args.mode == "measurements":
-        checks["clear_returns_manual"] = any(r["status"]["mode"] == "MANUAL" and zero(r) for r in rows(5.7, 6.))
-        checks["camera_transition"] = any(r["status"].get("camera_id") == 2 and r["status"].get("tracking_valid") for r in rows(4.8, 5.3))
-        reasons = ("replayed measurement", "stale/future measurement", "bearing outside supported forward hemisphere", "manual: stale sequence")
-    else:
-        reasons = ("stale_seq", "rate_out_of_range", "non_finite_rate", "manual: stale sequence")
+    checks["clear_returns_manual"] = any(r["status"]["mode"] == "MANUAL" and zero(r) for r in rows(5.7, 6.))
+    checks["camera_transition"] = any(r["status"].get("camera_id") == 2 and r["status"].get("tracking_valid") for r in rows(4.8, 5.3))
+    reasons = ("replayed measurement", "stale/future measurement", "bearing outside supported forward hemisphere", "manual: stale sequence")
     messages = [r["status"].get("message", "") for r in statuses]
     checks["semantic_refusals_observed"] = all(any(reason in message for message in messages) for reason in reasons)
     checks["malformed_refusal_observed"] = any(r["status"].get("health", {}).get("malformed_inputs", 0) > 0 for r in statuses)
-    report = dict(mode=args.mode, synthetic_measurements=True, checks=checks, error=error, events=events, statuses=statuses, scored_acceptance_run=False)
+    report = dict(mode="measurements", synthetic_measurements=True, checks=checks, error=error, events=events, statuses=statuses, scored_acceptance_run=False)
     (output / "control.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(dict(checks=checks, error=error), indent=2))
     return 0 if all(checks.values()) else 1

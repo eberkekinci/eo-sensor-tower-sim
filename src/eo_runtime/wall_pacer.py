@@ -26,10 +26,12 @@ class RunInvalidated(RuntimeError):
     must invalidate the run rather than trigger an uncontrolled catch-up burst.
     """
 
-    def __init__(self, step_index: int, lateness_ns: int, threshold_ns: int) -> None:
+    def __init__(self, step_index: int, lateness_ns: int, threshold_ns: int,
+                 at_ns: int = 0) -> None:
         self.step_index = step_index
         self.lateness_ns = lateness_ns
         self.threshold_ns = threshold_ns
+        self.at_ns = at_ns
         super().__init__(
             f"pacing interruption at step {step_index}: release was "
             f"{lateness_ns / NS_PER_MS:.6f} ms late, above the configured "
@@ -47,10 +49,16 @@ class PacerConfig:
     wait_strategy: str = "sleep_then_spin"
     max_catch_up_per_step_ns: int = 0
     full_catch_up_threshold_ns: int = 0
+    # Interruption recovery. The run stays invalidated, but up to `limit`
+    # interruptions within the trailing wall `window` re-anchor the schedule at
+    # the late release instead of stopping. 0 keeps the stop-on-first behaviour.
+    interruption_recovery_limit: int = 0
+    interruption_recovery_window_ns: int = 0
 
     def __post_init__(self) -> None:
         for name in ("step_period_ns", "invalidation_threshold_ns", "spin_guard_ns",
-                     "max_catch_up_per_step_ns", "full_catch_up_threshold_ns"):
+                     "max_catch_up_per_step_ns", "full_catch_up_threshold_ns",
+                     "interruption_recovery_limit", "interruption_recovery_window_ns"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool):
                 raise PacerConfigError(f"{name} must be an integer number of nanoseconds.")
@@ -88,6 +96,11 @@ class PacerConfig:
             raise PacerConfigError(
                 f"wait_strategy must be one of {sorted(WAIT_STRATEGIES)}; got {self.wait_strategy!r}."
             )
+        if self.interruption_recovery_limit < 0:
+            raise PacerConfigError("interruption_recovery_limit must not be negative.")
+        if self.interruption_recovery_limit and self.interruption_recovery_window_ns <= 0:
+            raise PacerConfigError(
+                "interruption_recovery_window must be positive when recovery is enabled.")
 
 
 def load_pacer_config(
@@ -110,7 +123,8 @@ def load_pacer_config(
         ) from error
     for key in ("step_period_ns", "spin_guard_ns", "large_overrun_invalidation_ms",
                 "wait_strategy", "max_catch_up_per_step_ns",
-                "full_catch_up_threshold_ms"):
+                "full_catch_up_threshold_ms", "interruption_recovery_limit",
+                "interruption_recovery_window_s"):
         if pacing.get(key) is None:
             raise PacerConfigError(f"{path}: simulation.realtime_pacing.{key} must be set.")
     baseline_step_ns = int(step_ms) * NS_PER_MS
@@ -132,7 +146,18 @@ def load_pacer_config(
         full_catch_up_threshold_ns=int(
             round(float(pacing["full_catch_up_threshold_ms"]) * NS_PER_MS)
         ),
+        interruption_recovery_limit=recovery_limit(pacing["interruption_recovery_limit"], path),
+        interruption_recovery_window_ns=int(
+            round(float(pacing["interruption_recovery_window_s"]) * NS_PER_S)
+        ),
     )
+
+
+def recovery_limit(value: object, source: object) -> int:
+    """Strict integer count; a boolean or fraction is a configuration error."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise PacerConfigError(f"{source}: interruption_recovery_limit must be an integer.")
+    return value
 
 
 class AbsoluteDeadlinePacer:
@@ -166,7 +191,11 @@ class AbsoluteDeadlinePacer:
         self.rate_limited_releases = 0
         self.full_catch_up_releases = 0
         self.max_lateness_ns = 0
+        # The FIRST interruption; it invalidates the run permanently, recovered or not.
         self.invalidation: dict[str, int] | None = None
+        self.interruptions: list[RunInvalidated] = []
+        self.recoveries = 0
+        self._origin_ns: int | None = None
 
     @property
     def epoch_ns(self) -> int:
@@ -179,11 +208,26 @@ class AbsoluteDeadlinePacer:
         return len(self._step_index)
 
     def start(self, epoch_ns: int | None = None) -> int:
-        """Fix the immutable epoch. Step 0 is the step released at the epoch."""
+        """Fix the epoch once. Step 0 is the step released at the epoch.
+
+        Only `reanchor()`, after an interruption has invalidated the run, moves it.
+        """
         if self._epoch_ns is not None:
             raise RuntimeError("Pacer epoch is immutable and was already established.")
         self._epoch_ns = self._clock() if epoch_ns is None else int(epoch_ns)
+        self._origin_ns = self._epoch_ns
         return self._epoch_ns
+
+    def reanchor(self, step_index: int, release_ns: int) -> int:
+        """Shift the schedule so `step_index` is due at `release_ns`; returns the shift.
+
+        Used only after an interruption has invalidated the run: later deadlines
+        stay absolute on the shifted grid, so there is no catch-up burst and no
+        accumulating drift. Instrumentation stays relative to the original start.
+        """
+        shift_ns = release_ns - self.deadline_ns(step_index)
+        self._epoch_ns = self.epoch_ns + shift_ns
+        return shift_ns
 
     def deadline_ns(self, step_index: int) -> int:
         """Absolute deadline for `step_index`, always derived from the epoch."""
@@ -259,8 +303,8 @@ class AbsoluteDeadlinePacer:
         lateness_ns = release_ns - deadline_ns
         self._last_release_ns = release_ns
         self._step_index.append(step_index)
-        self._deadline_rel_ns.append(deadline_ns - self.epoch_ns)
-        self._release_rel_ns.append(release_ns - self.epoch_ns)
+        self._deadline_rel_ns.append(deadline_ns - self._origin_ns)
+        self._release_rel_ns.append(release_ns - self._origin_ns)
         self._lateness_ns.append(lateness_ns)
         self._sleep_ns.append(sleep_ns)
         self._spin_ns.append(spin_ns)
@@ -269,13 +313,30 @@ class AbsoluteDeadlinePacer:
         if lateness_ns > self.max_lateness_ns:
             self.max_lateness_ns = lateness_ns
         if lateness_ns > self.config.invalidation_threshold_ns:
-            self.invalidation = {
-                "step_index": step_index,
-                "lateness_ns": lateness_ns,
-                "threshold_ns": self.config.invalidation_threshold_ns,
-            }
-            raise RunInvalidated(step_index, lateness_ns, self.config.invalidation_threshold_ns)
+            interruption = RunInvalidated(
+                step_index, lateness_ns, self.config.invalidation_threshold_ns, release_ns)
+            self.interruptions.append(interruption)
+            if self.invalidation is None:
+                self.invalidation = {
+                    "step_index": step_index,
+                    "lateness_ns": lateness_ns,
+                    "threshold_ns": self.config.invalidation_threshold_ns,
+                }
+            if not self._recoverable(release_ns):
+                raise interruption
+            # Resume from this late release; skipped wall time is never paid back.
+            self.reanchor(step_index, release_ns)
+            self.recoveries += 1
         return release_ns
+
+    def _recoverable(self, now_ns: int) -> bool:
+        """True while recent interruptions stay within the configured allowance."""
+        limit = self.config.interruption_recovery_limit
+        if not limit:
+            return False
+        since_ns = now_ns - self.config.interruption_recovery_window_ns
+        recent = sum(1 for item in self.interruptions if item.at_ns > since_ns)
+        return recent <= limit
 
     @property
     def lateness_ns_series(self) -> array:
@@ -284,7 +345,7 @@ class AbsoluteDeadlinePacer:
 
     @property
     def release_rel_ns_series(self) -> array:
-        """Per-release offset from the immutable epoch, oldest first."""
+        """Per-release offset from the original epoch, oldest first."""
         return self._release_rel_ns
 
     def summary(self) -> dict[str, float | int | str]:
@@ -306,6 +367,10 @@ class AbsoluteDeadlinePacer:
             "final_lateness_ms": (self._lateness_ns[-1] / NS_PER_MS) if released else 0.0,
             "invalidated": int(self.invalidation is not None),
             "invalidated_at_step": -1 if self.invalidation is None else self.invalidation["step_index"],
+            "interruptions": len(self.interruptions),
+            "interruption_recoveries": self.recoveries,
+            "interruption_recovery_limit": self.config.interruption_recovery_limit,
+            "interruption_recovery_window_s": self.config.interruption_recovery_window_ns / NS_PER_S,
         }
 
     def write_csv(self, path: Path) -> None:

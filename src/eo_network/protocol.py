@@ -20,9 +20,12 @@ KIND_LRF: Final = "lrf"
 KIND_GIMBAL_STATE: Final = "gimbal_state"
 KIND_CAMERA_METADATA: Final = "camera_metadata"
 KIND_SENSOR_GEOMETRY: Final = "sensor_geometry"
+#: Debug only: simulator truth for the oracle tracker. Published by the scene
+#: Supervisor (never by the tower) and only in `run_example.py --truth-stream` runs.
+KIND_SCENE_TRUTH: Final = "scene_truth"
 
 KINDS: Final = (KIND_IMU, KIND_ENCODER, KIND_LRF, KIND_GIMBAL_STATE, KIND_CAMERA_METADATA,
-                KIND_SENSOR_GEOMETRY)
+                KIND_SENSOR_GEOMETRY, KIND_SCENE_TRUTH)
 
 
 # ---------------------------------------------------------------------------
@@ -150,6 +153,61 @@ class SensorGeometryValues:
 
     version: int
     frames: tuple[GeometryFrameValues, ...]
+
+
+#: Target classes on the scene_truth stream (as in truth_targets.json).
+SCENE_TARGET_CLASSES: Final = ("fleet", "traffic", "pedestrian")
+
+
+@dataclass(frozen=True)
+class WorldPoseValues:
+    """A world pose: `translation_m`, then the x/y/z/w unit quaternion (world from body)."""
+
+    translation_m: tuple[float, float, float]
+    rotation_xyzw: tuple[float, float, float, float]
+
+
+@dataclass(frozen=True)
+class SceneTargetValues:
+    """One truth target at one simulation step (scene_truth stream).
+
+    `position_m` is the target frame's origin in the world. Its attitude is
+    `R = Rz(yaw) Ry(pitch) Rx(bank)` (cars and pedestrians are level: pitch and
+    bank are zero). `velocity_m_s` is the scenario model's analytic velocity for
+    fleet targets and None for cars and pedestrians, whose poses are read back
+    from Webots. `box_centre_m` and `box_half_size_m` are the target's
+    collision-shape box in its own frame (as in truth_targets.json), or None when
+    the scene could not size it.
+    """
+
+    target_id: str
+    target_class: str
+    position_m: tuple[float, float, float]
+    yaw_pitch_bank_rad: tuple[float, float, float]
+    velocity_m_s: tuple[float, float, float] | None
+    box_centre_m: tuple[float, float, float] | None
+    box_half_size_m: tuple[float, float, float] | None
+
+
+@dataclass(frozen=True)
+class SceneTruthValues:
+    """Debug only: the scene's truth row for one simulation step.
+
+    Never consumed by the tower; its only consumer is the oracle tracker. The
+    values are the ground_truth.csv row of the same step, so the truth timing rule
+    applies unchanged (docs/reference/tracking-debug.md#truth-timing-rule): a frame
+    captured at step k shows fleet targets as in row k-1, and the vehicle and
+    sensor head (and cars and pedestrians) as in row k.
+
+    An encoder may split one record into several datagrams; each then carries the
+    same poses, a contiguous slice of `targets`, and `part_index` of `part_count`.
+    """
+
+    vehicle: WorldPoseValues | None
+    sensor_head: WorldPoseValues | None
+    targets: tuple[SceneTargetValues, ...]
+    part_index: int = 0
+    part_count: int = 1
 
 
 @dataclass(frozen=True)

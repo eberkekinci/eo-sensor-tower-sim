@@ -597,7 +597,7 @@ STATUS = {
 class DisplayTests(unittest.TestCase):
     def setUp(self):
         self.context = DisplayContext("127.0.0.1:5800", "127.0.0.1:5820", "worlds/multi_drone.wbt",
-                                      "Webots R2025a nightly abc123", "8 ms / 25 fps / measurements",
+                                      "Webots R2025a nightly abc123", "baseline_25fps: 8 ms / 25 fps",
                                       "outputs/tests/gui")
         console = RecordingConsole()
         session, _, _ = make_session()

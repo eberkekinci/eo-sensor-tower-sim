@@ -104,6 +104,22 @@ class PacingScoreTests(unittest.TestCase):
                                                      "paced_emitter_enabled: False"), encoding="utf-8")
             self.assertIn("paced emitter was not enabled", score(run)["failures"])
             summary.write_text(valid_summary, encoding="utf-8")
+            # A run that recovered from an interruption kept its output flowing but
+            # stays invalidated: it can never pass the timing gate.
+            scene = run / "scene_summary.txt"
+            valid_scene = scene.read_text(encoding="utf-8")
+            scene.write_text(valid_scene.replace("invalidated: 0", "invalidated: 1")
+                             + "interruption_recoveries: 1\n", encoding="utf-8")
+            summary.write_text(valid_summary.replace(
+                "paced_emitter_invalidated: False",
+                "paced_emitter_invalidated: True\npaced_emitter_interruption_recoveries: 1"),
+                encoding="utf-8")
+            recovered = score(run)
+            self.assertEqual(recovered["status"], "FAIL")
+            self.assertIn("pacing invalidated", recovered["failures"])
+            self.assertIn("paced emitter invalidated", recovered["failures"])
+            scene.write_text(valid_scene, encoding="utf-8")
+            summary.write_text(valid_summary, encoding="utf-8")
             write_pacing(50.0)
             failed = score(run)
             self.assertEqual(failed["status"], "FAIL")

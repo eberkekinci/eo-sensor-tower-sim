@@ -106,8 +106,11 @@ their source frame's simulation timestamp and sequence.
 
 Preserve Manual/Tracker authority, explicit-stop barriers, independent source
 sequences, bounded wheel pulses, PID/feedforward validation, persistent image
-offsets, timeout/decay and limit protection. An external consumer supplies target
-measurements or direct rate commands. The optional example tracker remains a
+offsets, timeout/decay and limit protection. Trackers supply captured-frame
+measurements (EOM2) and may request zoom (EOT1 FOV); they never command motor
+rates. The tower closes the track loop itself: its track controller turns
+measurements into rates, is replaceable by subclassing `TrackController`, and
+the safety layer stays downstream of it. The optional example tracker remains a
 separate client process; simulator authority and safety do not depend on it.
 
 ## Data pipeline and validation
@@ -155,4 +158,14 @@ sending video. The FOV is an actual intermediate actuator value, not a requested
 preset, but it is not an acquisition-time snapshot stored with the raw frame.
 During slew or a backlog it can be newer than capture. Use the matched sidecar
 value, allowing for this timing difference; it is not independently calibrated
-capture-time optics. Ground-truth tracking-error reporting remains deferred.
+capture-time optics. Ground-truth tracking-error reporting is offline:
+`--debug-tracking` records truth, tracker packets, frame FOVs and per-step
+controller data without affecting the control path, and
+`scripts/analyze_tracking.py` checks each link of the loop against truth and
+writes a self-contained HTML report ([debug tracking](how-to/debug-tracking.md)).
+The only live consumer of truth is the debug oracle tracker: `--truth-stream`
+(off by default, never enabled by configuration alone) makes the scene
+Supervisor send its truth rows on a separate debug port from a worker thread.
+The tower never opens, receives or reads that stream; the oracle reaches the
+tower only as a tracker does, with measurements through validation, authority
+and the safety layer ([scene truth](reference/protocols.md#scene-truth-debug-only)).

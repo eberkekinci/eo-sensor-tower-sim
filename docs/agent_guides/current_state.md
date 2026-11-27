@@ -2,7 +2,49 @@
 
 Continue work in this repository, `eo-sensor-tower-sim`. The original
 `simulation_workspace` is a preserved historical workspace; leave it unchanged.
-No next feature session has been selected. Read [project rules](project.md),
+On 2026-11-21 the owner selected a planned series: tracker interface, swappable
+track controller and an offline tracking debugger. Step 01 (branch
+`remove-rate-mode`) removed rate mode: trackers send EOM2 measurements and may
+request zoom with EOT1 FOV, and the tracker port always refuses EOT1 MOVE,
+CENTER and STOP. The internal motion-command/safety layer, OP1 authority and
+measurement behaviour are unchanged; the moving_cars control check now runs on
+measurements. The same branch makes a short pacing interruption recoverable:
+the run stays invalidated, but pacing and output re-anchor and continue (more
+than 5 within 60 s ends recovery). Step 02 (same branch) made the tower's track
+controller swappable: `eo_tracking.controller.TrackController` subclasses are
+selected by the `controller` block of tracking_control.json, the PID is the
+default with bit-identical results (golden test) and its keys live in
+config/controllers/pid.json, and controller faults stop the tower without
+crashing it. Ubuntu live headless runs (default PID three times, the example
+controller once) tracked with no controller faults. Step 03 (same branch) added
+`run_example.py --debug-tracking`: truth plus per-step controller, packet and
+frame recording under operator/tracking_debug/ (package `eo_debug`), a measured
+and owner-confirmed truth timing rule (target from truth row k-1, tower poses
+from row k) and performance evidence in docs/reference/tracking-debug.md. Step 04
+(same branch) added the offline analyser, `scripts/analyze_tracking.py`
+(`eo_debug.analysis`, tolerances in config/tracking_analysis.json): every link
+of the loop checked against truth, stable finding ids, a cause-first verdict,
+validated by synthetic closed-loop faults (tests/synthetic_tracking_run.py) and
+by real runs. It also added `truth_targets.json`, fleet readback columns (they
+proved cars and pedestrians use truth row k), traffic truth for SUMO slots
+0..maxVehicles-1, the `loop_model()` contract, `run_example.py
+--track-controller` and `tools/validation/run_tracking_smoke.py` (a plain
+headless station tracks scenery in single_drone). Step 05 (same branch) added
+`tracking_analysis/report.html`: a self-contained offline report (vendored
+Apache ECharts 6.1.0 in third_party/echarts/, verified and hash-tested) with the
+verdict, findings, skipped checks and 22 charts with stable ids
+(`eo_debug.analysis.findings.CHART_IDS`); the owner approved its look on
+2026-11-22. Step 06 (same branch, 2026-11-24..26) added the debug-only truth
+stream (`run_example.py --truth-stream`, EOT1 type 8 on port 5716, sent by the
+scene Supervisor from a worker; the tower never opens it; no measurable pacing
+cost), the oracle tracker (`example_apps/oracle_tracker`,
+`scripts/run_oracle_tracker.py`, 13 injectable tracker faults, truth maths
+shared with the analyser through `Truth.from_arrays`), compare mode
+(`analyze_tracking.py RUN_A --compare RUN_B`, tracker or controller swap) and
+the validation matrix (`tools/validation/validate_tracking_debugger.py`; 15 of
+15 cases pass on Ubuntu). `controller.reset_storm` now counts only
+steady-tracking resets. The series is complete pending the owner's checks and
+the single merge of draft PR #3; no next session is selected. Read [project rules](project.md),
 [requirements](../requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 
@@ -14,8 +56,9 @@ Private version control is in use; no public release or release tag is implied.
 
 Keep the supported 8 ms / 25 fps default, simultaneous cameras, physics-driven
 gimbal, approved authority/safety behavior and existing GUI approvals. The
-50 fps profile remains EXPERIMENTAL. Ground-truth tracking-error reporting stays
-deferred. Runtime eligibility uses the inclusive R2025a minimum commit in current
+50 fps profile remains EXPERIMENTAL. Ground-truth tracking-error reporting is the
+offline analyser (`scripts/analyze_tracking.py`, [debug tracking](../how-to/debug-tracking.md)).
+Runtime eligibility uses the inclusive R2025a minimum commit in current
 configuration, superseding the old workspace's exact nightly pin. The paced
 emitter and final sender spacing are active in the baseline.
 

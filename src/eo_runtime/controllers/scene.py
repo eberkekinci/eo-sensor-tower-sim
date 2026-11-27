@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import itertools
 import math
 import os
 import sys
@@ -28,6 +29,7 @@ from eo_acquisition.timing_profiles import (  # noqa: E402
     timing_profile_name_from_argv,
 )
 from eo_runtime.world_settings import world_run_settings  # noqa: E402
+from eo_debug.ground_truth import truth_values  # noqa: E402
 from eo_runtime.wall_pacer import (  # noqa: E402
     NS_PER_MS,
     AbsoluteDeadlinePacer,
@@ -110,16 +112,23 @@ class SceneSupervisor(Supervisor):
         self.sensor_head = tower.getFromProtoDef("SENSOR_HEAD") if tower is not None else None
         if tower is not None:
             self._verify_tower_geometry(tower)
-        # The first five fixed SUMO slots are the model-diversity acceptance set.
-        # Other examples have no such DEFs and retain their truth layout.
+        # Every SUMO pool slot a car can occupy. Webots' SUMO interface registers
+        # only the first maxVehicles SUMO_VEHICLE<i> slots (sumo_supervisor
+        # get_initial_vehicles) and never creates more once that limit is reached,
+        # so higher slots never move: they stay parked at x = 10000 m. A slot the
+        # interface frees is parked there too until reused. Reading the others
+        # would cost a Supervisor message per slot and step for nothing (moving_cars
+        # has no per-step headroom). Other examples have no such DEFs and retain
+        # their truth layout.
+        limit = self._sumo_vehicle_limit()
         self.traffic_nodes = []
-        for index in range(5):
+        for index in itertools.count():
             node = self.getFromDef(f"SUMO_VEHICLE{index}")
-            if node is None:
+            if node is None or (limit is not None and index >= limit):
                 break
             self.traffic_nodes.append((index, node))
         self.pedestrian_nodes = []
-        for index in range(6):
+        for index in itertools.count():
             node = self.getFromDef(f"EO_PEDESTRIAN{index}")
             if node is None:
                 break
@@ -143,9 +152,27 @@ class SceneSupervisor(Supervisor):
 
         self.truth_writer = None
         self.truth_file = None
+        # Debug only (run_example.py --truth-stream): truth rows also go to the
+        # oracle tracker over the network, from a worker thread.
+        self.truth_stream = None
+        self.truth_stream_sender = None
+        stream = os.environ.get("EO_SCENE_TRUTH_STREAM", "0").strip() == "1"
         if os.environ.get("EO_SCENE_TRUTH", "0").strip() == "1":
-            self._open_truth_log()
+            self._open_truth_log(stream)
+        elif stream:
+            raise RuntimeError("EO_SCENE_TRUTH_STREAM needs truth (EO_SCENE_TRUTH=1); "
+                               "launch through run_example.py --truth-stream.")
 
+
+    def _sumo_vehicle_limit(self) -> int | None:
+        """The world's SumoInterface maxVehicles (the launcher writes it from the
+        scenario's traffic.max_vehicles), or None without a SumoInterface."""
+        children = self.getRoot().getField("children")
+        for i in range(children.getCount()):
+            node = children.getMFNode(i)
+            if node is not None and node.getTypeName() == "SumoInterface":
+                return int(node.getField("maxVehicles").getSFInt32())
+        return None
 
     def _verify_tower_geometry(self, tower) -> None:
         """The scene must be the structure the simulator publishes (config owns it).
@@ -169,41 +196,107 @@ class SceneSupervisor(Supervisor):
                 "config/sensors.yaml, so the published sensor_geometry would be wrong: "
                 + "; ".join(problems) + ". Launch through scripts/run_example.py, which "
                 "writes the configured geometry into the world.")
-    def _open_truth_log(self) -> None:
+    def _open_truth_log(self, stream: bool = False) -> None:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-        fields = ["sim_time_s"]
-        for label, node in (("vehicle", self.vehicle), ("sensor_head", self.sensor_head)):
-            if node is not None:
-                fields += [f"{label}_{axis}_m" for axis in ("x", "y", "z")]
-                fields += [f"{label}_r{row}c{column}" for row in range(3) for column in range(3)]
-        for member in self.fleet.members:
-            fields += [f"{member.member_id}_{axis}_m" for axis in ("x", "y", "z")]
-            fields += [f"{member.member_id}_{name}_deg" for name in ("yaw", "pitch", "bank")]
-            fields.append(f"{member.member_id}_speed_m_s")
-            fields.append(f"{member.member_id}_slant_range_m")
-        for index, _ in self.traffic_nodes:
-            fields += [f"sumo_vehicle{index}_{axis}_m" for axis in ("x", "y", "z")]
-            fields.append(f"sumo_vehicle{index}_yaw_deg")
-        for index, _ in self.pedestrian_nodes:
-            fields += [f"pedestrian{index}_{axis}_m" for axis in ("x", "y", "z")]
-            fields.append(f"pedestrian{index}_yaw_deg")
-        from eo_runtime.csv_log import CsvLog
-        self.truth_file = CsvLog(RESULTS_DIR / "ground_truth.csv", fields, PROJECT_ROOT)
-        self.truth_writer = self.truth_file
+        from eo_debug import RecordLog, load_logging_bounds
+        from eo_debug.ground_truth import truth_layout
+        self.truth_pose_nodes = [(label, node) for label, node in
+                                 (("vehicle", self.vehicle), ("sensor_head", self.sensor_head))
+                                 if node is not None]
+        fields, formats = truth_layout(
+            [label for label, _ in self.truth_pose_nodes],
+            [member.member_id for member in self.fleet.members],
+            [index for index, _ in self.traffic_nodes],
+            [index for index, _ in self.pedestrian_nodes],
+            readback_ids=[member.member_id for member in self.fleet.members])
+        capacity, timeout = load_logging_bounds(PROJECT_ROOT)
+        self.truth_file = RecordLog(RESULTS_DIR / "ground_truth.csv", fields, formats,
+                                    capacity=capacity, join_timeout_s=timeout)
+        self.truth_writer = self.truth_file.append
+        # City cars and pedestrians: Webots sends tracked poses with every step,
+        # so reading them costs no request round trip on the simulation thread
+        # (getPosition and getOrientation cost one each). Their tracked poses equal
+        # the two requests bit for bit. The vehicle and sensor head keep the direct
+        # requests: the tracked pose of the sensor head, at the end of the pan/tilt
+        # joint chain, does not follow the physics (it stays at its initial pose).
+        # Fleet members get a tracked readback next to their commanded pose: it
+        # ties the readback timing (cars, pedestrians) to the commanded pose's,
+        # which camera images measure (tools/validation/check_truth_alignment.py).
+        for _, node in (*self.traffic_nodes, *self.pedestrian_nodes):
+            node.enablePoseTracking(self.time_step_ms)
+        # Planar truth (x, y, z, yaw) needs 5 of the tracked pose's 16 values. The
+        # Python Node.getPose builds a 16-element list per call (about 13 us); with
+        # every SUMO slot recorded that was 0.4 ms per step, enough to stop
+        # moving_cars catching up after its camera render steps. Read the 5 values
+        # straight from the pose the controller library already holds (no request).
+        from controller.wb import wb
+        self._get_pose = wb.wb_supervisor_node_get_pose
+        self._planar_refs = [node._ref for _, node in (*self.traffic_nodes, *self.pedestrian_nodes)]
+        for _, node, *_ in self.nodes:
+            node.enablePoseTracking(self.time_step_ms)
+        records = self._write_truth_targets()
+        if stream:
+            from eo_debug.truth_stream import RowLayout, open_truth_stream
+            layout = RowLayout([label for label, _ in self.truth_pose_nodes], len(self.nodes),
+                               len(self.nodes), len(self._planar_refs), self.time_step_ms / 1000.0)
+            self.truth_stream_sender = open_truth_stream(PROJECT_ROOT, layout, records,
+                                                         self.timing_profile.name)
+            self.truth_stream = self.truth_stream_sender.offer
+            print(f"[scene] debug truth stream to {self.truth_stream_sender.address[0]}:"
+                  f"{self.truth_stream_sender.address[1]} ({len(records)} targets)", flush=True)
+
+    def _write_truth_targets(self) -> list:
+        """truth_targets.json: each truth target's collision-shape box (startup only)."""
+        from eo_debug import target_extent as te
+        entries = [(member.member_id, "fleet", te.POSE_YAW_PITCH_BANK, node)
+                   for member, node, *_ in self.nodes]
+        entries += [(f"sumo_vehicle{index}", "traffic", te.POSE_YAW, node)
+                    for index, node in self.traffic_nodes]
+        entries += [(f"pedestrian{index}", "pedestrian", te.POSE_YAW, node)
+                    for index, node in self.pedestrian_nodes]
+        records = []
+        for target_id, target_class, pose, node in entries:
+            try:
+                records.append(te.target_record(target_id, target_class, pose, node))
+            except Exception as error:  # report, never stop the scene over a size
+                records.append({"id": target_id, "class": target_class, "pose": pose,
+                                "type": node.getTypeName(), "bounds_min_m": None,
+                                "bounds_max_m": None, "error": f"{type(error).__name__}: {error}"})
+        te.write_truth_targets(RESULTS_DIR / te.FILE_NAME, records)
+        return records
+
+    def _planar_poses(self):
+        """((x, y, z), (r00, r10)) of every tracked car and pedestrian: truth_values
+        needs only the position and r00, r10 for the yaw."""
+        get = self._get_pose
+        poses = []
+        for ref in self._planar_refs:
+            p = get(ref, None)
+            poses.append(((p[3], p[7], p[11]), (p[0], p[4])))
+        return poses
+
+    @staticmethod
+    def _tracked_pose(node):
+        """(position, orientation) from a tracked pose: a 4x4 row-major matrix."""
+        p = node.getPose()
+        return (p[3], p[7], p[11]), (p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10])
 
     def _fly(self, now: float) -> None:
-        """Place every fleet member at its closed-form pose for simulation time ``now``."""
+        """Place every fleet member at its closed-form pose for simulation time ``now``.
+
+        With truth on, the raw values are queued; the writer thread formats them.
+        """
         if self.propeller_animation is not None:
             self.propeller_animation.apply(now)
-        row: dict[str, str] = {"sim_time_s": f"{now:.6f}"} if self.truth_writer else {}
-        if self.truth_writer:
-            for label, node in (("vehicle", self.vehicle), ("sensor_head", self.sensor_head)):
-                if node is None:
-                    continue
-                for axis, value in zip(("x", "y", "z"), node.getPosition()):
-                    row[f"{label}_{axis}_m"] = f"{value:.9f}"
-                for index, value in enumerate(node.getOrientation()):
-                    row[f"{label}_r{index//3}c{index%3}"] = f"{value:.12f}"
+        truth = self.truth_writer
+        if truth:
+            # Vehicle and sensor-head poses are read before this step's target
+            # placement, traffic and pedestrians after it, as before.
+            poses = [(node.getPosition(), node.getOrientation())
+                     for _, node in self.truth_pose_nodes]
+            # The pose the last step left, before this step's placement is queued.
+            readbacks = [self._tracked_pose(node) for _, node, *_ in self.nodes]
+            states = []
         for member, node, translation, rotation in self.nodes:
             state = member.state_at(now)
             translation.setSFVec3f(list(state.position_m))
@@ -213,29 +306,16 @@ class SceneSupervisor(Supervisor):
             # residual dynamics from the previous placement
             # fight the next one and the airframe visibly shakes.
             node.resetPhysics()
-            if self.truth_writer:
-                for axis, value in zip(("x", "y", "z"), state.position_m):
-                    row[f"{member.member_id}_{axis}_m"] = f"{value:.6f}"
-                row[f"{member.member_id}_yaw_deg"] = f"{math.degrees(state.yaw_rad):.4f}"
-                row[f"{member.member_id}_pitch_deg"] = f"{math.degrees(state.pitch_rad):.4f}"
-                row[f"{member.member_id}_bank_deg"] = f"{math.degrees(state.bank_rad):.4f}"
-                row[f"{member.member_id}_speed_m_s"] = f"{state.speed_m_s:.4f}"
-                row[f"{member.member_id}_slant_range_m"] = (
-                    f"{math.sqrt(sum(value*value for value in state.position_m)):.4f}")
-        if self.truth_writer:
-            for index, node in self.traffic_nodes:
-                for axis, value in zip(("x", "y", "z"), node.getPosition()):
-                    row[f"sumo_vehicle{index}_{axis}_m"] = f"{value:.6f}"
-                orientation = node.getOrientation()
-                row[f"sumo_vehicle{index}_yaw_deg"] = (
-                    f"{math.degrees(math.atan2(orientation[3], orientation[0])):.4f}")
-            for index, node in self.pedestrian_nodes:
-                for axis, value in zip(("x", "y", "z"), node.getPosition()):
-                    row[f"pedestrian{index}_{axis}_m"] = f"{value:.6f}"
-                orientation = node.getOrientation()
-                row[f"pedestrian{index}_yaw_deg"] = (
-                    f"{math.degrees(math.atan2(orientation[3], orientation[0])):.4f}")
-            self.truth_writer.writerow(row)
+            if truth:
+                states.append(state)
+        if truth:
+            planar = self._planar_poses()
+            split = len(self.traffic_nodes)
+            row = truth_values(now, poses, states, planar[:split], planar[split:], readbacks)
+            truth(row)
+            stream = self.truth_stream
+            if stream is not None:
+                stream(row, states)
 
     def run(self) -> None:
         enable_high_resolution_timer()  # 1 ms Windows timer for the wall pacer; no-op elsewhere
@@ -257,23 +337,43 @@ class SceneSupervisor(Supervisor):
                 step_index += 1
                 if step_index == 1:
                     self.pacer.start()
+                recoveries = self.pacer.recoveries
                 try:
                     self.pacer.wait_for(step_index)
                 except RunInvalidated as error:
-                    invalidated = error
-                    print(f"[scene] RUN INVALIDATED: {error}")
+                    invalidated = invalidated or error
+                    print(f"[scene] RUN INVALIDATED: {error}; recovery allowance "
+                          f"({self.pacer.config.interruption_recovery_limit} within "
+                          f"{self.pacer.config.interruption_recovery_window_ns / 1e9:g} s) used up.")
                     if not self.continue_after_pacing_invalidation:
                         break
                     print("[scene] visual scene: continuing unpaced.")
                     self.pacing_active = False
+                else:
+                    if self.pacer.recoveries > recoveries:
+                        error = self.pacer.interruptions[-1]
+                        invalidated = invalidated or error
+                        print(f"[scene] RUN INVALIDATED: {error}; pacing resumed "
+                              f"(recovery {self.pacer.recoveries}, at most "
+                              f"{self.pacer.config.interruption_recovery_limit} within "
+                              f"{self.pacer.config.interruption_recovery_window_ns / 1e9:g} s).",
+                              flush=True)
             if self.getTime() >= self.duration_s:
                 break
         self.run_end_ns = host_monotonic_ns()
         self._report(invalidated)
 
     def _report(self, invalidated: RunInvalidated | None) -> None:
+        stream = None
+        if self.truth_stream_sender is not None:
+            stream = self.truth_stream_sender.close()
+        truth = None
         if self.truth_file is not None:
-            self.truth_file.close()
+            truth = self.truth_file.close()
+            if not truth["complete"]:
+                raise RuntimeError(
+                    f"ground truth incomplete: {self.truth_file.path}, dropped "
+                    f"{truth['dropped']} rows, writer error {truth['error']}")
         lines = [f"EO example: {self.scenario_name}",
                  f"pacing: {'paced' if self.paced else 'unpaced'}",
                  f"timing_profile: {self.timing_profile.name}",
@@ -288,6 +388,12 @@ class SceneSupervisor(Supervisor):
         if self.pacer is not None:
             summary = self.pacer.summary()
             lines += [f"{key}: {value}" for key, value in sorted(summary.items())]
+        if truth is not None:
+            # The tracking analyser requires this: every queued truth row was written.
+            lines += [f"ground_truth_rows: {truth['rows_written']}",
+                      f"ground_truth_complete: {str(truth['complete']).lower()}"]
+        if stream is not None:
+            lines += [f"truth_stream_{key}: {value}" for key, value in stream.items()]
         if invalidated is not None:
             lines.append(f"INVALIDATED: {invalidated}")
         # This scene is NOT a scored run. Say so in the artifact itself so a

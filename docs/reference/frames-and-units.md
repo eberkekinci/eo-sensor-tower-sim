@@ -61,6 +61,6 @@ not permanent independent signs. See [shared tracking](tracking-control.md).
 
 Samples, commands and truth use simulation time. IMU orientations/joint angles
 are rad, gyro and motor rates rad/s, acceleration m/s², LRF m, EOM2 errors deg,
-feedforward deg/s, manual status angles/rates deg and deg/s. No ground-truth
-tracking-error reporting is defined; `target_deg` is a transient manual nudge
-destination. The [protocol reference](protocols.md) defines the wire types.
+feedforward deg/s, manual status angles/rates deg and deg/s. Ground-truth
+tracking error is offline ([tracking debug](tracking-debug.md#analysis)); `target_deg`
+is a transient manual nudge destination. The [protocol reference](protocols.md) defines the wire types.

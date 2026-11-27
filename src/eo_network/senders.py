@@ -167,6 +167,8 @@ class VideoStreamSender(ConsumerBase):
         self.router = router if router is not None else ChannelRouter()
         self.frames_sent = 0
         self.metadata_sent = 0
+        #: Tracking debug recorder (`append((camera_id, seq, capture_ns, fov))`), or None.
+        self.trace: Any = None
 
     def consume(self, sample: Any) -> None:
         meta = sample.meta
@@ -181,6 +183,7 @@ class VideoStreamSender(ConsumerBase):
         self.frames_sent += 1
 
         if self.metadata is not None:
+            active_fov_rad = self.fov.get(self.settings.stream)
             record = proto.TelemetryRecord(
                 kind=proto.KIND_CAMERA_METADATA,
                 stream=self.settings.stream,
@@ -196,13 +199,16 @@ class VideoStreamSender(ConsumerBase):
                     monochrome=source_format != SOURCE_BGRA8_COLOR,
                     width_px=self.settings.width_px,
                     height_px=self.settings.height_px,
-                    active_fov_rad=self.fov.get(self.settings.stream),
+                    active_fov_rad=active_fov_rad,
                     ssrc=self.settings.ssrc,
                     payload_type=self.payload_type,
                 ),
             )
             self.metadata_sent += _dispatch(
                 self.protocol, record, self.metadata, self.router)
+            if self.trace is not None:
+                self.trace.append((self.settings.camera_id, meta.seq, nanoseconds,
+                                   active_fov_rad))
 
     def close(self) -> None:
         self.video.close()

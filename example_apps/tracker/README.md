@@ -2,10 +2,10 @@
 
 This optional client uses OpenCV CSRT/KCF to track an object you select. It
 receives all three RTP streams continuously and displays one camera at a time.
-It does not use ground truth or select targets automatically. By default it
-sends EOM2 measurements to the shared `eo_tracking` controller. You can also
-select the legacy direct-rate mode. The packaged app keeps its existing
-appearance algorithm, gains, controls and UI behavior.
+It does not use ground truth or select targets automatically. It sends EOM2
+measurements to the shared `eo_tracking` controller in the simulator, which
+closes the track loop; trackers never command motor rates. The packaged app
+keeps its existing appearance algorithm, controls and UI behavior.
 
 From the checkout, complete [installation](../../docs/getting-started/installation.md), including
 the native bridge build, then install the optional extra into the same `.venv`:
@@ -26,7 +26,7 @@ for duration, outputs and simulator/console lifetime. Run one simulator at a tim
 
 ```shell
 # Terminal 1
-python scripts/run_example.py single_drone --tracker-input measurements
+python scripts/run_example.py single_drone
 # Terminal 2
 python scripts/run_example_tracker.py
 # Optional terminal 3: independent authority/status and STOP
@@ -52,29 +52,24 @@ with Ctrl+C. A tracker restart reconnects to the same live stream with a new
 restart-safe packet sequence, without restarting Webots. Do not run a second
 receiver on the same video, metadata or payload-IMU ports.
 
-`--config PATH`, `--tracker csrt|kcf`, `--timing-profile PROFILE`, `--output NEW_DIR`
-and `--input-mode measurements|rates` are ordinary launcher arguments. Use the
+`--config PATH`, `--tracker csrt|kcf`, `--timing-profile PROFILE` and `--output NEW_DIR`
+are ordinary launcher arguments. Use the
 same timing profile as the simulator. `baseline_25fps` remains default;
 `camera_50fps` remains EXPERIMENTAL and is not long-run supported.
 `--output` refuses existing directories. Defaults create unique `outputs/` runs.
-Each run records its effective config, actual OpenCV/app/interface identities
-and selected mode in `run.json`. Measurements produce `measurement_summary.json`;
-the rates app produces event and calibration CSV files. The app keeps its
+Each run records its effective config and actual OpenCV/app/interface identities
+in `run.json` and writes `measurement_summary.json`. The app keeps its
 historical interface identifiers; each new run produces its own results.
 
-For the legacy rates app, start the simulator with `--tracker-input rates`,
-start the tracker with `--input-mode rates`, and select T in the manual console
-to grant Tracker authority. The legacy app also retains WASD gimbal pulses and
-C centering, using its existing rates and gains. It supports the baseline GUI path.
-Do not send rates to a measurement-configured simulator or interpret rate mode
-as an authority grant.
+The legacy direct-rate app (`app.py`) was removed; use a commit before the
+removal (see `CHANGELOG.md`) to reproduce older rate-mode results.
 
 For an unscored measurement smoke, pass `--headless-seconds 8`, optionally
 `--headless-idle` to avoid acquiring a box. This mode still initializes
 OpenCV's window machinery, so use a working display or Xvfb. It checks transport
 and measurements, not intended target identity or GUI acceptance.
 
-`session13_app.py` is the measurement loop; `app.py` retains legacy rates.
+`session13_app.py` is the measurement loop.
 `opencv_tracker.py` handles appearance processing, `ui.py` draws the window,
 `video_receiver.py` uses the GIL-releasing native bridge, metadata reception
 matches camera/RTP timestamps, and `imu_receiver.py` keeps bounded gyro history.

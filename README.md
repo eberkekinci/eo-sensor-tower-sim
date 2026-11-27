@@ -3,8 +3,9 @@
 A Webots test rig for external multi-camera trackers. A drivable ground vehicle
 carries a physical pan/tilt tower, three simultaneous cameras, separate payload
 and vehicle IMUs, a scalar laser rangefinder, and joint feedback. Connect an external
-tracker to send target measurements or joint-rate commands. An optional OpenCV
-client shows how that interface works.
+tracker to send target measurements (and zoom requests); the tower closes the
+track loop and trackers never command motor rates. An optional OpenCV client
+shows how that interface works.
 
 The supported default is **8 ms physics / 25 fps**, with all three cameras at
 640 × 512. The opt-in 4 ms / 50 fps profile remains **EXPERIMENTAL** after its
@@ -36,8 +37,8 @@ failed 30-minute pacing gate. See [compatibility and limits](docs/known_issues.m
 
 ## Next tasks
 
-- [Send measurements](docs/tutorials/measurement-control.md),
-  [send rates](docs/tutorials/rate-control.md), or [build a client](docs/tutorials/build-a-control-client.md).
+- [Send measurements](docs/tutorials/measurement-control.md) or
+  [build a client](docs/tutorials/build-a-control-client.md).
 - [Use the example apps](example_apps/README.md), [change configuration](docs/how-to/change-configuration.md),
   or [create a world](docs/tutorials/create-a-world.md).
 - [Record/check a run](docs/how-to/validate-and-record-a-run.md),

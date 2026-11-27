@@ -1,0 +1,5 @@
+{
+  "gain_per_s": [4.0, 4.0],
+  "max_rate_rad_s": [1.2, 1.0],
+  "use_gyro": true
+}

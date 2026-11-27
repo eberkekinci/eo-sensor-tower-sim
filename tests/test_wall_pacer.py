@@ -293,6 +293,88 @@ class InvalidationTests(unittest.TestCase):
         self.assertIsNone(pacer.invalidation)
 
 
+class InterruptionRecoveryTests(unittest.TestCase):
+    """A short interruption invalidates the run but does not stop pacing."""
+
+    def recovering_pacer(self, clock: FakeClock, limit: int = 5, window_s: float = 60):
+        config = sleep_only_config(interruption_recovery_limit=limit,
+                                   interruption_recovery_window_ns=int(window_s * 1e9))
+        pacer = AbsoluteDeadlinePacer(config, clock=clock.read, sleep=clock.sleep)
+        pacer.record_release(0, pacer.start())
+        return pacer
+
+    def test_short_interruption_invalidates_then_resumes_without_a_burst(self) -> None:
+        clock = FakeClock()
+        pacer = self.recovering_pacer(clock)
+        pacer.wait_for(1)
+        clock.stall(400 * NS_PER_MS)
+        late_release = pacer.wait_for(2)  # recovers instead of raising
+        self.assertEqual(pacer.summary()["invalidated"], 1)
+        self.assertEqual(pacer.summary()["invalidated_at_step"], 2)
+        self.assertEqual((pacer.summary()["interruptions"],
+                          pacer.summary()["interruption_recoveries"]), (1, 1))
+        # The schedule re-anchors at the late release: the next step waits one full
+        # period instead of being released immediately to catch up.
+        releases = [pacer.wait_for(step) for step in range(3, 8)]
+        self.assertEqual(releases[0] - late_release, STEP_NS)
+        self.assertEqual([b - a for a, b in zip(releases, releases[1:])], [STEP_NS] * 4)
+        self.assertEqual(list(pacer.lateness_ns_series[-5:]), [0] * 5)
+        # Instrumentation stays relative to the original start and shows the shift.
+        offsets = list(pacer.release_rel_ns_series)
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertGreater(offsets[2] - 2 * STEP_NS, 250 * NS_PER_MS)
+
+    def test_more_than_the_limit_within_the_window_stops(self) -> None:
+        clock = FakeClock()
+        pacer = self.recovering_pacer(clock, limit=5, window_s=60)
+        step = 0
+        for _ in range(5):
+            step += 1
+            clock.stall(300 * NS_PER_MS)
+            pacer.wait_for(step)
+        self.assertEqual(pacer.recoveries, 5)
+        step += 1
+        clock.stall(300 * NS_PER_MS)
+        with self.assertRaises(RunInvalidated) as raised:
+            pacer.wait_for(step)
+        self.assertEqual(raised.exception.step_index, step)
+        self.assertEqual((pacer.summary()["interruptions"], pacer.recoveries), (6, 5))
+        # The first interruption stays the recorded invalidation.
+        self.assertEqual(pacer.invalidation["step_index"], 1)
+
+    def test_interruptions_spread_beyond_the_window_keep_recovering(self) -> None:
+        clock = FakeClock()
+        pacer = self.recovering_pacer(clock, limit=2, window_s=60)
+        step = 0
+        for _ in range(6):
+            step += 1
+            clock.stall(61 * 1_000_000_000)  # one long interruption per minute
+            pacer.wait_for(step)
+        self.assertEqual(pacer.recoveries, 6)
+
+    def test_zero_limit_keeps_stop_on_first_interruption(self) -> None:
+        clock = FakeClock()
+        pacer = self.recovering_pacer(clock, limit=0, window_s=0)
+        clock.stall(400 * NS_PER_MS)
+        with self.assertRaises(RunInvalidated):
+            pacer.wait_for(1)
+        self.assertEqual(pacer.recoveries, 0)
+
+    def test_recovery_settings_are_validated(self) -> None:
+        with self.assertRaises(PacerConfigError):
+            sleep_only_config(interruption_recovery_limit=-1)
+        with self.assertRaises(PacerConfigError):
+            sleep_only_config(interruption_recovery_limit=3, interruption_recovery_window_ns=0)
+        with self.assertRaises(PacerConfigError):
+            sleep_only_config(interruption_recovery_limit=True,
+                              interruption_recovery_window_ns=NS_PER_MS)
+
+    def test_project_configuration_enables_recovery(self) -> None:
+        config = load_pacer_config(ROOT)
+        self.assertEqual(config.interruption_recovery_limit, 5)
+        self.assertEqual(config.interruption_recovery_window_ns, 60 * 1_000_000_000)
+
+
 class RealClockTests(unittest.TestCase):
     """Two seconds of genuine monotonic pacing before any Webots run."""
 

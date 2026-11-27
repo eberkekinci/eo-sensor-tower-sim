@@ -18,6 +18,10 @@ from .rtp_clock import RTP_TIMESTAMP_MODULUS, RtpClock
 
 #: not a silently skipped stream.
 REQUIRED_VIDEO_STREAMS: Final = dt.CAMERA_NAMES
+#: Debug-only truth stream (scene Supervisor -> oracle tracker). Optional; the tower
+#: never opens it, and run_example.py --truth-stream is its only switch.
+SCENE_TRUTH_CHANNEL: Final = "scene_truth"
+
 REQUIRED_TELEMETRY_STREAMS: Final = (
     dt.STREAM_PAYLOAD_IMU, dt.STREAM_VEHICLE_IMU, dt.STREAM_LRF,
     dt.STREAM_PAN_TILT, "gimbal_state", "sensor_geometry",

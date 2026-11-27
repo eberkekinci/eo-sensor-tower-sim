@@ -1,4 +1,4 @@
-"""Bounded payload-IMU reception and simulation-time gyro propagation."""
+"""Bounded payload-IMU reception; the shared EOM2 producer consumes snapshots."""
 from __future__ import annotations
 
 import socket
@@ -18,16 +18,6 @@ class GyroSample:
     seq: int
     sim_time_ns: int
     angular_rate_rad_s: tuple[float, float, float]
-
-
-@dataclass(frozen=True)
-class GyroPropagation:
-    valid: bool
-    reason: str
-    imu_seq: int | None = None
-    sim_time_ns: int | None = None
-    delta_pan_rad: float = 0.0
-    delta_tilt_rad: float = 0.0
 
 
 class PayloadImuReceiver:
@@ -89,52 +79,6 @@ class PayloadImuReceiver:
     def snapshot(self) -> list[GyroSample]:
         with self._lock:
             return list(self._samples)
-
-    def propagation_since(self, frame_sim_time_ns: int) -> GyroPropagation:
-        """Integrate a contiguous gyro interval after one visual measurement."""
-        with self._lock:
-            samples = list(self._samples)
-        baseline_index = None
-        for index, sample in enumerate(samples):
-            if sample.sim_time_ns <= frame_sim_time_ns:
-                baseline_index = index
-            else:
-                break
-        if baseline_index is None:
-            return GyroPropagation(False, "missing_baseline")
-        horizon_ns = round(self.config.gyro_max_horizon_s * 1_000_000_000)
-        candidates = [samples[baseline_index]]
-        for sample in samples[baseline_index + 1:]:
-            if sample.sim_time_ns > frame_sim_time_ns + horizon_ns:
-                break
-            candidates.append(sample)
-        if len(candidates) < 2:
-            return GyroPropagation(False, "no_new_sample")
-        gap_limit_ns = round(self.config.gyro_max_sample_gap_s * 1_000_000_000)
-        pan_integral = 0.0
-        tilt_integral = 0.0
-        previous = candidates[0]
-        for sample in candidates[1:]:
-            interval_start_ns = max(previous.sim_time_ns, frame_sim_time_ns)
-            dt_ns = sample.sim_time_ns - interval_start_ns
-            raw_gap_ns = sample.sim_time_ns - previous.sim_time_ns
-            if sample.seq != previous.seq + 1:
-                return GyroPropagation(False, "sequence_gap")
-            if raw_gap_ns <= 0 or raw_gap_ns > gap_limit_ns:
-                return GyroPropagation(False, "timestamp_gap")
-            if dt_ns > 0:
-                dt_s = dt_ns / 1_000_000_000
-                pan_rate = (previous.angular_rate_rad_s[self.config.gyro_pan_axis]
-                            + sample.angular_rate_rad_s[self.config.gyro_pan_axis]) / 2
-                tilt_rate = (previous.angular_rate_rad_s[self.config.gyro_tilt_axis]
-                             + sample.angular_rate_rad_s[self.config.gyro_tilt_axis]) / 2
-                pan_integral += self.config.gyro_pan_sign * pan_rate * dt_s
-                tilt_integral += self.config.gyro_tilt_sign * tilt_rate * dt_s
-            previous = sample
-        return GyroPropagation(
-            True, "ok", previous.seq, previous.sim_time_ns,
-            pan_integral, tilt_integral,
-        )
 
     def diagnostics(self) -> dict[str, int | str | None]:
         with self._lock:

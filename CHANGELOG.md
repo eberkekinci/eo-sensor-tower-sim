@@ -6,6 +6,147 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- Swap test and analyser validation for the tracking debugger.
+  `run_example.py --truth-stream` (implies `--debug-tracking`; off by default and
+  never enabled by configuration alone) makes the scene Supervisor send each
+  step's truth on a debug-only stream (`scene_truth`, EOT1 type 8, port 5716,
+  `SceneTruthValues` in the telemetry codec seam, at most 1390 bytes per datagram)
+  from a worker thread; the tower never opens it, and runs without the flag are
+  unchanged. The new oracle tracker (`scripts/run_oracle_tracker.py`,
+  `example_apps/oracle_tracker/`) turns it into perfect EOM2 measurements, or
+  measurements with one injected fault (`--fault fov_deg=52`, `bias_px=8,-5`,
+  `flip=x`, `extra_latency_ms=100`, `ff_units=rad`, `switch_target_at_s=T,ID`
+  and more), and reaches the tower only as a tracker does.
+  `analyze_tracking.py RUN_A --compare RUN_B` compares two runs (your tracker
+  against the oracle, or two track controllers) in findings.json, the summary and
+  a new report section with two charts, and names the side of the loop at fault.
+  `tools/validation/validate_tracking_debugger.py` runs every fault through a
+  real simulator and checks that the analysis names it: 15 of 15 cases pass.
+  The analysis adds `metrics.input_health` (measurement coverage) and
+  `metrics.outcome.settled_rms_px`, and `controller.reset_storm` no longer counts
+  resets caused by operator mode changes or acquisitions.
+
+- The tracking analysis also writes `tracking_analysis/report.html`: one
+  self-contained page (no network, fonts or other files needed) with the
+  verdict, the ranked findings with their evidence, the skipped checks and 22
+  interactive charts by link of the loop (true error and its spectrum, tracker
+  geometry, latency, timing and FOV honesty, association, feedforward, refusals,
+  gyro and encoders against truth, controller output, terms, compensation,
+  direction, call time and resets, motor response with the fitted model, the
+  loop's frequency response and margins). Time charts zoom together; "Show in
+  chart" jumps to a finding's chart and time window; light and dark themes.
+  Series over 10 000 points are thinned for display (LTTB, peaks kept).
+  `--no-html` skips it. Apache ECharts 6.1.0 is vendored in `third_party/echarts/`
+  (npm integrity verified, hash-tested, Apache-2.0 notice in `NOTICE`).
+  `findings.json` stays at schema 1 with new optional fields: `evidence.time_window_s`
+  and the run's timing profile, duration, recording health and analysis version.
+- `scripts/analyze_tracking.py RUN_DIR` analyses a `--debug-tracking` run
+  against truth, link by link, and names the most likely cause: tracker geometry
+  (implied FOV, axis scale, bias, sign, noise), identity (wrong target, switches),
+  timing honesty (capture time and FOV claims checked exactly; stale simulator
+  metadata is never blamed on the tracker), latency and lag, feedforward (units,
+  scale, sign, lag, camera rotation left in), refusals, the simulator's gyro and
+  encoders, the controller (direction, errors, call time, resets, latency
+  compensation, saturation, deadband), the motors (delay, time constant, gain,
+  saturation), the outcome (oscillation, steady offset, settling) and the
+  predicted loop stability from the controller's `loop_model()`. It writes
+  `RUN_DIR/tracking_analysis/` (`findings.json` with stable finding ids and
+  evidence, `signals.csv`, `measurements.csv`, `summary.txt`), refuses
+  incomplete recordings, and takes its tolerances from the new
+  `config/tracking_analysis.json`; confidence comes from intervals, not
+  thresholds. NumPy only. See `docs/how-to/debug-tracking.md`.
+- Truth for the analysis: the scene writes `truth_targets.json` (each target's
+  class and size, read from the real assets), `ground_truth_rows` and
+  `ground_truth_complete` in `scene_summary.txt`, and each fleet target's
+  pose-tracked readback next to its commanded pose. That readback proved the
+  timing rule for city cars and pedestrians: their rows are offset 0 (the drone's
+  readback at row k equals its commanded pose at row k−1 within the file's
+  rounding). Traffic truth now covers every SUMO slot the SUMO interface can use
+  (slots 0..maxVehicles-1, 10 in `moving_cars`) instead of slots 0..4; this costs
+  about 0.7 ms at the render step of `moving_cars` with truth on.
+- Track controllers: `loop_model()` has a validated contract (`pid` or `linear`)
+  and the tower records it in the debug `run.json`; `run_example.py
+  --track-controller module:Class --track-controller-settings JSON` selects a
+  controller for one run.
+- `tools/validation/run_tracking_smoke.py` runs the real-run smoke that actually
+  tracks the drone (camera 3 aimed at its turn point, the headless operator
+  station, then the analysis): a plain headless station acquires scenery in
+  `single_drone`.
+- `scripts/run_example.py --debug-tracking` records a tracking run for offline
+  analysis: truth (`ground_truth.csv`) plus, under `operator/tracking_debug/`,
+  every physics step's controller inputs, output, safety-layer setpoint and the
+  controller's `DIAGNOSTIC_FIELDS` (`steps.csv`), every tracker packet with its
+  outcome (`packets.csv`), each frame's FOV at capture and as sent in its
+  metadata (`frames.csv`, `frame_metadata.csv`) and `run.json` with the
+  configuration and recorder completeness. Off by default, at the cost of one
+  `None` check per hook. Values are queued raw and formatted on writer threads
+  (new package `eo_debug`); refresh the editable install. `ground_truth.csv` is
+  written the same way, byte-identical to before, and city cars and pedestrians
+  are read from Webots pose tracking (the same values, without a request per
+  node and step), so plain `--truth` also does less work on the scene's
+  simulation thread. The measured truth timing rule (a
+  frame captured at step k shows the target pose of truth row k−1 and the tower
+  poses of row k), the file formats and the performance evidence are in
+  `docs/reference/tracking-debug.md`; `tools/validation/check_truth_alignment.py`
+  re-measures the rule.
+- The tower's track controller is now swappable. The code that turns tracker
+  measurements into pan/tilt rates sits behind a base class,
+  `eo_tracking.controller.TrackController`; select a subclass with
+  `"controller": {"class": "module:Class", "settings": "<project-relative JSON>"}`
+  in config/tracking_control.json, with no project file edits. The default
+  (`"class": "pid"`, `eo_tracking.pid:TrackingPid`) produces bit-identical
+  results to the previous PID, checked against golden outputs recorded before
+  the change (exactly on Linux; within 1e-12 on Windows, whose maths library
+  rounds some functions differently in the last bit). Its ten keys (`kp`, `ki`, `kd`, `integral_limit_rad_s`,
+  `derivative_filter_s`, `feedforward_filter_s`, `max_rate_rad_s`,
+  `max_acceleration_rad_s2`, `deadband_px`, `jacobian_min_determinant`) moved
+  unchanged to the new config/controllers/pid.json; a leftover copy in
+  tracking_control.json is refused. Run preflight now builds the controller, so
+  bad settings or a bad class fail before Webots starts. A failing controller
+  no longer crashes the tower: exceptions and non-finite, wrong-shape or
+  out-of-envelope rates stop the tower, post a notice and count
+  (`controller_errors`, `controller_output_refused`; `ValueError` keeps counting
+  as `projection_unavailable`). OP1 status gains `controller` (the class as
+  `module:Class`); `tracking_error_deg` and `pid_saturated` come from the
+  controller's `status()` and are null when it reports none. The manual console
+  shows the controller's class name in its ERROR row. Added the teaching example
+  `eo_tracking.example_controller:ProportionalController`
+  (config/controllers/example_proportional.json), the
+  [track controller API](docs/reference/track-controller.md) and
+  [custom controller guide](docs/how-to/custom-controller.md). The safety layer
+  stays downstream of every controller.
+- A short pacing interruption no longer stops all output for the rest of the
+  run. Previously one stall over 250 ms (for example dragging a window on the
+  desktop) made the output emitter stop releasing, so video and telemetry froze
+  while OP1 status continued, and the scene went unpaced. Now the run is still
+  marked invalidated (scene_summary/network_summary, refused by the scorers), but
+  the scene pacer and the emitter re-anchor at the late release and continue:
+  no catch-up burst, and the emitter discards any stale backlog and resumes with
+  the newest batch. More than `interruption_recovery_limit` interruptions within
+  `interruption_recovery_window_s` (5 within 60 s, new keys in
+  config/simulation.yaml and config/pipeline.yaml) ends recovery as before.
+  Headless validation runs use the same rule. A recovered interruption no longer
+  raises an emitter error at shutdown; running out of recoveries still does.
+- Removed rate mode: no tracker can drive the tower directly. Trackers send
+  EOM2 measurements and may request zoom with EOT1 FOV; the tower's PID closes
+  the track loop. The tracker port now always refuses EOT1 MOVE, CENTER and
+  STOP (`wrong_profile`), and the base operator control accepts only FOV from
+  trackers. Removed `run_example.py --tracker-input`, `EO_SCENE_INPUT_MODE`,
+  `input_mode` in config/tracking_control.json (a leftover key is now refused)
+  and the `tracker_input` field in run.json; `run_example_tracker.py
+  --input-mode` and the example tracker's legacy rate app (app.py,
+  visual_servo.py, command_sender.py, its calibration/event logs, gyro
+  propagation helper and their tracker.yaml keys); `examples/control_client.py`
+  rates/custom-rates modes and its `--mode` option; the ERAT half of
+  `example_timestamped` (ELRF stays); `eo_net_command_client.py`
+  move/sweep/center/stop (fov and inject-bad stay); the rate tutorial; and the
+  unused standalone `controllers/eo_network_controller` entry point. The status
+  profile line no longer names an input mode. The moving_cars control check now
+  runs on measurements and covers the same properties. The internal
+  motion-command and safety layer, OP1 manual control and authority are
+  unchanged, and measurement-mode behaviour is unchanged. Older results produced
+  in rate mode (for example the Session 11 integrated comparison) need a commit
+  before this change, such as `02b5289`, to reproduce.
 - Added the sensor_geometry telemetry stream (EOT1 type 7, port 5715, every
   1 s from the first step): the tower's frame tree with joint axes, so clients
   never hard-code mounts. config/gimbal.yaml and config/sensors.yaml now own the

@@ -43,7 +43,10 @@ Historical experiments worth retaining:
 
 Deadlines must come from one immutable monotonic epoch. Chained relative sleeps
 accumulate overshoot. Large interruptions invalidate a scored run; they do not
-justify a catch-up burst or relaxed acceptance limits. See [validation](../validation.md)
+justify a catch-up burst or relaxed acceptance limits. After an interruption the
+already-invalidated run may re-anchor its epoch at the late release and continue
+(bounded by a recovery allowance), so clients keep receiving data; the epoch is
+immutable for every run that can still pass. See [validation](../validation.md)
 for the separate capacity and 120/600/1800-second paced gates.
 
 ## Geometry needs a real view

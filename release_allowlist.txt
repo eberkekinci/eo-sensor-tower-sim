@@ -65,7 +65,6 @@ docs/concepts/measurement-control.md
 docs/concepts/authority-and-safety.md
 docs/tutorials/receive-streams.md
 docs/tutorials/measurement-control.md
-docs/tutorials/rate-control.md
 docs/tutorials/build-a-control-client.md
 docs/tutorials/operate-the-tower.md
 docs/tutorials/example-tracker.md
@@ -101,6 +100,18 @@ docs/reference/engineering-lessons.md
 docs/how-to/check-world-assets.md
 docs/agent_guides/current_state.md
 
+# Swappable track controller: API reference and custom-controller guide.
+docs/reference/track-controller.md
+docs/how-to/custom-controller.md
+
+# Tracking debug recording and the offline analyser: files, truth timing rule,
+# checks and performance evidence; the record-analyse-read how-to.
+docs/reference/tracking-debug.md
+docs/how-to/debug-tracking.md
+
 # Cross-platform support: line-ending policy and the Windows CI workflow.
 .gitattributes
 .github/workflows/windows.yml
+
+# Vendored Apache ECharts for the offline tracking report (verified, hash-tested).
+third_party/

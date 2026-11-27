@@ -18,11 +18,10 @@ if not any(arg.startswith("--results-dir=") for arg in sys.argv[1:]):
     sys.argv.append("--results-dir=outputs/current/operator")
 from eo_runtime.controllers.network import SensorNetworkController, RESULTS_DIR
 from eo_operator.config import load_operator_config, validate_pan_world
-from eo_operator.control import OperatorControl
 from eo_operator.protocol import load_operator_codec
 from eo_operator.source import OperatorSource
 
-from eo_tracking.config import load_tracking_config
+from eo_tracking.config import controller_from_environment, load_tracking_config
 from eo_tracking.control import TrackingOperatorControl
 from eo_tracking.source import TrackingCommandSource, MeasurementProtocol
 from eo_tracking.measurement import load_measurement_codec
@@ -30,6 +29,7 @@ from eo_tracking.motion import GyroPoint
 from eo_runtime.build_policy import installed_commit
 from eo_acquisition import device_table as dt
 from eo_acquisition.adapters import AdapterError, FiniteRateFovActuator
+from eo_debug.tower import tracking_debug_enabled
 
 class TowerController(SensorNetworkController):
     def __init__(self) -> None:
@@ -38,16 +38,13 @@ class TowerController(SensorNetworkController):
         if len(examples) > 1:
             raise ValueError("Specify --example only once")
         self.example_name = examples[0] if examples else "multi_drone"
-        self.tracking_config = load_tracking_config(ROOT)
-        profile = os.environ.get("EO_SCENE_INPUT_MODE", self.tracking_config.input_mode)
-        if profile not in ("rates", "measurements"):
-            raise ValueError("EO_SCENE_INPUT_MODE must be rates or measurements")
-        self.measurements_enabled = profile == "measurements"
-        self.input_profile = profile
+        # run_example.py --track-controller selects another controller for this run.
+        self.tracking_config = controller_from_environment(load_tracking_config(ROOT))
         cfg = load_operator_config(ROOT)
         self.operator_codec = load_operator_codec(cfg.codec)
-        self.measurement_codec = (load_measurement_codec(
-            self.tracking_config.measurement_codec) if self.measurements_enabled else None)
+        # Trackers send EOM2 measurements (and EOT1 FOV requests) only; they
+        # never command motor rates. The tower closes the track loop itself.
+        self.measurement_codec = load_measurement_codec(self.tracking_config.measurement_codec)
         validate_pan_world(ROOT, cfg, self.example_name)
         if "EO_MANUAL_PORT" in os.environ:
             port = int(os.environ["EO_MANUAL_PORT"])
@@ -70,12 +67,8 @@ class TowerController(SensorNetworkController):
             if maximum > min(self.acquisition.pan_motor.max_rate_rad_s,
                              self.acquisition.tilt_motor.max_rate_rad_s):
                 raise ValueError("operator nudge speed exceeds the gimbal rate envelope")
-            self.operator = (TrackingOperatorControl(cfg, self.gimbal, self.acquisition, self.control,
-                tracking_config=self.tracking_config) if self.measurements_enabled else
-                OperatorControl(cfg, self.gimbal, self.acquisition, self.control))
-            if any(a > b for a,b in zip(self.tracking_config.max_rate_rad_s,
-                    (self.acquisition.pan_motor.max_rate_rad_s,self.acquisition.tilt_motor.max_rate_rad_s))):
-                raise ValueError("tracking rate caps exceed motor envelope")
+            self.operator = TrackingOperatorControl(cfg, self.gimbal, self.acquisition, self.control,
+                tracking_config=self.tracking_config)
             # A mode barrier must consume the complete bounded tracker batch,
             # not leave pre-switch packets to become fresh on the next step.
             self.command_source.max_commands_per_step = self.network.command_channel.queue_capacity
@@ -94,7 +87,7 @@ class TowerController(SensorNetworkController):
                 "world": f"worlds/{self.example_name}.wbt",
                 "build": f"{simulation['simulator']} {actual_commit[:12]}",
                 "profile": (f"{self.timing_profile.name}: {self.time_step_ms} ms / "
-                            f"{rate_text} fps / {profile} input"),
+                            f"{rate_text} fps"),
                 "run": str(RESULTS_DIR),
             }
             self.status_endpoints = {
@@ -104,28 +97,46 @@ class TowerController(SensorNetworkController):
             }
             self._status_health = {}
             self._next_status_health_s = 0.0
+            if tracking_debug_enabled():
+                self._start_tracking_debug()
         except Exception:
             super()._shutdown()
             raise
-        authority = ("automatic acquisition authority" if self.measurements_enabled
-                     and cfg.automatic_tracker_authority else "explicit M/T authority")
+        authority = ("automatic acquisition authority" if cfg.automatic_tracker_authority
+                     else "explicit M/T authority")
         print(f"[operator] OP1 manual on {cfg.bind_host}:{cfg.port}; "
-              f"{profile} tracker on {self.network.command_channel.port}; startup MANUAL; "
-              f"{authority}", flush=True)
+              f"measurement tracker on {self.network.command_channel.port}; startup MANUAL; "
+              f"{authority}; track controller {self.operator.controller_name}", flush=True)
+
+    def _start_tracking_debug(self) -> None:
+        """--debug-tracking: attach the recorder; off runs never reach this."""
+        from eo_debug import load_logging_bounds
+        from eo_debug.tower import DIRECTORY, TrackingDebugRecorder, tower_identity
+        capacity, timeout = load_logging_bounds(ROOT)
+        identity = tower_identity(operator=self.operator, geometry=self.geometry,
+                                  timing_profile=self.timing_profile.name,
+                                  step_s=self.time_step_ms / 1000.0,
+                                  example=self.example_name, results_dir=RESULTS_DIR)
+        self.tracking_debug = TrackingDebugRecorder(
+            RESULTS_DIR / DIRECTORY, operator=self.operator, fov_registry=self.outputs.fov,
+            identity=identity, capacity=capacity, join_timeout_s=timeout)
+        for sender in self.outputs.video_senders.values():
+            sender.trace = self.tracking_debug.frame_metadata
+        print(f"[operator] tracking debug recording: {RESULTS_DIR / DIRECTORY}", flush=True)
 
     def _make_command_source(self, *args, **kwargs):
-        if not self.measurements_enabled:
-            return super()._make_command_source(*args, **kwargs)
+        # EOM2 measurements plus EOT1 FOV only; EOT1 motion is refused as wrong_profile.
         kwargs['command_protocol'] = MeasurementProtocol(
             kwargs['command_protocol'], self.measurement_codec)
         return TrackingCommandSource(*args, **kwargs)
 
     def _observe_samples(self, samples):
-        if self.measurements_enabled:
-            sample = samples.get(dt.STREAM_PAYLOAD_IMU)
-            if sample is not None:
-                self.operator.history.append(GyroPoint(sample.meta.seq,
-                    round(sample.meta.sim_time_s*1e9),sample.angular_rate_rad_s))
+        sample = samples.get(dt.STREAM_PAYLOAD_IMU)
+        if sample is not None:
+            self.operator.history.append(GyroPoint(sample.meta.seq,
+                round(sample.meta.sim_time_s*1e9),sample.angular_rate_rad_s))
+        if self.tracking_debug is not None:
+            self.tracking_debug.observe_frames(samples)
 
     def _apply_vehicle(self, now: float) -> None:
         pass  # Set after this step's operator input and joint feedback arrive.
@@ -256,14 +267,14 @@ class TowerController(SensorNetworkController):
         if self.operator_source is not None:
             self.operator_source.close()
             (RESULTS_DIR / "operator_summary.json").write_text(json.dumps({
-                "profile": "measurement" if self.measurements_enabled else "manual",
+                "profile": "measurement",
                 "scored_acceptance_run": False,
                 "operator": dict(self.operator.stats),
                 "receiver": dict(self.operator_source.stats),
                 "final": self.operator.status(self.getTime(),
                     (self.gimbal.report().pan_position_rad, self.gimbal.report().tilt_position_rad)),
             }, indent=2) + "\n", encoding="utf-8")
-        if self.measurements_enabled and hasattr(self, "operator"):
+        if hasattr(self, "operator"):
             (RESULTS_DIR / "tracking_pid.json").write_text(json.dumps(list(self.operator.rows)), encoding="utf-8")
         super()._shutdown()
 
