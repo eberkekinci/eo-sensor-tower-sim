@@ -512,7 +512,7 @@ class SharedInstanceTests(unittest.TestCase):
     """One protocol object serves every stream, on every sender thread."""
 
     def test_the_same_instance_encodes_every_stream(self) -> None:
-        # Documented in docs/custom_protocol.md §5, and worth pinning: a protocol
+        # Documented in docs/how-to/custom-codecs.md §5, and worth pinning: a protocol
         # holding unguarded mutable state would be a race, not a slow bug.
         class Counting(proto.TelemetryProtocolBase):
             def __init__(self):

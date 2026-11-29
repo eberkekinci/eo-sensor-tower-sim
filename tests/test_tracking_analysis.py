@@ -1,7 +1,7 @@
 """Tracking analyser: synthetic faults, refusals, the CLI and the loop model.
 
 Each synthetic run (tests/synthetic_tracking_run.py) closes the loop with the
-real track controller and writes session 03's formats with the real writers.
+real track controller and writes the recorder's formats with the real writers.
 Every injected fault must be the top finding of its link; a clean run must
 have no finding at all (the plan requires no tracker or controller finding).
 """

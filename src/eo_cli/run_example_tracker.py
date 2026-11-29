@@ -33,7 +33,7 @@ def main() -> int:
         parser.exit(2, f"Tracker preflight failed: {error}\n")
     # Optional import is delayed so base setup and --help do not require OpenCV.
     try:
-        module = importlib.import_module("tracker.session13_app")
+        module = importlib.import_module("tracker.measurement_app")
     except ModuleNotFoundError as error:
         if error.name != "cv2":
             raise
@@ -47,7 +47,7 @@ def main() -> int:
         output.mkdir(parents=True, exist_ok=False)
         config["tracker"]["logging"]["event_log"] = str(output / "tracker_events.csv")
         # Historical application identity retained separately from the EOM2 wire contract.
-        config["tracker"]["interface_version"] = "eo-tracker-session13-measurements-v1"
+        config["tracker"]["interface_version"] = "eo-example-tracker-measurements-v1"
         config_path = output / "config.yaml"
         config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
         from eo_tracking.measurement import TRACKER_VERSION

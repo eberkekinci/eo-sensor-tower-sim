@@ -9,7 +9,7 @@ the optional OpenCV version is in example_apps/tracker/requirements.txt.
 ## Make a reviewable change
 
 Keep each change focused and explain the problem it solves. Follow the
-[requirements](docs/requirements.md), especially device and frame names,
+[requirements](docs/reference/requirements.md), especially device and frame names,
 timestamps, joint physics, queue bounds, control authority and timeout behavior.
 The project provides a tracker test rig; appearance-algorithm development and
 automatic target selection are outside its scope. Save existing local work and
@@ -21,7 +21,7 @@ and scenarios in config/scenarios/. Update the relevant guide or reference when
 behavior changes, and keep older documentation links working.
 
 Run the smallest relevant checks while working, then the affected checks from
-[validation](docs/validation.md). In your review notes include the commands,
+[validation](docs/contributing/validation.md). In your review notes include the commands,
 source and simulator versions, expected behavior, results and any failures.
 Tests should check observable behavior or an interface boundary.
 
@@ -47,7 +47,7 @@ from the package version.
 
 Review every file proposed for distribution, including files covered by an
 allowlisted directory. New document paths need individual allowlist entries.
-[Source packaging](docs/release_manifest.md) explains exclusions, notices and
+[Source packaging](docs/contributing/source-packaging.md) explains exclusions, notices and
 archive creation; the [release checklist](docs/contributing/release-validation.md)
 covers final validation and a walkthrough on a separate machine. Publishing
 requires the maintainer's approval of the destination, visibility and operation.

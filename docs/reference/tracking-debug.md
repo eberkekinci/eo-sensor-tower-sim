@@ -429,14 +429,14 @@ fields:
 
 - `run`: `timing_profile`, `duration_s`, `recording` (`complete`, `dropped`,
   `dropped_by_recorder`) and `analysis_version`.
-- `comparison` (session 06): only with `--compare`, see [Comparison](#comparison).
-- `metrics.input_health` (session 06): `camera_id`, `frames`, `measured_frames`
+- `comparison`: only with `--compare`, see [Comparison](#comparison).
+- `metrics.input_health`: `camera_id`, `frames`, `measured_frames`
   and `measurement_coverage`, the share of the measuring camera's frames between
   its first and last valid measurement that got a valid measurement. A metric, not
   a finding: a tracker that drops measurements shows here.
-- `metrics.outcome.settled_rms_px` (session 06): the true error RMS (px, x and y)
+- `metrics.outcome.settled_rms_px`: the true error RMS (px, x and y)
   over the settled spans that `outcome.steady_offset` uses.
-- `metrics.controller.resets_not_counted` (session 06): the resets
+- `metrics.controller.resets_not_counted`: the resets
   `controller.reset_storm` leaves out (authority changes, acquisitions).
 - `evidence.time_window_s` on findings that happen at a place in time:
   `outcome.slow_settling` (the slowest acquisition until 2 s after it settled),
@@ -535,7 +535,7 @@ directory. `--cases`, `--duration`, `--cycle`, `--no-reacquire` and `--list` sel
 and tune runs. `tests/test_tracking_validation_matrix.py` and
 `tests/test_oracle_tracker.py` cover the scoring and the fault maths offline.
 
-Session 06 result (`outputs/s06_matrix_1`, Ubuntu, 13 min of simulator runs): 15
+Result (`outputs/s06_matrix_1`, Ubuntu, 13 min of simulator runs): 15
 of 15 cases pass, and in every fault case the injected fault is the only tracker
 finding.
 
@@ -567,7 +567,7 @@ drone). The re-acquisitions also exposed operator mode changes counted as a
 
 ## Performance evidence
 
-Gate (owner rule): headless 60 s runs on Ubuntu, own simulator, recording off
+Gate: headless 60 s runs on Ubuntu, own simulator, recording off
 and on alternated; no new deadline misses, p99 differences within the spread of
 the two baseline runs, zero drops. `single_drone` ran with the operator station
 tracking, so the controller ran on about 70 % of steps. Lateness is the scene
@@ -654,7 +654,7 @@ A first version used `queue.Queue` (a lock and a writer wakeup per append) and
 missed the gate on `single_drone` lateness p99; the lock-free deque that the
 writer polls, and a cheaper PID `diagnostics()`, fixed that.
 
-### Session 04 truth changes
+### Truth for SUMO slots and fleet readbacks
 
 Fleet readback columns and truth for SUMO slots 0..maxVehicles-1 (10 in
 `moving_cars`, previously 0..4) add one pose-tracked read per slot and step. A
@@ -664,21 +664,21 @@ R2025a (36 µs untracked; `getTime` 0.11 µs), so reading all 30 pool slots cost
 slots SUMO cannot use are therefore not read. Final `moving_cars` 60 s
 `--debug-tracking` runs (`outputs/s04_gate_moving_cars_on_5`, `_6`) against a
 same-day baseline without recording (`s04_gate_moving_cars_off_1`) and the
-session 03 recording runs:
+first recording runs (`s03_gate4_*`):
 
 | Run | Lateness p50 by position 0 / 1 / 2 / 3 / 4, ms | p99 by position, ms | Catch-up mean / p99 |
 |---|---|---|---|
 | off (same day) | 12.01 / 8.91 / 3.46 / 0 / 0 | 18.0 / 18.2 / 12.8 / 7.4 / 1.7 | 3.24 / 9 |
-| session 03 on 1, 2 (gate4) | 11.67–11.89 / 8.43–8.95 / 3.11–3.50 / 0 / 0 | 18.0–18.7 / 18.0–18.6 / 12.8–13.3 / 7.2–7.6 / 1.6–1.8 | 3.14–3.31 / 9 |
-| session 04 on 5, 6 | 12.49–12.65 / 9.55–9.65 / 4.38–4.52 / 0 / 0 | 19.7–20.9 / 18.8–19.2 / 13.6–14.4 / 8.2–9.3 / 2.8–4.0 | 3.52–3.94 / 9–19 |
+| first recording runs 1, 2 (gate4) | 11.67–11.89 / 8.43–8.95 / 3.11–3.50 / 0 / 0 | 18.0–18.7 / 18.0–18.6 / 12.8–13.3 / 7.2–7.6 / 1.6–1.8 | 3.14–3.31 / 9 |
+| with slot truth 5, 6 | 12.49–12.65 / 9.55–9.65 / 4.38–4.52 / 0 / 0 | 19.7–20.9 / 18.8–19.2 / 13.6–14.4 / 8.2–9.3 / 2.8–4.0 | 3.52–3.94 / 9–19 |
 
 The cost (about +0.7 ms at the render step and +1 ms at position 2; positions 3
-and 4 still caught up) was accepted by the owner. `single_drone` runs show no
+and 4 still caught up) is accepted. `single_drone` runs show no
 change at any position.
 
 ### Truth stream cost
 
-Session 06, 60 s headless runs without a client, `--debug-tracking` alone and with
+60 s headless runs without a client, `--debug-tracking` alone and with
 `--truth-stream`, alternated (`outputs/s06_perf_*`). In these runs `moving_cars`
 rendered in two machine-dependent regimes (render step median about 6 or about
 12 ms), with and without the stream, so runs are compared within a regime:
@@ -687,14 +687,14 @@ rendered in two machine-dependent regimes (render step median about 6 or about
 |---|---|---|---|
 | moving_cars slow regime, no stream (2) | 12.29–12.55 / 9.36–9.44 / 4.08–4.27 | 19.1–21.0 / 2.9–4.3 | 9–19 |
 | moving_cars slow regime, stream (1) | 12.20 / 9.17 / 4.00 | 19.1 / 2.3 | 9 |
-| moving_cars, session 04 recording (2) | 12.49–12.65 / 9.55–9.65 / 4.38–4.52 | 19.7–20.9 / 2.8–4.0 | 9–19 |
+| moving_cars, earlier recording runs with slot truth (2) | 12.49–12.65 / 9.55–9.65 / 4.38–4.52 | 19.7–20.9 / 2.8–4.0 | 9–19 |
 | moving_cars fast regime, no stream (1) | 6.90 / 4.37 / 0 | 16.5 / 1.7 | 8 |
 | moving_cars fast regime, stream (2) | 6.06–6.83 / 3.76–4.56 / 0 | 17.9–18.4 / 3.2–3.5 | 9 |
 | single_drone, no stream (2) | 6.02–6.12 / 0 / 0 | 10.6–11.7 / 0 | 2 |
 | single_drone, stream (2) | 5.89–6.03 / 0 / 0 | 9.2–9.4 / 0 | 2 |
 
 No run had an interruption; every stream run sent all 7501 rows with no drop and
-no send error, and truth was complete. Runs without the flag match the session 04
+no send error, and truth was complete. Runs without the flag match the earlier
 recording runs (their only new code is one `None` check per step). With the
 stream, medians are equal or lower; in the fast `moving_cars` regime its p99 was
 1–2 ms above the single run without it, which is within what the slow regime

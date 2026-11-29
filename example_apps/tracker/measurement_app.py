@@ -1,4 +1,4 @@
-"""Session 13 measurement client; appearance tracking remains OpenCvTracker."""
+"""Measurement client: OpenCvTracker appearance tracking turned into EOM2 measurements."""
 from __future__ import annotations
 import argparse
 import json
@@ -91,7 +91,7 @@ def main():
             ui.set_status('TRACKING')
             last_match_wall = time.monotonic()
         except (TrackerBoxError,TrackerUnavailableError) as error:
-            print(f'[session13 tracker] acquisition failed: {error}',flush=True)
+            print(f'[tracker] acquisition failed: {error}',flush=True)
             clear()
     try:
         for worker in workers: worker.start()

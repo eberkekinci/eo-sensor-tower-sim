@@ -10,7 +10,7 @@ The reference platform is Ubuntu 24.04 x86-64 with Python 3.12; only it can
 certify timing. Windows 10/11 x64 is supported with the same commands. Its
 build and tests are CI-verified, but the Webots launch paths below are not yet
 verified on a Windows installation, and its timing evidence is non-certifying
-(see [known issues](known_issues.md)). The recorded validated reference is the
+(see [known issues](../reference/known-limits.md)). The recorded validated reference is the
 minimum commit itself. Later compatible builds are expected to work; timing
 results describe the actual binary/workstation tested, so run the local checks
 after changing an installation.
@@ -62,7 +62,7 @@ system `webots` command must resolve to the installation. On Windows the
 installer does not add Webots to `PATH`, so setup records the verified
 `msys64\ucrt64\bin\webots.exe` (`msys64\mingw64\bin` in older builds) by
 absolute path and launches it from there.
-From the source root after the [editable installation](getting-started/installation.md):
+From the source root after the [editable installation](installation.md):
 
 ```shell
 python scripts/configure.py --webots-home /usr/local/webots
@@ -95,7 +95,7 @@ Configuration also verifies the separately pinned R2025a Mavic asset source and
 generates `protos/generated/AnimatedMavic.proto`. The source can come from the
 normal Webots asset cache; otherwise asset retrieval needs network access.
 Runtime compatibility does not change these asset/geometry references. See
-[asset provenance](asset_provenance.md).
+[asset provenance](../reference/asset-provenance.md).
 
 ## Record the actual build
 
@@ -104,7 +104,7 @@ receipt in `run.json`. The console displays the actual installed commit rather
 than the compatibility floor. Scorers accept eligible builds and retain their
 actual identities; a newer build is not mislabeled as the reference build.
 
-Run the checks in [validation](validation.md) after changing installations.
+Run the checks in [validation](../contributing/validation.md) after changing installations.
 The default is 25 fps; the high-rate profile is experimental.
 For `moving_cars`, install SUMO (tested 1.18.0): `sumo` and `sumo-tools` on
 Ubuntu, or the official installer on Windows. The launcher

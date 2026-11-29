@@ -6,5 +6,5 @@ same reason the `pure_python` transport backend does: it is a second, genuinely
 different implementation, so the seam is demonstrated rather than asserted.
 
 Your own protocol does not belong here. Put it in your own package and name it
-as `module:ClassName` in `config/network.yaml` — see `docs/custom_protocol.md`.
+as `module:ClassName` in `config/network.yaml` — see `docs/how-to/custom-codecs.md`.
 """

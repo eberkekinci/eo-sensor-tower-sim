@@ -33,7 +33,7 @@ python scripts/run_example_tracker.py
 python scripts/manual_console.py
 ```
 
-The tracker window retains its `EO Tracker 10.5A` title and single-camera layout.
+The tracker window is titled `EO Tracker` and shows one camera at a time.
 1/2/3 selects a camera, +/− changes the centered acquisition-box size, Space
 acquires that box, L switches CSRT/KCF, G toggles gyro, X clears tracking, and
 Q/Esc exits. Place the intended object inside the box using manual-console
@@ -69,7 +69,7 @@ For an unscored measurement smoke, pass `--headless-seconds 8`, optionally
 OpenCV's window machinery, so use a working display or Xvfb. It checks transport
 and measurements, not intended target identity or GUI acceptance.
 
-`session13_app.py` is the measurement loop.
+`measurement_app.py` is the measurement loop.
 `opencv_tracker.py` handles appearance processing, `ui.py` draws the window,
 `video_receiver.py` uses the GIL-releasing native bridge, metadata reception
 matches camera/RTP timestamps, and `imu_receiver.py` keeps bounded gyro history.
@@ -80,8 +80,8 @@ interfaces; custom codecs need a corresponding client adapter.
 
 Run `python -m unittest discover -s tests -p 'test_tracker_*.py' -v`
 after installing the extra. Without it the OpenCV/UI tests explicitly skip;
-skips do not certify tracker operation. See the [interface contract](../../docs/interface_contract.md),
-[tracking reference](../../docs/reference/tracking-control.md), [integration](../../docs/tracker_integration.md)
+skips do not certify tracker operation. See the [interface contract](../../docs/reference/protocols.md),
+[tracking reference](../../docs/reference/tracking-control.md), [integration](../../docs/tutorials/build-a-control-client.md)
 and [app overview](../README.md) for extension boundaries and ports.
 
 The maintainer smoke `python tools/validation/check_example_tracker.py

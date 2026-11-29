@@ -1,8 +1,8 @@
 # Troubleshooting
 
 From the source root use `python scripts/preflight.py OPERATION`: setup,
-build, check, run NAME, manual or tracker. See [installation](getting-started/installation.md)
-and [first run/recovery](getting-started/first-run.md). The launchers repeat their
+build, check, run NAME, manual or tracker. See [installation](../getting-started/installation.md)
+and [first run/recovery](../getting-started/first-run.md). The launchers repeat their
 checks before creating a scene/app; port checks are snapshots.
 
 **Missing/wrong editable environment or Python dependency.** Create `.venv` with
@@ -36,12 +36,12 @@ names another system's file and rerun `python scripts/build.py`.
 
 **Archive tests ask for Git / local world rejected for export.** Use the normal
 `-m unittest discover -s tests -v` workflow. Git and the release allowlist belong
-to [source export](release_manifest.md). A new local world needs a contribution
+to [source export](../contributing/source-packaging.md). A new local world needs a contribution
 review before it can be distributed, so export rejects it until then.
 
 **Tracker extra missing or competing OpenCV.** Install the same source with
 `python -m pip install -e ".[tracker]"`, then `preflight.py tracker`. Prefer the copyable command in
-[installation](getting-started/installation.md). It checks CSRT/KCF and receiver
+[installation](../getting-started/installation.md). It checks CSRT/KCF and receiver
 ports before creating app outputs. On Ubuntu a desktop display (or Xvfb) is
 needed even for the existing headless-seconds smoke. Do not run another tracker/monitor on the same
 video, metadata or payload-IMU ports.
@@ -53,7 +53,7 @@ resolve to the selected home; on Windows the home must contain
 `msys64\ucrt64\bin\webots.exe` (`msys64\mingw64\bin` in older builds). Its installed identity must match the version
 output. Rerun `python scripts/configure.py --webots-home HOME` (for example
 `/usr/local/webots` or `C:\Program Files\Webots`) after changing an
-installation. See [runtime setup](runtime.md).
+installation. See [runtime setup](../getting-started/runtime-compatibility.md).
 
 **Ancestry metadata unavailable or stale.** First-time verification of a later
 build needs upstream metadata or `--webots-source /path/to/webots-source-checkout`
@@ -69,7 +69,7 @@ asset. A digest mismatch is fatal.
 **Missing ground, falling vehicle, absent nodes or asset preflight failure.** Run
 `python scripts/check_world_assets.py worlds/single_drone.wbt --no-network`
 with the affected world path. Read each missing dependency and its consequence.
-A missing stock Floor can remove collision ground. See [asset checks](how-to/check-world-assets.md)
+A missing stock Floor can remove collision ground. See [asset checks](check-world-assets.md)
 for connected/offline recovery and the checker's limits. Inspect Webots/controller
 logs even after a passing availability check.
 
@@ -105,7 +105,7 @@ sequence for authoritative cadence. The supported paced baseline now uses the
 paced emitter and final sender spacing; Linux kernel-timestamped loopback
 arrival checks passed. Kernel timestamps exist only on Linux: on Windows the
 monitor records user-space arrival times, which are non-certifying. Application receive-loop timestamps can still bunch if
-the receiver thread is delayed. See [paced output](paced_output.md).
+the receiver thread is delayed. See [paced output](../concepts/time-and-paced-output.md).
 
 **50 fps warning or pacing failure.** `camera_50fps` is experimental. Do not
 relax limits, lower fidelity, or report it as supported. Use the default profile.

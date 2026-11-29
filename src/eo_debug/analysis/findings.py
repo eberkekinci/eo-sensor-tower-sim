@@ -17,7 +17,7 @@ LINKS = ("tracker", "simulator", "controller", "motors", "loop", "outcome")
 SEVERITY_RANK = {"info": 1, "warning": 2, "problem": 3}
 CONFIDENCE_RANK = {"low": 1, "medium": 2, "high": 3}
 
-#: Every finding id the analyser can emit, by link (session 06 depends on these).
+#: Every finding id the analyser can emit, by link (the oracle faults and validation matrix depend on these).
 FINDING_IDS = {
     "tracker": ("tracker.sign_flip", "tracker.wrong_target", "tracker.target_switch",
                 "tracker.capture_time_mismatch", "tracker.fov_claim_mismatch", "tracker.fov_scale",

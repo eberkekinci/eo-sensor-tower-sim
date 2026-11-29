@@ -754,7 +754,7 @@ class CommandSourceTests(unittest.TestCase):
 
     def test_timestamp_is_reception_time_not_the_senders_claim(self) -> None:
         # A sender claiming a far-future time must not produce a command that
-        # looks fresher than it is (docs/requirements.md §5.1).
+        # looks fresher than it is (docs/reference/requirements.md §5.1).
         receiver = FakeReceiver([encode_command_datagram(
             wire.CommandKind.MOVE, 1, sim_time_ns=999_000_000_000, pan_rate_rad_s=0.1)])
         source = NetworkCommandSource(receiver, DiagnosticLog("test"))

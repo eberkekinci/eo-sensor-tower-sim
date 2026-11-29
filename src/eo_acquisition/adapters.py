@@ -49,10 +49,6 @@ class MotorRateAdapter:
             motor.setPosition(math.inf)
             motor.setVelocity(0.0)
 
-    @property
-    def last_applied(self) -> RateSetpoint | None:
-        return self._last_applied
-
     def _validate(self, axis: str, rate_rad_s: float, motor_config: MotorConfig) -> None:
         if not math.isfinite(rate_rad_s):
             raise AdapterError(f"{axis} rate setpoint must be finite, got {rate_rad_s!r}.")
@@ -84,7 +80,7 @@ class MotorRateAdapter:
 class CameraFovAdapter:
     """Applies raw FOV selections to the commandable cameras (1 and 2).
 
-    Camera 3 is fixed for the whole run (docs/requirements.md §2) and every
+    Camera 3 is fixed for the whole run (docs/reference/requirements.md §2) and every
     selection naming it is rejected here, at the device boundary.
     """
 

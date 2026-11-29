@@ -207,7 +207,7 @@ def build_network_config(document: Mapping[str, Any],
         raise NetworkConfigError(
             f"network.outbound.video is missing required camera stream(s) "
             f"{', '.join(missing)}. All three cameras stream simultaneously "
-            f"(docs/requirements.md §2); a camera cannot be omitted here."
+            f"(docs/reference/requirements.md §2); a camera cannot be omitted here."
         )
 
     video: dict[str, VideoStreamSettings] = {}
@@ -228,7 +228,7 @@ def build_network_config(document: Mapping[str, Any],
         if not _bool(entry.get("enabled", True), f"{where}.enabled"):
             raise NetworkConfigError(
                 f"{where}.enabled must remain true. All three cameras stream "
-                f"simultaneously (docs/requirements.md)."
+                f"simultaneously (docs/reference/requirements.md)."
             )
         port = claim(_port(_require(entry, "port", where), where), where)
         metadata_where = f"network.outbound.video_metadata.{name}"
@@ -351,7 +351,7 @@ def load_network_config(project_root: Path,
     if not path.exists():
         raise NetworkConfigError(
             f"network configuration not found at {path}. The network runtime requires it; see "
-            f"docs/tracker_integration.md."
+            f"docs/tutorials/build-a-control-client.md."
         )
     try:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))

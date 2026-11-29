@@ -97,7 +97,7 @@ def discover_devices(robot: Robot, config: AcquisitionConfig,
             raise DeviceError(
                 f"Frozen device {entry.name!r} has Webots node type {actual_type}, expected "
                 f"{expected_type} ({entry.node_type}). Renaming or retyping a frozen device "
-                f"requires updating docs/requirements.md §4 first."
+                f"requires updating docs/reference/requirements.md §4 first."
             )
         devices[entry.name] = device
 

@@ -1,7 +1,7 @@
 # Agent guide: custom codec
 
-Read [the interface contract](../interface_contract.md) and
-[packet customization](../custom_protocol.md). Put wire conversion in a
+Read [the interface contract](../reference/protocols.md) and
+[packet customization](../how-to/custom-codecs.md). Put wire conversion in a
 small codec module and select it from configuration. Keep simulation timestamps,
 sample sequences, queues, acquisition, and safety unchanged. Telemetry encoders
 run on consumer workers and may be called concurrently; never block or keep

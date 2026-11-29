@@ -4,7 +4,7 @@
  * `external/udp_rtp`. It exists for two reasons:
  *
  *  1. `ctypes.CDLL` releases the CPython GIL for the duration of every call
- *     made through it. `docs/interface_contract.md` §4 makes that binding on
+ *     made through it. `docs/reference/protocols.md` §4 makes that binding on
  *     this session: a consumer that holds the interpreter slows the simulation
  *     loop even across a correct, nonblocking queue boundary. Every entry point
  *     below is therefore coarse — one whole frame, one whole datagram — so the
@@ -128,7 +128,7 @@ EO_NET_API eo_rtp_video_sender* eo_rtp_video_sender_create(
  *
  * `rtp_timestamp` is supplied by the caller for EVERY frame and is derived from
  * Webots simulation time, never from a frame counter and never from wall time
- * (`docs/requirements.md` §8). The vendored
+ * (`docs/reference/requirements.md` §8). The vendored
  * packetizer advances its own timestamp by one frame interval internally, which
  * silently diverges from simulation time as soon as the bounded camera queue
  * drops a frame. This function mirrors that advance and re-anchors the
@@ -219,7 +219,7 @@ EO_NET_API void eo_rtp_video_receiver_destroy(eo_rtp_video_receiver* receiver);
 /* RFC 4175 carries video only, and `udp_test_protocol.hpp` states in its own
  * header that it is for the vendored diagnostic tools rather than a payload
  * format. Non-video streams therefore use ordinary datagrams carrying the
- * project schema documented in `docs/interface_contract.md` §6. */
+ * project schema documented in `docs/reference/protocols.md` §6. */
 typedef struct eo_udp_sender eo_udp_sender;
 
 typedef struct {

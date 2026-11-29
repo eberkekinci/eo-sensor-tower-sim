@@ -6,14 +6,14 @@ Supported platforms:
   certify timing.
 - **Windows 10/11 x64** is supported. Build and tests are CI-verified, but
   the Webots runtime paths are not yet verified on Windows (see
-  [known issues](../known_issues.md)), and Windows timing evidence is
+  [known issues](../reference/known-limits.md)), and Windows timing evidence is
   non-certifying.
 
 Both need Python 3.12, CMake 3.20+, a C++20 compiler (GCC on Ubuntu, MSVC on
 Windows) and desktop OpenGL support. Every script is Python, so each command
 below is identical on both systems once the environment is activated.
 Webots and its stock assets are separate dependencies. Use an official R2025a
-build containing the inclusive minimum commit in [runtime compatibility](../runtime.md).
+build containing the inclusive minimum commit in [runtime compatibility](runtime-compatibility.md).
 That page explains acquisition, checksums, ancestry verification and offline setup.
 Do not replace an existing simulator just to follow this guide.
 
@@ -38,7 +38,7 @@ cd eo-source-review/eo-sensor-tower-sim
 The archive's top directory defaults to `eo-sensor-tower-sim`; check its supplied
 inventory if named differently. Run every command below from this source root.
 **An archive needs no `git init`**, including for normal validation and local
-worlds. Git is only required by the separate [distributor export workflow](../release_manifest.md).
+worlds. Git is only required by the separate [distributor export workflow](../contributing/source-packaging.md).
 Each checkout or extraction needs its own `.venv`, build, generated assets and receipt.
 Do not copy these from another checkout.
 
@@ -117,7 +117,7 @@ and ancestry evidence, and generates `protos/generated/AnimatedMavic.proto`.
 It checks the expected asset checksum before generation. The asset may come
 from this workstation's Webots cache; otherwise first setup needs network access.
 Later compatible commits need upstream comparison metadata or a local Webots
-source checkout via `--webots-source`, as described in [runtime setup](../runtime.md).
+source checkout via `--webots-source`, as described in [runtime setup](runtime-compatibility.md).
 Offline checks never infer ancestry from a release date.
 
 Rerun configure after changing Webots, the minimum or an old receipt without
@@ -183,7 +183,7 @@ or Xvfb. Do not install a competing headless OpenCV distribution. Base
 simulator/manual operation requires no OpenCV.
 
 No manual `PYTHONPATH`, `WEBOTS_HOME`, `SUMO_HOME` or `EO_*` exports are needed.
-See [troubleshooting](../troubleshooting.md) for repair steps; preserve failed
+See [troubleshooting](../how-to/troubleshoot.md) for repair steps; preserve failed
 logs and choose a new output path for each retry. These steps check your local
 setup; the [release checklist](../contributing/release-validation.md) also requires
 a public-docs walkthrough on a separate machine.

@@ -1,117 +1,102 @@
 # Tracked release paths. Anything outside these entries needs an explicit review.
+# Directory entries end with '/'; every documentation page is listed individually.
+
+# Project files.
+.gitattributes
+.github/workflows/windows.yml
 .gitignore
 AGENTS.md
+CHANGELOG.md
 CITATION.cff
 CLAUDE.md
+CONTRIBUTING.md
 LICENSE
 NOTICE
 README.md
+pyproject.toml
 release_allowlist.txt
 requirements.txt
+
+# Source, configuration, tests and tools.
 config/
 controllers/
+example_apps/
+examples/
+native/eo_net_bridge/
+scripts/
+src/
+templates/new_world/
+tests/
+tools/
+
+# Simulation assets and the shipped worlds.
+protos/EoSensorTower.proto
+worlds/moving_cars.wbt
+worlds/multi_drone.wbt
+worlds/single_drone.wbt
+
+# Vendored third-party code (UDP/RTP transport; Apache ECharts for the tracking report).
+external/udp_rtp/
+third_party/
+
+# Documentation index.
+docs/README.md
+
+# Getting started.
+docs/getting-started/first-run.md
+docs/getting-started/installation.md
+docs/getting-started/runtime-compatibility.md
+
+# Concepts.
+docs/concepts/architecture.md
+docs/concepts/authority-and-safety.md
+docs/concepts/measurement-control.md
+docs/concepts/time-and-paced-output.md
+
+# Tutorials.
+docs/tutorials/build-a-control-client.md
+docs/tutorials/create-a-world.md
+docs/tutorials/example-tracker.md
+docs/tutorials/measurement-control.md
+docs/tutorials/operate-the-tower.md
+docs/tutorials/receive-streams.md
+
+# How-to guides.
+docs/how-to/change-configuration.md
+docs/how-to/check-world-assets.md
+docs/how-to/copy-a-city.md
+docs/how-to/custom-codecs.md
+docs/how-to/custom-controller.md
+docs/how-to/debug-tracking.md
+docs/how-to/select-and-customize-scenes.md
+docs/how-to/troubleshoot.md
+docs/how-to/validate-and-record-a-run.md
+
+# Reference.
+docs/reference/asset-provenance.md
+docs/reference/codec-api.md
+docs/reference/commands.md
+docs/reference/configuration.md
+docs/reference/engineering-lessons.md
+docs/reference/frames-and-units.md
+docs/reference/known-limits.md
+docs/reference/licensing.md
+docs/reference/protocols.md
+docs/reference/requirements.md
+docs/reference/track-controller.md
+docs/reference/tracking-control.md
+docs/reference/tracking-debug.md
+
+# Contributing and release review.
+docs/contributing/add-an-example.md
+docs/contributing/release-validation.md
+docs/contributing/source-packaging.md
+docs/contributing/validation.md
+
+# Instructions for coding agents.
+docs/agent_guides/current_state.md
 docs/agent_guides/custom_codec.md
 docs/agent_guides/new_target.md
 docs/agent_guides/new_world.md
 docs/agent_guides/project.md
 docs/agent_guides/validation.md
-docs/architecture.md
-docs/asset_provenance.md
-docs/configuration.md
-docs/custom_protocol.md
-docs/examples.md
-docs/frames.md
-docs/interface_contract.md
-docs/known_issues.md
-docs/licensing.md
-docs/paced_output.md
-docs/quick_start.md
-docs/release_manifest.md
-docs/requirements.md
-docs/runtime.md
-docs/tracker_integration.md
-docs/troubleshooting.md
-docs/validation.md
-docs/world_authoring.md
-external/udp_rtp/
-native/eo_net_bridge/
-protos/EoSensorTower.proto
-scripts/
-templates/new_world/
-tests/
-worlds/multi_drone.wbt
-worlds/single_drone.wbt
-worlds/moving_cars.wbt
-
-# Milestone 2: reviewed source installation, example apps and maintainer tools.
-pyproject.toml
-src/
-example_apps/
-tools/
-
-docs/README.md
-docs/concepts/architecture.md
-docs/reference/tracking-control.md
-
-# Milestone 3: canonical setup and first-run guides.
-docs/getting-started/installation.md
-docs/getting-started/first-run.md
-
-# Milestone 4: individually reviewed protocol/control references and focused clients.
-docs/reference/protocols.md
-docs/reference/frames-and-units.md
-docs/reference/codec-api.md
-docs/concepts/measurement-control.md
-docs/concepts/authority-and-safety.md
-docs/tutorials/receive-streams.md
-docs/tutorials/measurement-control.md
-docs/tutorials/build-a-control-client.md
-docs/tutorials/operate-the-tower.md
-docs/tutorials/example-tracker.md
-docs/how-to/custom-codecs.md
-examples/README.md
-examples/client_common.py
-examples/receive_streams.py
-examples/control_client.py
-examples/codec_fixture.py
-
-# Milestone 5: reviewed authoring/configuration/contribution documentation.
-CONTRIBUTING.md
-docs/tutorials/create-a-world.md
-docs/how-to/copy-a-city.md
-docs/reference/configuration.md
-docs/how-to/change-configuration.md
-docs/how-to/select-and-customize-scenes.md
-docs/contributing/add-an-example.md
-
-
-# Milestone 5: specifically reviewed new scenario-evidence helper (also under the existing code directories).
-scripts/check_scenario_run.py
-src/eo_cli/check_scenario_run.py
-
-# Milestone 6: individually reviewed development/change and user/release guidance.
-CHANGELOG.md
-docs/reference/commands.md
-docs/how-to/validate-and-record-a-run.md
-docs/contributing/release-validation.md
-
-# Migration closeout: reviewed engineering lessons, asset recovery and current handoff.
-docs/reference/engineering-lessons.md
-docs/how-to/check-world-assets.md
-docs/agent_guides/current_state.md
-
-# Swappable track controller: API reference and custom-controller guide.
-docs/reference/track-controller.md
-docs/how-to/custom-controller.md
-
-# Tracking debug recording and the offline analyser: files, truth timing rule,
-# checks and performance evidence; the record-analyse-read how-to.
-docs/reference/tracking-debug.md
-docs/how-to/debug-tracking.md
-
-# Cross-platform support: line-ending policy and the Windows CI workflow.
-.gitattributes
-.github/workflows/windows.yml
-
-# Vendored Apache ECharts for the offline tracking report (verified, hash-tested).
-third_party/

@@ -1,4 +1,4 @@
-'Frozen device-name table for the EO sensor tower (docs/requirements.md §4).'
+'Frozen device-name table for the EO sensor tower (docs/reference/requirements.md §4).'
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ NATIVE_STREAMS: Final = (
     STREAM_LRF, STREAM_PAN_TILT,
 )
 
-# Frozen baseline resolution (docs/requirements.md §2). Config must agree with
+# Frozen baseline resolution (docs/reference/requirements.md §2). Config must agree with
 # it and the discovered Camera nodes must agree with config.
 FROZEN_CAMERA_RESOLUTION_PX: Final = (640, 512)
 
@@ -38,7 +38,7 @@ class DeviceEntry:
 
     name: str
     node_type: str          # Webots node type name, e.g. "Camera"
-    frame: str              # docs/frames.md frame that carries the device
+    frame: str              # docs/reference/frames-and-units.md frame that carries the device
     stream: str | None      # sample stream it feeds; None for actuators
     config_path: str        # dotted path inside its YAML file
     config_file: str        # repository-relative configuration file

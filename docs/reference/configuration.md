@@ -3,7 +3,7 @@
 Use this reference to see which settings take effect, where they are read and
 which Webots fields need matching edits. The defaults describe the shipped source;
 changes still need to meet the project requirements. See
-[requirements](../requirements.md), [frames](frames-and-units.md),
+[requirements](requirements.md), [frames](frames-and-units.md),
 [scenario authoring](../tutorials/create-a-world.md) and the worked
 [configuration change](../how-to/change-configuration.md).
 
@@ -323,6 +323,11 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 |---|---|---|---|---|
 | `logging_queue_capacity` | number; `4096` | integer rows ≥1 | L | — |
 | `logging_join_timeout_s` | number; `5.0` | seconds (0,30] | L | — |
+
+Scenarios live in grouped `config/scenarios/NAME.yaml` files ([create a
+world](../tutorials/create-a-world.md), [copy a city](../how-to/copy-a-city.md)).
+A legacy `config/NAME.yaml` is accepted only when the grouped file is absent;
+having both is an error.
 
 ### config/scenarios/moving_cars.yaml
 
@@ -648,7 +653,7 @@ not tuned for production.
 
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
-| `tracker.interface_version` | string; `"eo-tracker-session11-v2"` | nonempty string diagnostic identity | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.interface_version` | string; `"eo-example-tracker-v1"` | nonempty string diagnostic identity | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.native.library_path` | optional string; omitted (this OS's `build/eo_net_bridge` library, as above) | path string; relative to root; must be this OS's library format | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.native.receive_buffer_bytes` | number; `4194304` | integer bytes >0 intended; int-coerced, OS clamp possible | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.native.receive_timeout_ms` | number; `100` | integer ms >0 intended; int-coerced | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |

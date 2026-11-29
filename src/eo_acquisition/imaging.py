@@ -108,29 +108,6 @@ def bgra_to_rgb24(buffer: bytes, width_px: int, height_px: int) -> bytes:
     return bytes(rgb)
 
 
-def mean_channel(buffer: bytes, width_px: int, height_px: int, offset: int,
-                 left_px: int, top_px: int, right_px: int, bottom_px: int) -> float:
-    """Mean value of one BGRA channel over a pixel rectangle.
-
-    `offset` must be one of OFFSET_BLUE / OFFSET_GREEN / OFFSET_RED. This reads
-    the *colour source*, so it can identify which part of the scene is red
-    independently of the grayscale conversion under test.
-    """
-    _check_bgra(buffer, width_px, height_px)
-    if offset not in (OFFSET_BLUE, OFFSET_GREEN, OFFSET_RED):
-        raise ImageFormatError(f"offset must be a BGRA colour channel, got {offset}.")
-    total = 0
-    for row in range(top_px, bottom_px):
-        base = row * width_px * BYTES_PER_BGRA_PIXEL
-        for column in range(left_px, right_px):
-            total += buffer[base + column * BYTES_PER_BGRA_PIXEL + offset]
-    count = (right_px - left_px) * (bottom_px - top_px)
-    if count <= 0:
-        raise ImageFormatError(
-            f"region ({left_px},{top_px})-({right_px},{bottom_px}) encloses no pixels.")
-    return total / count
-
-
 def mean_gray(gray: bytes, width_px: int, height_px: int,
               left_px: int, top_px: int, right_px: int, bottom_px: int) -> float:
     """Mean grayscale level over a pixel rectangle; [left, right) x [top, bottom).

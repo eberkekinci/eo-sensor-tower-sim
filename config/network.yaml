@@ -13,7 +13,7 @@ network:
 
   transport:
     video_protocol: "rtp_rfc4175"     # RFC 4175 uncompressed YCbCr-4:2:2 over UDP
-    telemetry_protocol: "udp_eot1"    # project schema, docs/interface_contract.md §6
+    telemetry_protocol: "udp_eot1"    # project schema, docs/reference/protocols.md §6
     path_mtu_bytes: 1500              # raise only on a genuinely jumbo-capable path
     send_buffer_bytes: 8388608        # SO_SNDBUF. 8 MiB absorbs one camera frame burst
     receive_buffer_bytes: 4194304     # SO_RCVBUF on the inbound command socket

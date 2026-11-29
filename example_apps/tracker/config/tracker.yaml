@@ -1,5 +1,5 @@
 tracker:
-  interface_version: "eo-tracker-session11-v2"
+  interface_version: "eo-example-tracker-v1"
   native:
     # library_path omitted: this OS's build/eo_net_bridge library (.so/.dll/.dylib).
     receive_buffer_bytes: 4194304

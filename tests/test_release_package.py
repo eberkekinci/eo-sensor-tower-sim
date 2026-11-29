@@ -14,13 +14,13 @@ class ReleasePackageTests(unittest.TestCase):
         required = (
             "README.md", "AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE",
             "CITATION.cff", "requirements.txt", "release_allowlist.txt",
-            "docs/quick_start.md", "docs/runtime.md", "docs/configuration.md",
-            "docs/architecture.md", "docs/examples.md", "docs/requirements.md",
-            "docs/tracker_integration.md", "docs/interface_contract.md",
-            "docs/custom_protocol.md", "docs/world_authoring.md", "docs/frames.md",
-            "docs/validation.md", "docs/paced_output.md", "docs/asset_provenance.md",
-            "docs/troubleshooting.md", "docs/known_issues.md", "docs/licensing.md",
-            "scripts/package_release.py", "templates/new_world/world.wbt.in",
+            "docs/getting-started/installation.md", "docs/getting-started/runtime-compatibility.md", "docs/reference/configuration.md",
+            "docs/concepts/architecture.md", "docs/how-to/select-and-customize-scenes.md", "docs/reference/requirements.md",
+            "docs/tutorials/build-a-control-client.md", "docs/reference/protocols.md",
+            "docs/how-to/custom-codecs.md", "docs/tutorials/create-a-world.md", "docs/reference/frames-and-units.md",
+            "docs/contributing/validation.md", "docs/concepts/time-and-paced-output.md", "docs/reference/asset-provenance.md",
+            "docs/how-to/troubleshoot.md", "docs/reference/known-limits.md", "docs/reference/licensing.md",
+            "tools/release/package_release.py", "templates/new_world/world.wbt.in",
             "worlds/single_drone.wbt", "worlds/multi_drone.wbt", "worlds/moving_cars.wbt",
         )
         self.assertEqual([name for name in required if not (ROOT / name).is_file()], [])

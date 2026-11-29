@@ -52,7 +52,7 @@ and `webots.log`; this app does not create its own run log.
 `app.py` maps keys to `eo_operator.protocol.OperatorRequest` and handles status.
 `terminal_keys.py` decodes terminal input; `status_display.py` renders status.
 Change a client interaction here; change shared authority/safety in `eo_operator`
-or `eo_tracking`, not in a UI. Use the [packet contract](../../docs/interface_contract.md)
+or `eo_tracking`, not in a UI. Use the [packet contract](../../docs/reference/protocols.md)
 to write a replacement console. Validate with
 `python -m unittest discover -s tests -p test_manual_console.py -v`
 and a live simulator check. See [example apps](../README.md) for process/port ownership.

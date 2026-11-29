@@ -48,11 +48,11 @@ required long-run timing tests. `--unpaced` bypasses both stages for capacity me
 
 Each stream has its own sequence; cameras/metadata carry capture simulation time,
 EOM2 preserves that time, and EOT1 FOV requests are stamped with simulation reception time.
-Their exact rules and restart/wrap behavior live in [protocols](reference/protocols.md).
+Their exact rules and restart/wrap behavior live in [protocols](../reference/protocols.md).
 A matched sidecar's FOV is read on the sender worker and can be newer than capture
 during slew/backlog; it is not a frozen capture-time optics snapshot. Local truth
 is also not an independently calibrated camera-latency or tracking-error score.
-[Record/check a run](how-to/validate-and-record-a-run.md) distinguishes these files
+[Record/check a run](../how-to/validate-and-record-a-run.md) distinguishes these files
 from wall pacing evidence. Compare host-monotonic values only within their clock
 domain; a simulation timestamp minus wall time is not an end-to-end latency.
 
@@ -75,4 +75,4 @@ spacing across another network or receiver.
 The validated full city scene passed the 120 s / 10 min / 30 min gates on the
 selected nightly, with zero missed deadlines, invalidations, emitter drops or
 stacked pairs. The 30-minute minimum 125 Hz kernel arrival interval was 7.018 ms.
-See [validation](validation.md) for measurements and runnable reproduction.
+See [validation](../contributing/validation.md) for measurements and runnable reproduction.

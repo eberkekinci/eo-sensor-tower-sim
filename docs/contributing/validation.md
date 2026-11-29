@@ -1,6 +1,6 @@
 # Validation
 
-Use an eligible Webots build from [runtime setup](runtime.md), fast mode,
+Use an eligible Webots build from [runtime setup](../getting-started/runtime-compatibility.md), fast mode,
 project-owned pacing and the complete scene/sensor load. Simulation timestamps
 and sequence numbers determine cadence; monotonic wall time measures pacing.
 The reference platform is Ubuntu 24.04 x86-64 with Python 3.12 and SUMO 1.18.0.
@@ -10,7 +10,7 @@ timing acceptance is certified on Ubuntu only; Windows runs are non-certifying.
 
 ## Build and automated checks
 
-From the source root after [installation](getting-started/installation.md):
+From the source root after [installation](../getting-started/installation.md):
 
 ```shell
 python scripts/configure.py --check
@@ -38,13 +38,13 @@ The first uses disposable Git fixtures to test strict export policy. The second
 reviews the actual checkout's tracked/non-ignored source and requires its own
 Git root; an archive needs no Git for ordinary work. A new local world should
 pass normal validation and still fail export until reviewed. Do not widen the
-built-in world list or ignore the failure to ship it. See [source packaging](release_manifest.md).
+built-in world list or ignore the failure to ship it. See [source packaging](source-packaging.md).
 
 ## Short integration runs
 
-Follow [record and check a run](how-to/validate-and-record-a-run.md) for a complete
+Follow [record and check a run](../how-to/validate-and-record-a-run.md) for a complete
 receiver/metadata/telemetry plus local truth recipe, artifact meanings and failure
-interpretation. [Command reference](reference/commands.md) lists options and exit
+interpretation. [Command reference](../reference/commands.md) lists options and exit
 semantics. The bare launches below exercise the rig; they do not themselves
 prove complete network reception.
 
@@ -93,14 +93,14 @@ gimbal telemetry port 5714 and Camera 1 metadata port 5601, so do not run the
 general monitor, a tracker or the operator station concurrently:
 
 ```shell
-python scripts/probe_moving_cars_control.py outputs/control_check/probe --timeout 50
+python tools/validation/probe_moving_cars_control.py outputs/control_check/probe --timeout 50
 python scripts/run_example.py moving_cars --headless --quit --duration 20 --output outputs/control_check/run
 ```
 
 After both exit:
 
 ```shell
-python scripts/score_moving_cars_control.py outputs/control_check/run outputs/control_check/probe
+python tools/validation/score_moving_cars_control.py outputs/control_check/run outputs/control_check/probe
 ```
 
 The probe sends EOM2 measurements of a constant off-centre synthetic pixel
@@ -141,7 +141,7 @@ python scripts/run_example.py moving_cars --headless --quit --duration 120 --out
 After both exit, score the combined evidence:
 
 ```shell
-python scripts/score_moving_cars_pacing.py outputs/paced_check/run
+python tools/validation/score_moving_cars_pacing.py outputs/paced_check/run
 ```
 
 Repeat with fresh output directories and durations 600/1800 seconds, receiver
@@ -177,7 +177,7 @@ Repeat those visual checks after geometry changes; documentation or packaging
 edits alone do not require another inspection.
 
 Raw captures, failed trials and implementation journals remain in the local
-development archive, outside the distributed source. Known limitations are summarized in [known limits](known_issues.md).
+development archive, outside the distributed source. Known limitations are summarized in [known limits](../reference/known-limits.md).
 
 ## Clean checkout and source release
 
@@ -189,14 +189,14 @@ copied build artifacts or user-defined environment variables. This checks source
 reproducibility on the recorded actual simulator. Setup eligibility follows the
 minimum-commit policy; timing measurements remain specific to each tested build.
 
-The [source packaging](release_manifest.md) workflow creates a separate review artifact;
+The [source packaging](source-packaging.md) workflow creates a separate review artifact;
 it is not a prerequisite for normal source validation.
 Before publication review the tree, features, omissions, license, codec coverage,
 example results, limitations, clean-checkout report and exact remote operation.
 
 ## Release review
 
-The [release checklist](contributing/release-validation.md) explains which earlier
+The [release checklist](release-validation.md) explains which earlier
 results still apply, what to record about versions and how to check the public
 guides on a separate graphics-capable machine. Clone/archive tests on the same
 host establish source reproducibility. If the separate walkthrough is unavailable,

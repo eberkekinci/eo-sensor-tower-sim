@@ -34,7 +34,7 @@ EVENT_SEND_ERROR: Final = "network_send_error"
 EVENT_STREAM_OPENED: Final = "network_stream_opened"
 
 #: Which cameras carry a commandable FOV. Camera 3 is fixed for a whole run
-#: (`docs/requirements.md` §2), so its metadata always reports the configured
+#: (`docs/reference/requirements.md` §2), so its metadata always reports the configured
 #: fixed value rather than a live one.
 COMMANDABLE_FOV_CAMERA_IDS: Final = (1, 2)
 
@@ -124,7 +124,7 @@ def _dispatch(protocol: proto.TelemetryProtocol, record: proto.TelemetryRecord,
             f"return an iterable of Datagram: return () to transmit nothing on "
             f"this stream, or super().encode(record) to keep the project's EOT1 "
             f"encoding for records this protocol does not handle. See "
-            f"docs/custom_protocol.md §2."
+            f"docs/how-to/custom-codecs.md §2."
         )
     sent = 0
     for datagram in datagrams:
@@ -272,7 +272,7 @@ class TelemetrySender(ConsumerBase):
 
 
 class GimbalStateSender(ConsumerBase):
-    'The reported gimbal state (`docs/requirements.md` §5.7).'
+    'The reported gimbal state (`docs/reference/requirements.md` §5.7).'
 
     def __init__(self, sender: DatagramSender, clock: RtpClock,
                  diagnostics: DiagnosticLog,

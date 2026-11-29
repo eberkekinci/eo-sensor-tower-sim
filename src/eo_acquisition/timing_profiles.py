@@ -37,14 +37,6 @@ class TimingProfile:
     def camera_rate_hz(self) -> float:
         return 1000.0 / self.camera_period_ms
 
-    @property
-    def imu_rate_hz(self) -> float:
-        return 1000.0 / self.imu_period_ms
-
-    @property
-    def lrf_rate_hz(self) -> float:
-        return 1000.0 / self.lrf_period_ms
-
 
 def _positive_int(mapping: Mapping[str, Any], key: str, context: str) -> int:
     value = mapping.get(key)

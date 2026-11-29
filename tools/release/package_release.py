@@ -43,7 +43,7 @@ def source_paths(root: Path) -> list[Path]:
                              check=True, capture_output=True, text=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as error:
         raise ValueError("Reviewed-source export requires a Git checkout at the source root. "
-                         "Normal archive setup/tests need no Git; see docs/release_manifest.md.") from error
+                         "Normal archive setup/tests need no Git; see docs/contributing/source-packaging.md.") from error
     if Path(top).resolve() != root.resolve():
         raise ValueError("Reviewed-source export requires its own Git checkout at the source root; "
                          "refusing to enumerate an ancestor repository.")

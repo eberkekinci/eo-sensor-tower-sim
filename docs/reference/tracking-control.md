@@ -288,7 +288,7 @@ leases/wheel limits/zoom speed; `gimbal.yaml` input envelopes/timeout/decay/limi
 motors; `network.yaml` endpoints/codecs/diagnostics/RTP identity; `pipeline.yaml`
 queues/workers/emitter. The app's `tracker.yaml` owns UI/appearance settings,
 endpoints and the app's gyro receive buffer; it has no gains, so it cannot tune
-the tower's track controller. [Configuration ownership](../configuration.md)
+the tower's track controller. [Configuration ownership](configuration.md)
 and [codec API](codec-api.md) link the rest without duplicating their definitions.
 
 ## 10. Diagnostics and runnable evidence

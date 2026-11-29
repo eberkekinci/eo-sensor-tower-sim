@@ -84,14 +84,14 @@ specific malformed/unsafe packets on purpose: correlate their diagnostics with
 the [measurement](../tutorials/measurement-control.md) demonstration
 phase, rather than calling them unexplained corruption. Capture every failed
 attempt separately. After a short interruption a run re-anchors its pacing and
-keeps streaming (see [paced output](../paced_output.md)); it stays invalidated,
+keeps streaming (see [paced output](../concepts/time-and-paced-output.md)); it stays invalidated,
 and a successful visual check does not turn that run into a timing pass.
 
 Use **simulation** timestamp differences and sequences for cadence, matching and
 measurement freshness. Kernel receive times measure local arrival; application
-wakeups can bunch. [Paced output](../paced_output.md) explains delivery stages.
+wakeups can bunch. [Paced output](../concepts/time-and-paced-output.md) explains delivery stages.
 For kernel-arrival scoring use the separate monitor recipe in
-[validation](../validation.md#capacity-and-paced-gates); it cannot share telemetry
+[validation](../contributing/validation.md#capacity-and-paced-gates); it cannot share telemetry
 ports with this receiver. Short smokes and GUI checks are not the scored
 120/600/1800-second or sustained-capacity gates.
 
@@ -100,6 +100,6 @@ For interruption, Space STOP/Q in an owned console if present, Ctrl+C in the
 receiver, then Ctrl+C in the launcher; preserve partial outputs and use `_02`
 paths for the retry. No config changes in this recipe need restoration.
 [First-run recovery](../getting-started/first-run.md#locate-results-retry-and-clean-up)
-and [troubleshooting](../troubleshooting.md) cover missing files/data or port owners.
+and [troubleshooting](troubleshoot.md) cover missing files/data or port owners.
 For ground-truth tracking error, record with `--debug-tracking` and analyse the run
 ([debug tracking](debug-tracking.md)).
