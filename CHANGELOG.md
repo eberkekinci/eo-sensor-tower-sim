@@ -6,6 +6,18 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- Repository tidy-up before publication. The documentation lives only in the
+  structured folders: the flat pages moved (requirements, known limits, licensing
+  and asset provenance to `docs/reference/`, time and paced output to
+  `docs/concepts/`, runtime compatibility to `docs/getting-started/`,
+  troubleshooting and example worlds to `docs/how-to/`, validation and source
+  packaging to `docs/contributing/`), and the redirect pages are gone. Each tool
+  has one entry point: world and asset tools in `scripts/`, validation and release
+  tools in `tools/` (`tools/release/package_release.py`,
+  `tools/validation/score_moving_cars_*.py`, `probe_moving_cars_control.py`).
+  The example tracker's measurement app is `example_apps/tracker/measurement_app.py`
+  and its window is titled "EO Tracker". Unused helpers were removed.
+
 - Swap test and analyser validation for the tracking debugger.
   `run_example.py --truth-stream` (implies `--debug-tracking`; off by default and
   never enabled by configuration alone) makes the scene Supervisor send each
@@ -204,5 +216,5 @@ The default remains 8 ms / 25 fps. The 50 fps profile remains EXPERIMENTAL after
 its failed long pacing gate. Tracker algorithms, physical/control/safety behavior
 and existing device/frame contracts are unchanged by this repository/doc work.
 Ground-truth tracking-error reporting is still deferred. See
-[known limits](docs/known_issues.md) and the
+[known limits](docs/reference/known-limits.md) and the
 [release checklist](docs/contributing/release-validation.md) for outstanding validation.

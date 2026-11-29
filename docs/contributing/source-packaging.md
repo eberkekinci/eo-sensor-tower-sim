@@ -5,7 +5,7 @@ configuration, native transport, launch/validation tools, three example worlds,
 a new-world template, tests, product documentation and legal/citation files.
 `release_allowlist.txt` is the reviewed path list. This is a **distributor**
 workflow, separate from normal install/build/test/run and local world authoring.
-To install or use an archive, follow [installation](getting-started/installation.md);
+To install or use an archive, follow [installation](../getting-started/installation.md);
 you do not need to initialize Git.
 
 ```text
@@ -47,12 +47,12 @@ implementation/milestone journals, transcripts, raw evidence, `results/`, logs,
 CSV/NPZ, screenshots, SDP files, PID/port files, build products, virtual
 environments, caches, editor settings, local simulator configuration and
 downloaded/generated Webots assets. These files stay in local storage; packaging
-does not delete them. [Known limits](known_issues.md) summarizes the measured
+does not delete them. [Known limits](../reference/known-limits.md) summarizes the measured
 limitations relevant to running the simulation.
 
 No simulator binaries or stock meshes/textures/PROTOs are redistributed. The
 animated aircraft is reconstructed locally from pinned source. See
-[asset provenance](asset_provenance.md) and [licensing](licensing.md).
+[asset provenance](../reference/asset-provenance.md) and [licensing](../reference/licensing.md).
 
 ## Build the review artifact
 
@@ -61,7 +61,7 @@ From the project root:
 ```shell
 python -m unittest discover -s tools/release/tests -v
 python tools/release/package_release.py --check
-python scripts/package_release.py --output outputs/release_review/source.tar.gz
+python tools/release/package_release.py --output outputs/release_review/source.tar.gz
 ```
 
 The packager requires a Git checkout rooted at this source directory; it refuses
@@ -85,12 +85,12 @@ allowlist. Its normal tests can pass while export fails. To distribute it,
 review its source, configuration, tests and provenance and explicitly add its
 named path to the distribution policy. Do not change the policy to `worlds/`
 or silently filter the unreviewed file. You can keep authoring local worlds
-without changing distribution policy. The [contribution checklist](../CONTRIBUTING.md)
+without changing distribution policy. The [contribution checklist](../../CONTRIBUTING.md)
 covers named paths, scenarios, provenance, tests and archive review.
 
 ## Publication review
 
-Follow the [release checklist](contributing/release-validation.md), including the
+Follow the [release checklist](release-validation.md), including the
 public-docs walkthrough on a separate machine, version and change reporting, and
 any unresolved checks. Creating an archive alone does not verify every workflow
 or publish a release.

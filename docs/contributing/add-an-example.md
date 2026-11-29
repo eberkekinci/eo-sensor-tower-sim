@@ -15,14 +15,14 @@ steps. They prepare a source archive for review; publishing comes afterward.
    Keep unique target IDs/DEFs and document deterministic paths and scene needs.
 2. Review every source/asset dependency and its notices. Add source revision,
    checksum, origin offsets/modifications and license terms to
-   [asset provenance](../asset_provenance.md) and NOTICE when applicable.
+   [asset provenance](../reference/asset-provenance.md) and NOTICE when applicable.
    Do not redistribute stock/generated/downloaded assets or simulator binaries.
 3. Add a named regression test for the contributed scenario, required DEFs,
    path hand checks, config/mirrors and dependencies. Existing
    tests/world_fixtures.py names the original three fixtures; **do not** make
    every unrelated local world conform to their geometry. Add to an appropriate
    named fixture set only when its shared assertions actually apply.
-4. Follow [validation](../validation.md): focused and full normal tests, both
+4. Follow [validation](validation.md): focused and full normal tests, both
    native suites, real full-sensor packets/metadata/cadence, truth and safety,
    bounded queues, warnings and shutdown. Geometry/mount/physics/timing changes
    invalidate affected evidence. Record exact runtime identity; short smokes
@@ -43,7 +43,7 @@ steps. They prepare a source archive for review; publishing comes afterward.
 ```shell
 python -m unittest discover -s tools/release/tests -v
 python tools/release/package_release.py --check
-python scripts/package_release.py --output outputs/contribution_review/source.tar.gz
+python tools/release/package_release.py --output outputs/contribution_review/source.tar.gz
 ```
 
 Require successful checks, then inspect the adjacent source.tar.gz.json: the
@@ -52,4 +52,4 @@ evidence/generated assets included. Extract into an unused directory and compare
 those bytes/digests with reviewed source. The packager refuses existing outputs;
 choose new names on retries. Main source/history need not be changed to perform
 this review copy. Publishing requires a separate maintainer decision; see
-[source packaging](../release_manifest.md).
+[source packaging](source-packaging.md).

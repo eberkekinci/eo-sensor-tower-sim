@@ -18,7 +18,7 @@ TARGET_ROOTS: Final = {"air_targets": "aircraft", "ground_targets": "ground_vehi
 
 #: Supported analytic motion modes. Adding one means adding a branch in
 #: `_position_at` and a validated parameter block in `_motion`; nothing else in
-#: the project needs to change. See docs/world_authoring.md.
+#: the project needs to change. See docs/tutorials/create-a-world.md.
 AIR_MOTION_MODES: Final = ("orbit", "linear_pass", "weave", "dive_run", "hover")
 GROUND_MOTION_MODES: Final = ("ground_shuttle",)
 MOTION_MODES: Final = AIR_MOTION_MODES + GROUND_MOTION_MODES

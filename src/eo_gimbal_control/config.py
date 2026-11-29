@@ -134,7 +134,7 @@ def _safety_config(section: Mapping[str, Any]) -> CommandSafetyConfig:
         raise ConfigError(
             f"{GIMBAL_FILE}: {path}.startup_zero must be true, got {startup_zero!r}. Zero "
             "commanded rate until the first valid movement command is a frozen requirement "
-            "(docs/requirements.md, Commands and safety)."
+            "(docs/reference/requirements.md, Commands and safety)."
         )
     return CommandSafetyConfig(timeout_s, profile, decay_time_s, True)
 
@@ -214,7 +214,7 @@ def build_control_config(gimbal: Mapping[str, Any]) -> GimbalControlConfig:
         raise ConfigError(
             f"{GIMBAL_FILE}: gimbal.queues.command_latest_only must be true, got {latest_only!r}. "
             "Incoming commands are latest-valid-command-wins with no backlog replay "
-            "(docs/requirements.md §5.2)."
+            "(docs/reference/requirements.md §5.2)."
         )
     return GimbalControlConfig(
         pan_limits=pan,

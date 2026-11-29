@@ -1,7 +1,7 @@
 # Agent guide: new world
 
-Read [project rules](project.md), [requirements](../requirements.md),
-[frames](../frames.md), and [world authoring](../world_authoring.md).
+Read [project rules](project.md), [requirements](../reference/requirements.md),
+[frames](../reference/frames-and-units.md), and [world authoring](../tutorials/create-a-world.md).
 Use `scripts/scaffold_world.py`; keep the common tower and Supervisor. Define
 deterministic targets in `config/scenarios/NAME.yaml`, preserve device names and timing,
 and avoid scenario-specific copies of shared controllers. Add truth through the

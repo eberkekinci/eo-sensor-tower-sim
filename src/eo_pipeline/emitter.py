@@ -338,7 +338,7 @@ class PacedEmitter:
 def build_emitter_config(
     document: Mapping[str, Any], step_period_ns: int
 ) -> EmitterConfig:
-    'Validate `pipeline.emitter`, failing with actionable messages (docs/requirements.md).'
+    'Validate `pipeline.emitter`, failing with actionable messages (docs/reference/requirements.md).'
     try:
         section = document["pipeline"]["emitter"]
     except (KeyError, TypeError) as error:

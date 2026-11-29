@@ -1,4 +1,4 @@
-"""Compatibility entry point; implementation: eo_cli.configure."""
+"""Entry point; implementation: eo_cli.configure."""
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[1]

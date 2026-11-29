@@ -164,9 +164,9 @@ def _camera_config(name: str, section: Mapping[str, Any], step_ms: int) -> Camer
     if (width, height) != dt.FROZEN_CAMERA_RESOLUTION_PX:
         raise ConfigError(
             f"{SENSORS_FILE}: {path}.resolution is {width}x{height}, but the frozen baseline "
-            f"(docs/requirements.md §2) is "
+            f"(docs/reference/requirements.md §2) is "
             f"{dt.FROZEN_CAMERA_RESOLUTION_PX[0]}x{dt.FROZEN_CAMERA_RESOLUTION_PX[1]}. "
-            "Update docs/requirements.md before changing it."
+            "Update docs/reference/requirements.md before changing it."
         )
 
     output = str(require_key(section, "output", SENSORS_FILE, path))
@@ -412,7 +412,7 @@ def build_config(sensors: Mapping[str, Any], gimbal: Mapping[str, Any],
     if cameras[dt.STREAM_CAM3].fov_commandable:
         raise ConfigError(
             f"{SENSORS_FILE}: cameras.{dt.STREAM_CAM3}.fov_commandable must be false; Camera 3 FOV "
-            "is fixed during a run (docs/requirements.md §2)."
+            "is fixed during a run (docs/reference/requirements.md §2)."
         )
 
     imus = require_key(sensors, "imus", SENSORS_FILE)

@@ -70,14 +70,17 @@ class ProjectLayoutTests(unittest.TestCase):
 
     def test_public_commands_work_outside_checkout_without_pythonpath(self):
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")}
-        for script in ("check_world_assets", "check_scenario_run", "preflight", "configure", "build", "run_example", "manual_console", "eo_net_monitor",
-                       "eo_net_command_client", "scaffold_world", "run_example_tracker", "run_operator_station",
-                       "analyze_tracking",
-                       "package_release", "compute_viewpoint", "generate_timing_profile_world",
-                       "build_animated_mavic", "probe_moving_cars_control",
-                       "score_moving_cars_control", "score_moving_cars_pacing"):
+        scripts = [f"scripts/{name}.py" for name in (
+            "check_world_assets", "check_scenario_run", "preflight", "configure", "build", "run_example",
+            "manual_console", "eo_net_monitor", "eo_net_command_client", "scaffold_world",
+            "run_example_tracker", "run_operator_station", "analyze_tracking", "run_oracle_tracker",
+            "compute_viewpoint", "generate_timing_profile_world", "build_animated_mavic")]
+        scripts += ["tools/release/package_release.py", "tools/validation/probe_moving_cars_control.py",
+                    "tools/validation/score_moving_cars_control.py", "tools/validation/score_moving_cars_pacing.py",
+                    "tools/validation/validate_tracking_debugger.py"]
+        for script in scripts:
             with self.subTest(script=script):
-                result = subprocess.run([sys.executable, str(ROOT / "scripts" / (script + ".py")), "--help"],
+                result = subprocess.run([sys.executable, str(ROOT / script), "--help"],
                                         cwd=tempfile.gettempdir(), env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("usage:", result.stdout)

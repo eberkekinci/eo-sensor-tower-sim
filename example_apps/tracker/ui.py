@@ -28,7 +28,7 @@ class TrackerUi:
         self.algorithm = config.tracker_type.upper()
         self.status = "MANUAL"
         self.gyro_enabled = config.gyro_initial_enabled
-        self.window = "EO Tracker 10.5A"
+        self.window = "EO Tracker"
         self.needs_redraw = True
         cv2.namedWindow(self.window, cv2.WINDOW_GUI_NORMAL)
 

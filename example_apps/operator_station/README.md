@@ -139,7 +139,7 @@ camera 1's centred box, so the station tracks scenery.
 ([debug tracking](../../docs/how-to/debug-tracking.md#real-run-smoke)).
 
 `app.py` wires the loop, `station.py` maps keys and records events, `session.py`
-is the measurement loop of `tracker/session13_app.py` as an object, `keys.py`
+is the measurement loop of `tracker/measurement_app.py` as an object, `keys.py`
 holds the key map, `telemetry_receiver.py` decodes LRF and geometry with the
 configured codec on their own threads, `laser.py` projects the laser from the
 frame tree and `symbology.py` draws the window. Receivers, the OpenCV

@@ -62,10 +62,6 @@ class PeriodicProducer:
         """Number of samples emitted so far; also the next sequence number."""
         return self._seq
 
-    @property
-    def last_sim_time_s(self) -> float | None:
-        return self._last_sim_time_s
-
     def is_due(self, now_s: float) -> bool:
         return now_s >= self._next_due_s - self._tolerance_s
 
@@ -163,10 +159,6 @@ class CameraProducer(PeriodicProducer):
         return RgbFrame(
             meta=meta, width_px=self.width_px, height_px=self.height_px, data=bytes(buffer),
         )
-
-    @property
-    def last_crc32(self) -> int | None:
-        return self._last_crc32
 
 
 class FullImuProducer(PeriodicProducer):

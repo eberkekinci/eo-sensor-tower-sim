@@ -46,7 +46,7 @@ the validation matrix (`tools/validation/validate_tracking_debugger.py`; 15 of
 steady-tracking resets. The series is complete: the owner checked it and merged
 it into `main` on 2026-11-27 (PR #3, merge commit 73c4089; the branch is
 deleted). No next session is selected. Read [project rules](project.md),
-[requirements](../requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
+[requirements](../reference/requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 
 Repository/documentation milestones M1–M5 are closed and passed. M6 local work
@@ -82,7 +82,7 @@ PC with a per-user R2025a nightly (UCRT64 layout) and Python 3.14 completed
 setup, native build, tests, paced `single_drone`/`multi_drone` runs with
 complete received streams, and interactive console and tracker checks. The
 city runs below real time on that PC, and Ctrl+C shutdown is still unverified;
-see [known limits](../known_issues.md). Its run outputs stay in that PC's ignored
+see [known limits](../reference/known-limits.md). Its run outputs stay in that PC's ignored
 `outputs/win_*` directories.
 
 Publishing requires a separate instruction. Do not initialize another repository,

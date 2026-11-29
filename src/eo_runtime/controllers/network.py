@@ -166,7 +166,7 @@ class SensorNetworkController(Robot):
 
         verify_enum_coverage()
 
-        # The protocol seam (docs/custom_protocol.md). Loaded here, at startup,
+        # The protocol seam (docs/how-to/custom-codecs.md). Loaded here, at startup,
         # so a misnamed or unimportable protocol fails with its configuration key
         # named, rather than as a send error thirty seconds into a run.
         # The environment overrides exist so a protocol can be exercised without

@@ -32,6 +32,8 @@ class ValidationBoundaryTests(unittest.TestCase):
             shutil.copy2(ROOT / "external/udp_rtp/USAGE.md", root / "external/udp_rtp/USAGE.md")
             (root / "third_party/echarts").mkdir(parents=True)   # the tracking report docs link here
             shutil.copy2(ROOT / "third_party/echarts/README.md", root / "third_party/echarts/README.md")
+            (root / "tools/release").mkdir(parents=True)   # the source exporter is a required public file
+            shutil.copy2(ROOT / "tools/release/package_release.py", root / "tools/release/package_release.py")
             (root / "tests").mkdir()
             shutil.copy2(ROOT / "tests/test_release_package.py", root / "tests/test_release_package.py")
             for scaffold in (False, True):

@@ -416,10 +416,3 @@ def rays_from_angles(ax: np.ndarray, ay: np.ndarray) -> np.ndarray:
 
 def focal_px(width_px: int, fov_rad: np.ndarray | float) -> np.ndarray:
     return width_px / (2 * np.tan(np.asarray(fov_rad) / 2))
-
-
-def project_px(d: np.ndarray, focal: np.ndarray, width: int, height: int,
-               principal: tuple[float, float] | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """Pixel coordinates (index convention: pixel i's centre at i) of camera-axis points."""
-    cx, cy = principal if principal is not None else ((width - 1) / 2, (height - 1) / 2)
-    return cx + focal * (-d[:, 1] / d[:, 0]), cy + focal * (-d[:, 2] / d[:, 0])

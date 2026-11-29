@@ -14,7 +14,7 @@ protection and physics.
 | [Operator station](operator_station/README.md) | The console and the measurement tracker in one process: terminal commands/status with the LRF range, one video window with symbology and a laser mark from the published sensor geometry, a run timeline | `python -m pip install -e ".[tracker]"` |
 
 Run commands from the checkout with its Python 3.12 `.venv`. Configure Webots
-and build the bridge as described in [quick start](../docs/quick_start.md).
+and build the bridge as described in [quick start](../docs/getting-started/installation.md).
 All apps share this single editable installation. NumPy/PyYAML are pinned in
 the root requirements file; OpenCV has one optional pin in the tracker directory.
 
@@ -42,7 +42,7 @@ timestamp, and retain embedded simulation timestamps/sequences. Send EOM2
 measurements (and EOT1 FOV requests) for the tower's track controller, or OP1 for
 manual requests; trackers never command motor rates. Python clients may reuse
 `eo_tracking.producer.MeasurementProducer`; other languages implement the same wire contract. No Webots controller import
-is needed. Start with [tracker integration](../docs/tracker_integration.md),
-[packet contract](../docs/interface_contract.md), [architecture](../docs/architecture.md)
+is needed. Start with [tracker integration](../docs/tutorials/build-a-control-client.md),
+[packet contract](../docs/reference/protocols.md), [architecture](../docs/concepts/architecture.md)
 and [shared tracking reference](../docs/reference/tracking-control.md).
 See the [client tutorial](../docs/tutorials/build-a-control-client.md) and [focused snippets](../examples/README.md) for complete socket/safety demonstrations.

@@ -33,7 +33,7 @@ def verify_webots(home: Path) -> dict:
     identity = home / "resources/commit.txt"
     executable = host.webots_executable(home)
     if not executable.is_file() or not identity.is_file():
-        raise ValueError(f"Missing Webots under {home}; see docs/runtime.md.")
+        raise ValueError(f"Missing Webots under {home}; see docs/getting-started/runtime-compatibility.md.")
     if host.is_windows():
         # The Windows installer does not put Webots on PATH; launch the
         # verified executable by absolute path instead.

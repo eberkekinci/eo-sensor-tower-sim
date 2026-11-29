@@ -1,4 +1,4 @@
-"""Compatibility entry point; implementation: eo_runtime.world_generation."""
+"""Entry point; implementation: eo_runtime.world_generation."""
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[1]

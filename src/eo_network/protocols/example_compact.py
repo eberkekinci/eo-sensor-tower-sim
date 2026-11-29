@@ -27,7 +27,7 @@ than arbitrary variation.
 
 **No timestamp.** Many device protocols carry only a counter, and this one shows
 that such a format is expressible. The cost is real and falls on the consumer:
-`docs/interface_contract.md` §1 measures how wrong arrival-time-derived rates can
+`docs/reference/protocols.md` §1 measures how wrong arrival-time-derived rates can
 be, and a consumer of this protocol has no way to recover the true sample time.
 If your format has room for a timestamp, carry `record.sim_time_ns`.
 

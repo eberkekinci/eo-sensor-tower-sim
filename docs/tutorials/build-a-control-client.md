@@ -9,6 +9,19 @@ MOVE, CENTER and STOP on the tracker port.
 They use the base editable installation and native transport, so no appearance
 library is needed for the synthetic examples.
 
+To relate sensors to each other, for example where the laser lands in an image,
+read the **sensor_geometry** stream ([protocol](../reference/protocols.md#sensor-geometry))
+rather than copying mounts: it is the frame tree the simulator runs, so a client
+adapts when the tower changes. Decode telemetry with the protocol named in
+`network.protocol`, so a custom layout reaches the client too
+([codec API](../reference/codec-api.md)); the
+[operator station](../../example_apps/operator_station/README.md) does both. The
+[manual console](../../example_apps/manual_control/README.md) and the
+[optional OpenCV tracker](example-tracker.md) are separate external examples:
+replace either without importing Webots controller code or reading simulator
+truth. To check a tracker against truth offline, record with `--debug-tracking`
+and run the [tracking analyser](../how-to/debug-tracking.md).
+
 The copyable sources are [receive_streams.py](../../examples/receive_streams.py),
 [control_client.py](../../examples/control_client.py) and their small
 [client_common.py](../../examples/client_common.py) helpers. Run from the source

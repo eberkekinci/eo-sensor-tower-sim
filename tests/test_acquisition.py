@@ -598,7 +598,7 @@ class DeviceTableTest(unittest.TestCase):
     def test_every_frozen_requirement_device_is_present_exactly_once(self) -> None:
         names = [entry.name for entry in dt.DEVICES]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 14)   # docs/requirements.md §4
+        self.assertEqual(len(names), 14)   # docs/reference/requirements.md §4
 
     def test_stream_membership(self) -> None:
         self.assertEqual([entry.name for entry in dt.devices_for_stream(dt.STREAM_PAN_TILT)],

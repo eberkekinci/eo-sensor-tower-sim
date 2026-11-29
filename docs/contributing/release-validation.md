@@ -1,8 +1,8 @@
 # Review a source candidate for release
 
 Use this checklist when preparing a source release. The
-[validation guide](../validation.md) covers tests and timing limits;
-[source packaging](../release_manifest.md) explains file review, exclusions and
+[validation guide](validation.md) covers tests and timing limits;
+[source packaging](source-packaging.md) explains file review, exclusions and
 archive creation. A successful build or archive is only part of the review.
 Include failed checks and anything still unverified in the report.
 
@@ -59,7 +59,7 @@ forms of verification.
 | Journey / public entry | Required independent observations |
 |---|---|
 | [Installation](../getting-started/installation.md) | Clone and Git-free archive, each own editable setup/configure/generated assets/native build/tests, no manual exports; disclose system/runtime/cache reuse |
-| [First run](../getting-started/first-run.md), [worlds](../examples.md), [manual app](../../example_apps/manual_control/README.md) | All three worlds, live manual status/nudges/center/STOP, console reconnect, pause/quit/clean shutdown and output discovery |
+| [First run](../getting-started/first-run.md), [worlds](../how-to/select-and-customize-scenes.md), [manual app](../../example_apps/manual_control/README.md) | All three worlds, live manual status/nudges/center/STOP, console reconnect, pause/quit/clean shutdown and output discovery |
 | [Receive](../tutorials/receive-streams.md) | Complete three-camera frames with matched metadata, all telemetry decoders, exact embedded cadence/sequences, no loss/drop/error, clean bounded shutdown |
 | [Measurements](../tutorials/measurement-control.md) | Measurement input and tracker FOV requests, correct authority, deliberate refusals, clear/loss, timeout/decay, STOP barrier, explicit resume, final Manual/zero demands/wheels |
 | [Config](../how-to/change-configuration.md), [codec](../how-to/custom-codecs.md) | Applied setting vs mirror/declaration, actual custom peers/default fallbacks, safety and exact restoration with baseline recheck |
@@ -103,7 +103,7 @@ optional OpenCV pin in its tracker requirements file.
 ## Final review and decision
 
 Create one clearly identified **local** source candidate using
-[source packaging](../release_manifest.md#build-the-review-artifact). Inspect
+[source packaging](source-packaging.md#build-the-review-artifact). Inspect
 archive bytes as well as policy: safe regular-file paths, exact inventory/digests/
 modes, only named worlds, legal/citation/provenance content, resolving links and
 reviewed new files. Confirm no stock/generated assets, binaries/builds, captures,

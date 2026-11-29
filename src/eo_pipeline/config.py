@@ -127,7 +127,7 @@ def build_pipeline_config(document: Mapping[str, Any]) -> PipelineConfig:
         raise PipelineConfigError(
             "pipeline.commands.latest_valid_only must be true. Queuing incoming commands "
             "would replay a stale backlog after a stall, contradicting the "
-            "latest-valid-command-wins rule (docs/requirements.md §5.6)."
+            "latest-valid-command-wins rule (docs/reference/requirements.md §5.6)."
         )
 
     workers = _require(root, "workers", "pipeline")

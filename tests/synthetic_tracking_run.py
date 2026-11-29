@@ -1,7 +1,7 @@
 """Synthetic --debug-tracking runs for the analyser tests (written at test time).
 
 `build_run(directory, Faults(...))` simulates a tracking run and writes a run
-directory in session 03's formats with the real writers: ground_truth.csv
+directory in the recorder's formats with the real writers: ground_truth.csv
 through eo_debug.ground_truth and RecordLog, truth_targets.json through
 eo_debug.target_extent, the tower files through RecordLog with the tower
 recorder's own columns and format specs, run.json with the tower's identity

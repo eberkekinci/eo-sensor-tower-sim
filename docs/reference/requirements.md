@@ -16,7 +16,7 @@ metadata and console identity report the actual installed build. A compatible
 later build is expected to work; published timing measurements remain tied to
 the recorded tested build and must not be presented as measurements of another
 binary. Repeat affected local validation after changing installations. See
-[runtime setup](runtime.md).
+[runtime setup](../getting-started/runtime-compatibility.md).
 
 The product is a test rig for external trackers. Developing or improving
 appearance-tracking algorithms, autonomous target selection, camera handover,
@@ -40,7 +40,7 @@ Webots CI job or a Windows workstation confirms them.
 ### Example applications
 
 The manual console and optional OpenCV tracker live in example_apps/manual_control/
-and example_apps/tracker/; the owner-approved operator station in
+and example_apps/tracker/; the operator station in
 example_apps/operator_station/ combines them without changing the tracker. Both are external clients that demonstrate the public
 interfaces and can be replaced with your own applications. OpenCV is optional;
 the base simulator and manual console do not require it. The tracker's appearance
@@ -88,7 +88,7 @@ joints; the vehicle IMU remains rigid to the vehicle. config/gimbal.yaml and
 config/sensors.yaml own the tower structure: the launcher writes it into the run's
 world, the scene Supervisor refuses a world that differs, and the simulator
 publishes the frame tree on sensor_geometry so clients never hard-code mounts. Preserve the device names
-in `src/eo_acquisition/device_table.py` and [frame definitions](frames.md).
+in `src/eo_acquisition/device_table.py` and [frame definitions](frames-and-units.md).
 
 Operator pan is continuous and telemetry is unwrapped. Tilt remains ±60°.
 Center takes the shortest route to an equivalent vehicle-forward heading.
@@ -125,7 +125,7 @@ latency, then independent sender workers. At the default step the batch floor
 is 6 ms and the sender floor is 7 ms. Unpaced capacity measurement bypasses
 both pacing stages. The simulation loop must not wait on conversion, logging,
 encoding, networking or consumers; workers must release the GIL during heavy
-work. See [paced output](paced_output.md).
+work. See [paced output](../concepts/time-and-paced-output.md).
 
 Measure sensor cadence from observed simulation timestamps and sequences.
 Capacity must reach RTF ≥1.0 separately from scored paced fidelity. Acceptance
@@ -162,10 +162,10 @@ capture-time optics. Ground-truth tracking-error reporting is offline:
 `--debug-tracking` records truth, tracker packets, frame FOVs and per-step
 controller data without affecting the control path, and
 `scripts/analyze_tracking.py` checks each link of the loop against truth and
-writes a self-contained HTML report ([debug tracking](how-to/debug-tracking.md)).
+writes a self-contained HTML report ([debug tracking](../how-to/debug-tracking.md)).
 The only live consumer of truth is the debug oracle tracker: `--truth-stream`
 (off by default, never enabled by configuration alone) makes the scene
 Supervisor send its truth rows on a separate debug port from a worker thread.
 The tower never opens, receives or reads that stream; the oracle reaches the
 tower only as a tracker does, with measurements through validation, authority
-and the safety layer ([scene truth](reference/protocols.md#scene-truth-debug-only)).
+and the safety layer ([scene truth](protocols.md#scene-truth-debug-only)).

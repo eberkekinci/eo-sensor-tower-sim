@@ -38,7 +38,7 @@ from .config import (
 
 
 class SafetyState(str, Enum):
-    """Reported safety state (`docs/requirements.md` §5.7).
+    """Reported safety state (`docs/reference/requirements.md` §5.7).
 
     `timed_out` is an addition to the enum sketched in §5.7, which lists its
     values as examples. Separating "still decaying" from "decay finished, rate
@@ -55,7 +55,7 @@ class SafetyState(str, Enum):
 
 
 class LimitState(str, Enum):
-    """Per-axis limit state (`docs/requirements.md` §5.7)."""
+    """Per-axis limit state (`docs/reference/requirements.md` §5.7)."""
 
     OK = "ok"
     APPROACH_MIN = "approach_min"
@@ -66,7 +66,7 @@ class LimitState(str, Enum):
 
 @dataclass(frozen=True)
 class GimbalStateReport:
-    """One reported gimbal state (`docs/requirements.md` §5.7)."""
+    """One reported gimbal state (`docs/reference/requirements.md` §5.7)."""
 
     sim_timestamp: float
     pan_position_rad: float
@@ -501,7 +501,7 @@ class GimbalCommandController:
         return self._commanded
 
     def report(self) -> GimbalStateReport:
-        """The current gimbal state (`docs/requirements.md` §5.7)."""
+        """The current gimbal state (`docs/reference/requirements.md` §5.7)."""
         return GimbalStateReport(
             sim_timestamp=self._now_s,
             pan_position_rad=self._position[0],

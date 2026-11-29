@@ -98,7 +98,7 @@ def verify_enum_coverage() -> None:
             + ". Add them to LIMIT_STATE_CODES / SAFETY_STATE_CODES in "
               "src/eo_network/protocols/eot1.py with NEW code values (never "
               "reuse or renumber an existing one) and record the change in "
-              "docs/interface_contract.md §6.5."
+              "docs/reference/protocols.md §6.5."
         )
 
 
@@ -118,7 +118,7 @@ class Eot1TelemetryProtocol(TelemetryProtocolBase):
     """Encode every published record as one EOT1 datagram on its own stream."""
 
     def describe(self) -> str:
-        return "EOT1 v1, big-endian, 32-byte header, CRC32 (docs/interface_contract.md §6)"
+        return "EOT1 v1, big-endian, 32-byte header, CRC32 (docs/reference/protocols.md §6)"
 
     def encode(self, record: TelemetryRecord) -> Iterable[Datagram]:
         if record.kind == KIND_SCENE_TRUTH:

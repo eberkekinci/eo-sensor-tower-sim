@@ -1,6 +1,6 @@
 """The measurement tracker's EOM2 loop as an object the station's main loop can drive.
 
-The semantics are those of `tracker/session13_app.py`, which keeps its loop in
+The semantics are those of `tracker/measurement_app.py`, which keeps its loop in
 one function and so cannot be imported:
 
 * every matched selected-camera frame produces one EOM2 measurement;

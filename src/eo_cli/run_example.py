@@ -26,15 +26,6 @@ from eo_scenarios.moving_cars import apply_pedestrians, load_pedestrians
 #: Windows: how long to keep copying piped simulator output after Webots exits.
 LOG_DRAIN_TIMEOUT_S = 10.0
 
-def require_free_ports():
-    network=yaml.safe_load((ROOT/'config/network.yaml').read_text(encoding='utf-8'))['network']
-    op=json.loads((ROOT/'config/operator.json').read_text(encoding='utf-8'))
-    endpoints=[(op['bind_host'],op['port'])]
-    command=network['inbound']['command_channel']
-    endpoints.append((command['bind_host'],command['port']))
-    from eo_runtime.preflight import require_free_endpoints
-    require_free_endpoints(endpoints)
-
 def load_traffic_settings(scenario: Path, world_source: Path, basic_step_ms: int) -> dict[str, int]:
     """Validate the SUMO settings against the fixed, contiguous model pool."""
     document = yaml.safe_load(scenario.read_text(encoding='utf-8'))
@@ -180,7 +171,7 @@ def main():
         out=(a.output or ROOT/'outputs'/f'{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{a.example}_{uuid.uuid4().hex[:8]}').resolve()
         out.mkdir(parents=True,exist_ok=False)
     except (ValueError,OSError,RuntimeError,KeyError,TypeError,yaml.YAMLError,subprocess.SubprocessError) as error:p.exit(2,"Run preflight failed: "+str(error)+'\n')
-    if a.timing_profile=='camera_50fps':print('EXPERIMENTAL 50 fps: known issue HIGH-RATE-001; see docs/known_issues.md.',flush=True)
+    if a.timing_profile=='camera_50fps':print('EXPERIMENTAL 50 fps: known issue HIGH-RATE-001; see docs/reference/known-limits.md.',flush=True)
     env={k:v for k,v in os.environ.items() if k not in ('WEBOTS_HOME','SUMO_HOME') and not k.startswith(('EO_','WEBOTS_HOME_'))}
     env.update({'EO_SCENE_RESULTS_DIR':str(out),'EO_NETWORK_DURATION_S':str(a.duration),
                 'EO_MANUAL_DURATION_S':str(a.duration),'EO_SCENE_DURATION_S':str(a.duration),

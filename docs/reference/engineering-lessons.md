@@ -4,8 +4,8 @@ These notes explain decisions that are easy to undo accidentally. The examples
 come from development measurements on the original workstation and historical
 Webots builds. Their numbers describe those runs; they are not acceptance
 results for a different build, machine or scene. Current behavior and policy are
-specified in [requirements](../requirements.md), [runtime compatibility](../runtime.md)
-and [paced output](../paced_output.md).
+specified in [requirements](requirements.md), [runtime compatibility](../getting-started/runtime-compatibility.md)
+and [paced output](../concepts/time-and-paced-output.md).
 
 ## Rendering, clocks and delivery
 
@@ -46,7 +46,7 @@ accumulate overshoot. Large interruptions invalidate a scored run; they do not
 justify a catch-up burst or relaxed acceptance limits. After an interruption the
 already-invalidated run may re-anchor its epoch at the late release and continue
 (bounded by a recovery allowance), so clients keep receiving data; the epoch is
-immutable for every run that can still pass. See [validation](../validation.md)
+immutable for every run that can still pass. See [validation](../contributing/validation.md)
 for the separate capacity and 120/600/1800-second paced gates.
 
 ## Geometry needs a real view

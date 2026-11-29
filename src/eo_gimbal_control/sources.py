@@ -305,7 +305,7 @@ def parse_command_line(line: str, now_s: float) -> Command:
     The sender's `seq` is honoured verbatim -- that is the point of the tool:
     a replayed or out-of-order sequence number must be refused by the safety
     layer, not silently repaired here. The *timestamp*, however, is always the
-    controller's reception time (`docs/requirements.md` §5.1).
+    controller's reception time (`docs/reference/requirements.md` §5.1).
     """
     parts = line.split()
     if not parts:

@@ -4,8 +4,8 @@ EO Sensor Tower Simulation is copyright 2026 Ekin Berk Ekinci and licensed under
 Apache-2.0. This includes the project's udp_rtp implementation, which was developed
 with LLM assistance. No third-party implementation source is known to have been
 copied into udp_rtp. RTP and RFC 4175 are the standards it implements; their
-specifications are not bundled with the code. See [LICENSE](../LICENSE) and
-[NOTICE](../NOTICE).
+specifications are not bundled with the code. See [LICENSE](../../LICENSE) and
+[NOTICE](../../NOTICE).
 
 ## Webots and model assets
 
@@ -23,7 +23,7 @@ license and the notice describing the modifications.
 The adapted worlds/moving_cars.wbt contains the numeric scene layout and asset
 references from Webots projects/vehicles/worlds/city.wbt at commit
 177f893596c338bec88095ecf6c513e3847b19f1. Its header records the source and project
-changes. [Asset provenance](asset_provenance.md) lists the model notices and
+changes. [Asset provenance](asset-provenance.md) lists the model notices and
 source hashes. The full asset-license URL was unavailable during that review;
 check the original asset terms before redistributing any stock model files.
 
@@ -40,7 +40,7 @@ The offline tracking report (`scripts/analyze_tracking.py` writes `report.html`)
 inlines Apache ECharts 6.1.0 from `third_party/echarts/echarts.min.js`. ECharts
 is Apache-2.0, copyright The Apache Software Foundation; it embeds parts of d3.js
 under BSD-3-Clause. The upstream `LICENSE`, `NOTICE` and `LICENSE-d3` are kept
-next to it, the root [NOTICE](../NOTICE) repeats the ECharts notice, and
+next to it, the root [NOTICE](../../NOTICE) repeats the ECharts notice, and
 `third_party/echarts/README.md` records the npm source, its sha512 integrity and
 the file hashes (checked by a test). A generated report contains the ECharts code
 and so carries the same terms.
@@ -49,7 +49,7 @@ and so carries the same terms.
 
 If you use this software in a paper, please cite Ekin Berk Ekinci,
 *EO Sensor Tower Simulation*, and include the version, commit or source archive
-SHA-256 you used. [CITATION.cff](../CITATION.cff) provides the citation metadata.
+SHA-256 you used. [CITATION.cff](../../CITATION.cff) provides the citation metadata.
 Citation is appreciated, but is not an additional license condition. No DOI or
 published release is currently listed.
 

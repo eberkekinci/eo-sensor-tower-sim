@@ -39,7 +39,7 @@ class ImuValues:
     `roll_pitch_yaw_rad` is absolute orientation from the InertialUnit;
     `angular_rate_rad_s` is the rate gyro; `linear_acceleration_m_s2` includes
     gravity, as the Webots Accelerometer reports it. Axes are the device frame
-    documented in `docs/frames.md`; a protocol that needs a different axis or
+    documented in `docs/reference/frames-and-units.md`; a protocol that needs a different axis or
     sign convention performs that mapping itself.
     """
 
@@ -53,7 +53,7 @@ class EncoderValues:
     """Pan and tilt joint feedback, radians, measured from the configured zeros.
 
     Pan zero is along vehicle forward and tilt zero is horizontal
-    (`docs/frames.md`); positive senses are the joint axis senses recorded there.
+    (`docs/reference/frames-and-units.md`); positive senses are the joint axis senses recorded there.
     """
 
     pan_rad: float
@@ -75,7 +75,7 @@ class LrfValues:
 
 @dataclass(frozen=True)
 class GimbalStateValues:
-    """The reported gimbal state (`docs/interface_contract.md`).
+    """The reported gimbal state (`docs/reference/protocols.md`).
 
     The three optional fields are `None` when the controller could not compute
     them, which is distinct from a computed zero. A protocol with no way to
@@ -133,7 +133,7 @@ class GeometryFrameValues:
     quaternion, x/y/z/w). `joint_axis` is None for a fixed mount; for a revolute
     joint it is the unit axis, in the frame's own axes, about which the joint
     angle of the same name (`pan`, `tilt` on the pan/tilt stream) is applied
-    after the static transform. Frame names and axes follow `docs/frames.md`.
+    after the static transform. Frame names and axes follow `docs/reference/frames-and-units.md`.
     """
 
     name: str
@@ -216,7 +216,7 @@ class TelemetryRecord:
 
     `sim_time_ns` is integer nanoseconds of Webots simulation time and is the
     authoritative clock for every sample in this project
-    (`docs/interface_contract.md` §1). A protocol whose format has no timestamp
+    (`docs/reference/protocols.md` §1). A protocol whose format has no timestamp
     field is legal — real hardware protocols frequently have none — but be aware
     that its consumers then have only `seq` to detect loss, and nothing at all
     with which to recover true sample timing. `rtp_timestamp` is the same instant
@@ -271,7 +271,7 @@ class CommandRequest:
       not renumber or repair it here.
     - `pan_rate_rad_s`, `tilt_rate_rad_s` — commanded rates, read only for
       `move`. Velocity commands are the primary interface
-      (`docs/requirements.md`).
+      (`docs/reference/requirements.md`).
     - `camera_id`, `fov_rad` — read only for `fov`.
 
     Out-of-range values are legal to return: the safety layer refuses them with a
@@ -280,7 +280,7 @@ class CommandRequest:
     The command's *timestamp* is deliberately not a field. The controller stamps
     every command with its own reception time in simulation time, so a sender
     with a wrong clock cannot inject a command that appears fresher than it is
-    (`docs/requirements.md`).
+    (`docs/reference/requirements.md`).
     """
 
     kind: str

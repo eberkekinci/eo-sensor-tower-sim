@@ -29,7 +29,7 @@ Acquisition crosses bounded queues before conversion/encoding/network work.
 `native/eo_net_bridge` release the GIL and delegate RFC 4175 to `external/udp_rtp`.
 Camera queues drop oldest; movement requests use latest-valid-command-wins.
 The default paced emitter owns scheduled releases, not acquisition timestamps.
-See [time and delivery](../paced_output.md).
+See [time and delivery](time-and-paced-output.md).
 
 Both [example apps](../../example_apps/README.md) are separate external clients.
 The appearance tracker sends captured-frame EOM2 measurements to shared tower
@@ -48,5 +48,5 @@ Default codecs retain their module paths. Legacy custom modules under
 should be installed packages under `src/` with `__init__.py`.
 
 See [shared tracking contract](../reference/tracking-control.md),
-[configuration](../configuration.md), [packet interfaces](../interface_contract.md)
-and [runtime compatibility](../runtime.md). Use the [integration tutorials](../tutorials/build-a-control-client.md) for complete live workflows.
+[configuration](../reference/configuration.md), [packet interfaces](../reference/protocols.md)
+and [runtime compatibility](../getting-started/runtime-compatibility.md). Use the [integration tutorials](../tutorials/build-a-control-client.md) for complete live workflows.

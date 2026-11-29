@@ -1,4 +1,4 @@
-"""Compatibility entry point; implementation: manual_control.app."""
+"""Entry point; implementation: manual_control.app."""
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[1]

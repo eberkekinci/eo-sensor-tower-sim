@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import ctypes
-from collections import deque
 import threading
 import time
 from dataclasses import dataclass
@@ -79,11 +78,7 @@ class VideoReceiverWorker:
         self,
         camera: CameraConfig,
         config: TrackerConfig,
-        *,
-        arrival_history_capacity: int = 0,
     ) -> None:
-        if arrival_history_capacity < 0:
-            raise ValueError("arrival_history_capacity must not be negative")
         mismatch = wrong_platform_library(config.library_path)
         if mismatch:
             raise VideoReceiverError(mismatch)
@@ -113,8 +108,6 @@ class VideoReceiverWorker:
         self.fatal_error: str | None = None
         self._stats = _Stats()
         self._state_lock = threading.Lock()
-        self._arrival_history: deque[tuple[int, int, bool]] = deque(
-            maxlen=arrival_history_capacity)
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name=f"tracker:{self.camera.name}", daemon=True)
@@ -137,9 +130,6 @@ class VideoReceiverWorker:
                 self._library.eo_rtp_video_receiver_get_stats(self._handle, ctypes.byref(stats))
                 with self._state_lock:
                     self.last_frame_wall_ns = time.monotonic_ns()
-                    if self._arrival_history.maxlen:
-                        self._arrival_history.append(
-                            (self.last_frame_wall_ns, timestamp.value, bool(complete.value)))
                     self._stats = stats
         except Exception as error:
             with self._state_lock:
@@ -154,11 +144,6 @@ class VideoReceiverWorker:
                 "last_frame_wall_ns": self.last_frame_wall_ns,
                 "fatal_error": self.fatal_error,
             }
-
-    def arrival_history(self) -> tuple[tuple[int, int, bool], ...]:
-        """Return optional ``(wall_ns, RTP timestamp, complete)`` frame history."""
-        with self._state_lock:
-            return tuple(self._arrival_history)
 
     def close(self) -> None:
         self._stop.set()

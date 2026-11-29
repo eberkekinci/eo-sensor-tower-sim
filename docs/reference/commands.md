@@ -10,7 +10,7 @@ owns units, ports and application semantics. A successful send is not an ACK.
 
 | Entry point | Arguments / defaults | Result |
 |---|---|---|
-| scripts/configure.py | --webots-home PATH; --webots-source PATH for offline ancestry; --check for offline receipt validation | Verify actual eligible runtime; setup writes .local/runtime.json and generated aircraft. Omitted home reuses an existing local receipt; first setup requires --webots-home. [Runtime](../runtime.md) |
+| scripts/configure.py | --webots-home PATH; --webots-source PATH for offline ancestry; --check for offline receipt validation | Verify actual eligible runtime; setup writes .local/runtime.json and generated aircraft. Omitted home reuses an existing local receipt; first setup requires --webots-home. [Runtime](../getting-started/runtime-compatibility.md) |
 | scripts/preflight.py | setup, build, check, run NAME, manual, tracker, station; --config PATH only for tracker and station; --timing-profile baseline_25fps or camera_50fps | Operation-specific prerequisites, no scene launch. NAME only belongs to run. Port checks are snapshots |
 | scripts/check_world_assets.py | WORLD... (all non-hidden checkout worlds if omitted); --no-network; --cache-dir PATH; --webots-home PATH; --timeout seconds; --write-json NEW_FILE | Declared local/remote PROTO availability, no cache writes; exits 0 OK, 1 unavailable, 2 invalid request. [Asset check](../how-to/check-world-assets.md) |
 | scripts/build.py | --jobs N (4, positive); --config Release (default), Debug or RelWithDebInfo; --skip-tests | Builds build/udp_rtp and build/eo_net_bridge with GCC (Ubuntu) or MSVC (Windows); the bridge is libeo_net_bridge.so or eo_net_bridge.dll; runs both native CTest suites |
@@ -92,16 +92,16 @@ sidecar join or source-time index. See [native usage](../../external/udp_rtp/USA
 and [complete-frame tutorial](../tutorials/receive-streams.md); do not enable
 --verify-pattern on real camera images.
 
-| Maintainer operation (public compatibility path) | Arguments / outputs |
+| Maintainer operation | Arguments / outputs |
 |---|---|
-| tools/validation/probe_moving_cars_control.py (scripts/probe_moving_cars_control.py) | NEW_OUTPUT, --timeout wall seconds (50); owns gimbal telemetry and Camera 1 metadata, sends OP1, EOM2 measurements and one EOT1 FOV. [Control regression](../validation.md#control-regression) |
-| tools/validation/score_moving_cars_control.py (scripts/score_moving_cars_control.py) | RUN_DIR PROBE_DIR; writes control_score.json in run directory |
-| tools/validation/score_moving_cars_pacing.py (scripts/score_moving_cars_pacing.py) | RUN_DIR; writes pacing_score.json, requires sibling arrival_score.json and complete baseline city 120/600/1800 s evidence. [Gates](../validation.md#capacity-and-paced-gates) |
+| tools/validation/probe_moving_cars_control.py | NEW_OUTPUT, --timeout wall seconds (50); owns gimbal telemetry and Camera 1 metadata, sends OP1, EOM2 measurements and one EOT1 FOV. [Control regression](../contributing/validation.md#control-regression) |
+| tools/validation/score_moving_cars_control.py | RUN_DIR PROBE_DIR; writes control_score.json in run directory |
+| tools/validation/score_moving_cars_pacing.py | RUN_DIR; writes pacing_score.json, requires sibling arrival_score.json and complete baseline city 120/600/1800 s evidence. [Gates](../contributing/validation.md#capacity-and-paced-gates) |
 | tools/validation/check_example_tracker.py | --output NEW_DIR required; --client-seconds (8); serial two-client reconnect smoke; [tracker walkthrough](../tutorials/example-tracker.md) |
-| tools/release/package_release.py (scripts/package_release.py) | --check or --output NEW.tar.gz; --prefix simple directory name (eo-sensor-tower-sim); adjacent inventory JSON. Requires own Git root. [Source review](../release_manifest.md) |
-| tools/assets/build_animated_mavic.py (scripts/build_animated_mavic.py) | --source PATH, otherwise normal checksum-pinned Webots cache entry; regenerates protos/generated/AnimatedMavic.proto. Normal users use configure |
-| tools/worlds/compute_viewpoint.py (scripts/compute_viewpoint.py) | --position X Y Z required; --target X Y Z or --decode AX AY AZ ANGLE; --field-of-view vertical radians (π/4). Computes/decodes main Viewpoint only |
-| tools/worlds/generate_timing_profile_world.py (scripts/generate_timing_profile_world.py) | --profile NAME and --output PATH required; --source PATH (worlds/multi_drone.wbt). Writes timing overlay; normal launcher handles temporary relative paths safely |
+| tools/release/package_release.py | --check or --output NEW.tar.gz; --prefix simple directory name (eo-sensor-tower-sim); adjacent inventory JSON. Requires own Git root. [Source review](../contributing/source-packaging.md) |
+| scripts/build_animated_mavic.py | --source PATH, otherwise normal checksum-pinned Webots cache entry; regenerates protos/generated/AnimatedMavic.proto. Normal users use configure |
+| scripts/compute_viewpoint.py | --position X Y Z required; --target X Y Z or --decode AX AY AZ ANGLE; --field-of-view vertical radians (π/4). Computes/decodes main Viewpoint only |
+| scripts/generate_timing_profile_world.py | --profile NAME and --output PATH required; --source PATH (worlds/multi_drone.wbt). Writes timing overlay; normal launcher handles temporary relative paths safely |
 
 Check probe/helper help before use. Scorers and low-level generation tools can
 replace reports/files; they are not all protected like launch outputs.
