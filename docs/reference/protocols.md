@@ -14,9 +14,9 @@ own its endpoints. UDP sends have no acknowledgement of motor application.
 
 | Direction from rig | Stream | Port | Baseline cadence / format |
 |---|---|---:|---|
-| out | cam1_rgb video / metadata | 5600 / 5601 | 25 Hz / RTP and EOT1 type 6 |
-| out | cam2_mono video / metadata | 5602 / 5603 | 25 Hz / RTP and EOT1 type 6 |
-| out | cam3_mono video / metadata | 5604 / 5605 | 25 Hz / RTP and EOT1 type 6 |
+| out | cam1 video / metadata | 5600 / 5601 | 25 Hz / RTP and EOT1 type 6 |
+| out | cam2 video / metadata | 5602 / 5603 | 25 Hz / RTP and EOT1 type 6 |
+| out | cam3 video / metadata | 5604 / 5605 | 25 Hz / RTP and EOT1 type 6 |
 | out | payload_imu | 5710 | 125 Hz / EOT1 type 1 |
 | out | vehicle_imu | 5711 | 125 Hz / EOT1 type 2 |
 | out | lrf_range | 5712 | 25 Hz / EOT1 type 3 |
@@ -145,7 +145,7 @@ that reads this stream follows. Payload (all big-endian):
 | per frame: axis | 3 × float64 | only when bit 0 is set: unit joint axis in the frame's axes |
 
 The shipped tree is tower_base ← vehicle, pan ← tower_base (joint +Z),
-tilt ← pan (joint +Y), sensor_head ← tilt, cam1_rgb/cam2_mono/cam3_mono/
+tilt ← pan (joint +Y), sensor_head ← tilt, cam1/cam2/cam3/
 payload_imu/lrf_range ← sensor_head and vehicle_imu ← vehicle. A frame's pose in
 its parent is translation then rotation, then for a joint a rotation about its
 axis by the angle of the same name on pan_tilt_state (`pan`, `tilt`). Compose

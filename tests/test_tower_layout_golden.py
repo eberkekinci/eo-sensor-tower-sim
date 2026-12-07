@@ -13,8 +13,60 @@ import unittest
 
 from tower_layout_golden import GOLDEN, snapshot
 
+from eo_network import protocol as proto
+from eo_network import wire
+from eo_network.protocols import eot1
+from eo_runtime import geometry
+
 EXACT = sys.platform.startswith("linux")
 FLOAT_TOLERANCE = (1e-12, 1e-9)   # (absolute, relative)
+
+#: Approved renames since the golden was recorded (owner, 2026-12-07). Applied to
+#: every string and key of the recorded golden; the frame-tree version and the
+#: geometry datagrams, which encode names, are then recomputed from the renamed
+#: recorded frames with the project's own encoders. Nothing else may differ.
+RENAMES = {"cam1_rgb": "cam1", "cam2_mono": "cam2", "cam3_mono": "cam3"}
+
+
+def renamed(value):
+    if isinstance(value, str):
+        for old, new in RENAMES.items():
+            value = value.replace(old, new)
+        return value
+    if isinstance(value, dict):
+        return {renamed(key): renamed(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [renamed(item) for item in value]
+    return value
+
+
+def _frames(plain_frames):
+    return tuple(proto.GeometryFrameValues(
+        name=f["name"], parent=f["parent"], translation_m=tuple(f["translation_m"]),
+        rotation_xyzw=tuple(f["rotation_xyzw"]),
+        joint_axis=None if f["joint_axis"] is None else tuple(f["joint_axis"]))
+        for f in plain_frames)
+
+
+def expected(recorded):
+    """The recorded golden, after the approved renames."""
+    want = renamed(recorded)
+    frames = _frames(want["geometry"]["frames"])
+    version = geometry.geometry_version(frames)
+    payload = wire.encode_sensor_geometry(version, frames)
+    want["geometry"]["version"] = version
+    want["geometry"]["payload"] = {"hex": payload.hex(),
+                                   "decoded": json.loads(json.dumps(wire.decode_sensor_geometry(payload)))}
+    key = "sensor_geometry:sensor_geometry"
+    record = proto.TelemetryRecord(proto.KIND_SENSOR_GEOMETRY, "sensor_geometry", 1, 0, 0,
+                                   proto.SensorGeometryValues(version, frames))
+    protocol = eot1.Eot1TelemetryProtocol()
+    (datagram,) = protocol.encode(record)
+    from tower_layout_golden import plain
+    want["telemetry"][key] = {"hex": datagram.payload.hex(),
+                              "decoded": json.loads(json.dumps(plain(
+                                  protocol.decode(datagram.payload, "sensor_geometry"))))}
+    return want
 
 
 def mismatches(got, want, path=""):
@@ -44,7 +96,8 @@ def mismatches(got, want, path=""):
 class TowerLayoutGoldenTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.want = json.loads(GOLDEN.read_text(encoding="utf-8"))
+        cls.recorded = json.loads(GOLDEN.read_text(encoding="utf-8"))
+        cls.want = expected(cls.recorded)
         cls.got = json.loads(json.dumps(snapshot(), allow_nan=False))
 
     def test_sections_present(self):

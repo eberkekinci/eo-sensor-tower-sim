@@ -123,8 +123,8 @@ def score(directory: Path) -> dict:
             "drift slope exceeded limit")
     require(metrics["missed_deadlines"] <= approved["max_missed_deadlines"],
             "missed-deadline count exceeded limit")
-    expected_counts = {"cam1_rgb": duration * 25, "cam2_mono": duration * 25,
-                       "cam3_mono": duration * 25, "lrf_range": duration * 25,
+    expected_counts = {"cam1": duration * 25, "cam2": duration * 25,
+                       "cam3": duration * 25, "lrf_range": duration * 25,
                        "payload_imu": duration * 125, "vehicle_imu": duration * 125,
                        "pan_tilt_state": duration * 125, "gimbal_state": duration * 125}
     # The static frame tree repeats on its own integer step grid, from the first step.

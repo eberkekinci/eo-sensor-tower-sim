@@ -50,9 +50,9 @@ PROTO EoSensorTower [
   field SFVec3f    lrfMountTranslation          0.105 0 -0.03
   field SFRotation lrfMountRotation             0 0 1 0
 
-  field SFString cam1Name                        "cam1_rgb"
-  field SFString cam2Name                        "cam2_mono"
-  field SFString cam3Name                        "cam3_mono"
+  field SFString cam1Name                        "cam1"
+  field SFString cam2Name                        "cam2"
+  field SFString cam3Name                        "cam3"
   field SFInt32 cameraWidthPx                    640
   field SFInt32 cameraHeightPx                   512
   field SFFloat cam1DefaultFovRad                1.2217304763960306

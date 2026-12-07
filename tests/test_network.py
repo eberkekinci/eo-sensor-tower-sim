@@ -272,8 +272,8 @@ class NetworkConfigTests(unittest.TestCase):
     def test_repository_configuration_is_valid(self) -> None:
         config = build_network_config(load_document())
         self.assertEqual(len(config.video), 3)
-        self.assertEqual(config.video["cam1_rgb"].camera_id, 1)
-        self.assertEqual(config.video["cam3_mono"].camera_id, 3)
+        self.assertEqual(config.video["cam1"].camera_id, 1)
+        self.assertEqual(config.video["cam3"].camera_id, 3)
         self.assertIn("gimbal_state", config.telemetry)
         # Every stream is on except the debug truth stream (run_example.py --truth-stream).
         self.assertEqual(config.telemetry_enabled, frozenset(config.telemetry) - {"scene_truth"})
@@ -282,11 +282,11 @@ class NetworkConfigTests(unittest.TestCase):
     def test_non_video_streams_can_be_disabled_without_losing_their_endpoint(self) -> None:
         document = load_document()
         document["network"]["outbound"]["telemetry"]["lrf_range"]["enabled"] = False
-        document["network"]["outbound"]["video_metadata"]["cam3_mono"]["enabled"] = False
+        document["network"]["outbound"]["video_metadata"]["cam3"]["enabled"] = False
         config = build_network_config(document)
         self.assertIn("lrf_range", config.telemetry)
         self.assertNotIn("lrf_range", config.telemetry_enabled)
-        self.assertFalse(config.video["cam3_mono"].metadata_enabled)
+        self.assertFalse(config.video["cam3"].metadata_enabled)
 
     def test_stream_enabled_must_be_boolean(self) -> None:
         document = load_document()
@@ -297,7 +297,7 @@ class NetworkConfigTests(unittest.TestCase):
 
     def test_required_camera_video_cannot_be_disabled(self) -> None:
         document = load_document()
-        document["network"]["outbound"]["video"]["cam1_rgb"]["enabled"] = False
+        document["network"]["outbound"]["video"]["cam1"]["enabled"] = False
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
         self.assertIn("All three cameras", str(raised.exception))
@@ -313,17 +313,17 @@ class NetworkConfigTests(unittest.TestCase):
     def test_duplicate_ports_are_refused(self) -> None:
         document = load_document()
         video = document["network"]["outbound"]["video"]
-        video["cam2_mono"]["port"] = video["cam1_rgb"]["port"]
+        video["cam2"]["port"] = video["cam1"]["port"]
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
         self.assertIn("assigned to both", str(raised.exception))
 
     def test_a_missing_camera_is_refused(self) -> None:
         document = load_document()
-        del document["network"]["outbound"]["video"]["cam3_mono"]
+        del document["network"]["outbound"]["video"]["cam3"]
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
-        self.assertIn("cam3_mono", str(raised.exception))
+        self.assertIn("cam3", str(raised.exception))
 
     def test_a_missing_telemetry_stream_is_refused(self) -> None:
         document = load_document()
@@ -340,8 +340,8 @@ class NetworkConfigTests(unittest.TestCase):
 
     def test_shared_ssrc_is_refused(self) -> None:
         document = load_document()
-        document["network"]["rtp"]["ssrc"]["cam2_mono"] =\
-            document["network"]["rtp"]["ssrc"]["cam1_rgb"]
+        document["network"]["rtp"]["ssrc"]["cam2"] =\
+            document["network"]["rtp"]["ssrc"]["cam1"]
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
         self.assertIn("distinct", str(raised.exception))
@@ -355,7 +355,7 @@ class NetworkConfigTests(unittest.TestCase):
 
     def test_privileged_port_is_refused(self) -> None:
         document = load_document()
-        document["network"]["outbound"]["video"]["cam1_rgb"]["port"] = 80
+        document["network"]["outbound"]["video"]["cam1"]["port"] = 80
         with self.assertRaises(NetworkConfigError):
             build_network_config(document)
 
@@ -366,9 +366,9 @@ class NetworkConfigTests(unittest.TestCase):
             height_px: int
             sampling_period_ms: int
 
-        cameras = {"cam1_rgb": FakeCamera(641, 512, 40),
-                   "cam2_mono": FakeCamera(640, 512, 40),
-                   "cam3_mono": FakeCamera(640, 512, 40)}
+        cameras = {"cam1": FakeCamera(641, 512, 40),
+                   "cam2": FakeCamera(640, 512, 40),
+                   "cam3": FakeCamera(640, 512, 40)}
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(load_document(), cameras)
         self.assertIn("pgroup", str(raised.exception))
@@ -381,11 +381,11 @@ class NetworkConfigTests(unittest.TestCase):
             sampling_period_ms: int
 
         cameras = {name: FakeCamera(640, 512, 20) for name in
-                   ("cam1_rgb", "cam2_mono", "cam3_mono")}
+                   ("cam1", "cam2", "cam3")}
         config = build_network_config(load_document(), cameras)
         # 20 ms sampling is 50 fps, and the wire must say so rather than 25.
-        self.assertEqual((config.video["cam1_rgb"].fps_numerator,
-                          config.video["cam1_rgb"].fps_denominator), (1000, 20))
+        self.assertEqual((config.video["cam1"].fps_numerator,
+                          config.video["cam1"].fps_denominator), (1000, 20))
 
     def test_unknown_backend_names_the_legal_ones(self) -> None:
         with self.assertRaises(BackendError) as raised:
@@ -533,19 +533,19 @@ class FakeFrame:
 class VideoSenderTests(unittest.TestCase):
     def setUp(self) -> None:
         self.config = build_network_config(load_document())
-        self.settings = self.config.video["cam2_mono"]
+        self.settings = self.config.video["cam2"]
         self.video = RecordingVideoSender()
         self.metadata = RecordingDatagramSender()
-        self.fov = ActiveFovRegistry({"cam1_rgb": math.radians(70.0),
-                                      "cam2_mono": math.radians(40.0),
-                                      "cam3_mono": math.radians(8.0)})
+        self.fov = ActiveFovRegistry({"cam1": math.radians(70.0),
+                                      "cam2": math.radians(40.0),
+                                      "cam3": math.radians(8.0)})
         self.sender = VideoStreamSender(
             self.settings, self.video, self.metadata, self.config.clock,
             self.config.payload_type, self.fov, DiagnosticLog("test"))
 
     def frame(self, seq: int, sim_time_s: float, pixel_format: str = PIXEL_FORMAT_BGRA8):
         per_pixel = 4 if pixel_format == PIXEL_FORMAT_BGRA8 else 1
-        return FakeFrame(meta("cam2_mono", seq, sim_time_s), 640, 512,
+        return FakeFrame(meta("cam2", seq, sim_time_s), 640, 512,
                          bytes(640 * 512 * per_pixel), pixel_format)
 
     def test_rtp_timestamp_comes_from_simulation_time(self) -> None:
@@ -571,10 +571,10 @@ class VideoSenderTests(unittest.TestCase):
 
     def test_colour_camera_uses_the_colour_conversion(self) -> None:
         sender = VideoStreamSender(
-            self.config.video["cam1_rgb"], RecordingVideoSender(),
+            self.config.video["cam1"], RecordingVideoSender(),
             RecordingDatagramSender(), self.config.clock, self.config.payload_type,
             self.fov, DiagnosticLog("test"))
-        sender.consume(FakeFrame(meta("cam1_rgb", 1, 0.04), 640, 512,
+        sender.consume(FakeFrame(meta("cam1", 1, 0.04), 640, 512,
                                  bytes(640 * 512 * 4), PIXEL_FORMAT_BGRA8))
         self.assertEqual(sender.video.frames[0][1], "bgra8_color")
 
@@ -591,7 +591,7 @@ class VideoSenderTests(unittest.TestCase):
         self.assertEqual(decoded["ssrc"], self.settings.ssrc)
 
     def test_metadata_reports_the_live_fov_not_a_configured_default(self) -> None:
-        self.fov.set("cam2_mono", math.radians(50.0))
+        self.fov.set("cam2", math.radians(50.0))
         self.sender.consume(self.frame(1, 0.04))
         decoded = wire.decode_camera_metadata(wire.decode(self.metadata.datagrams[0])[1])
         self.assertAlmostEqual(math.degrees(decoded["active_fov_rad"]), 50.0, places=6)

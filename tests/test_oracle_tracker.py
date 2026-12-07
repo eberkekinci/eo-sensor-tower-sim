@@ -69,8 +69,8 @@ class Harness:
             self.oracle.handle_truth(self.protocol.decode(datagram.payload, "scene_truth"))
 
     def frame(self, frame_seq: int, step: int) -> None:
-        values = proto.CameraMetadataValues(1, "cam1_rgb", False, WIDTH, HEIGHT, FOV, 1, 96)
-        self.oracle.handle_metadata(proto.TelemetryRecord(proto.KIND_CAMERA_METADATA, "cam1_rgb", frame_seq,
+        values = proto.CameraMetadataValues(1, "cam1", False, WIDTH, HEIGHT, FOV, 1, 96)
+        self.oracle.handle_metadata(proto.TelemetryRecord(proto.KIND_CAMERA_METADATA, "cam1", frame_seq,
                                                           round(step * STEP_S * 1e9), 0, values))
 
     def run(self, steps: int, frame_every: int = 5) -> list:

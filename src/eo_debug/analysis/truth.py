@@ -131,7 +131,7 @@ class FrameTree:
         return rotation
 
 
-CAMERA_FRAMES = {1: "cam1_rgb", 2: "cam2_mono", 3: "cam3_mono"}
+CAMERA_FRAMES = {1: "cam1", 2: "cam2", 3: "cam3"}
 
 
 # ------------------------------------------------------------------ truth file

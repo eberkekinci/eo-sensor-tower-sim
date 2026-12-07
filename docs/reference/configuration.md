@@ -221,25 +221,25 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `network.rtp.epoch_offset_ticks` | number; `0` | integer ticks uint32 | N | — |
 | `network.rtp.wrap_handling` | string; `"modulo_2_32_unwrap_at_consumer"` | string descriptive label; fixed implementation remains RFC4175/UDP and modulo 2³² | ND | — |
 | `network.rtp.payload_type` | number; `96` | integer 96..127, dynamic RTP payload type | N | — |
-| `network.rtp.ssrc.cam1_rgb` | number; `235212801` | integer uint32, distinct per camera | N | — |
-| `network.rtp.ssrc.cam2_mono` | number; `235212802` | integer uint32, distinct per camera | N | — |
-| `network.rtp.ssrc.cam3_mono` | number; `235212803` | integer uint32, distinct per camera | N | — |
+| `network.rtp.ssrc.cam1` | number; `235212801` | integer uint32, distinct per camera | N | — |
+| `network.rtp.ssrc.cam2` | number; `235212802` | integer uint32, distinct per camera | N | — |
+| `network.rtp.ssrc.cam3` | number; `235212803` | integer uint32, distinct per camera | N | — |
 | `network.outbound.host` | string; `"127.0.0.1"` | IPv4 address/host string accepted by backend; port preflight uses AF_INET | N | — |
-| `network.outbound.video.cam1_rgb.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.video.cam1_rgb.port` | number; `5600` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video.cam1_rgb.source_format` | string; `"bgra8_color"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
-| `network.outbound.video.cam2_mono.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.video.cam2_mono.port` | number; `5602` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video.cam2_mono.source_format` | string; `"bgra8_mono"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
-| `network.outbound.video.cam3_mono.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.video.cam3_mono.port` | number; `5604` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video.cam3_mono.source_format` | string; `"bgra8_mono"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
-| `network.outbound.video_metadata.cam1_rgb.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.video_metadata.cam1_rgb.port` | number; `5601` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video_metadata.cam2_mono.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.video_metadata.cam2_mono.port` | number; `5603` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video_metadata.cam3_mono.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.video_metadata.cam3_mono.port` | number; `5605` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.video.cam1.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video.cam1.port` | number; `5600` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.video.cam1.source_format` | string; `"bgra8_color"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
+| `network.outbound.video.cam2.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video.cam2.port` | number; `5602` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.video.cam2.source_format` | string; `"bgra8_mono"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
+| `network.outbound.video.cam3.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video.cam3.port` | number; `5604` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.video.cam3.source_format` | string; `"bgra8_mono"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
+| `network.outbound.video_metadata.cam1.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video_metadata.cam1.port` | number; `5601` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.video_metadata.cam2.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video_metadata.cam2.port` | number; `5603` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.video_metadata.cam3.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video_metadata.cam3.port` | number; `5605` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.telemetry.payload_imu.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.telemetry.payload_imu.port` | number; `5710` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.telemetry.vehicle_imu.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
@@ -301,12 +301,12 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
-| `pipeline.queues.cam1_rgb.capacity` | number; `4` | integer >0 entries | P | — |
-| `pipeline.queues.cam1_rgb.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
-| `pipeline.queues.cam2_mono.capacity` | number; `4` | integer >0 entries | P | — |
-| `pipeline.queues.cam2_mono.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
-| `pipeline.queues.cam3_mono.capacity` | number; `4` | integer >0 entries | P | — |
-| `pipeline.queues.cam3_mono.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
+| `pipeline.queues.cam1.capacity` | number; `4` | integer >0 entries | P | — |
+| `pipeline.queues.cam1.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
+| `pipeline.queues.cam2.capacity` | number; `4` | integer >0 entries | P | — |
+| `pipeline.queues.cam2.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
+| `pipeline.queues.cam3.capacity` | number; `4` | integer >0 entries | P | — |
+| `pipeline.queues.cam3.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
 | `pipeline.queues.payload_imu.capacity` | number; `256` | integer >0 entries | P | — |
 | `pipeline.queues.payload_imu.policy` | string; `"drop_oldest"` | string drop_oldest only | P | — |
 | `pipeline.queues.vehicle_imu.capacity` | number; `256` | integer >0 entries | P | — |
@@ -477,41 +477,41 @@ having both is an error.
 
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
-| `cameras.cam1_rgb.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
-| `cameras.cam1_rgb.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
-| `cameras.cam1_rgb.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
-| `cameras.cam1_rgb.output` | string; `"rgb"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
-| `cameras.cam1_rgb.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
-| `cameras.cam1_rgb.fov_horizontal_deg.presets` | array; `[60,70,80]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam1_rgb.fov_horizontal_deg.default` | number; `70` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam1_rgb.fov_horizontal_deg.min` | number; `50` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam1_rgb.fov_horizontal_deg.max` | number; `90` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam1_rgb.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
-| `cameras.cam1_rgb.mount.translation_m` | array; `[0.105,0.0,0.03]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
-| `cameras.cam1_rgb.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
-| `cameras.cam2_mono.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
-| `cameras.cam2_mono.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
-| `cameras.cam2_mono.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
-| `cameras.cam2_mono.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
-| `cameras.cam2_mono.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
-| `cameras.cam2_mono.fov_horizontal_deg.presets` | array; `[30,40,50]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam2_mono.fov_horizontal_deg.default` | number; `40` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam2_mono.fov_horizontal_deg.min` | number; `25` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam2_mono.fov_horizontal_deg.max` | number; `55` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam2_mono.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
-| `cameras.cam2_mono.mount.translation_m` | array; `[0.105,0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
-| `cameras.cam2_mono.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
-| `cameras.cam3_mono.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
-| `cameras.cam3_mono.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
-| `cameras.cam3_mono.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
-| `cameras.cam3_mono.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
-| `cameras.cam3_mono.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
-| `cameras.cam3_mono.fov_horizontal_deg.fixed` | number; `8` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam3_mono.fov_horizontal_deg.min` | number; `5` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam3_mono.fov_horizontal_deg.max` | number; `10` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam3_mono.fov_commandable` | boolean; `false` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
-| `cameras.cam3_mono.mount.translation_m` | array; `[0.105,-0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
-| `cameras.cam3_mono.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `cameras.cam1.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
+| `cameras.cam1.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
+| `cameras.cam1.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
+| `cameras.cam1.output` | string; `"rgb"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
+| `cameras.cam1.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
+| `cameras.cam1.fov_horizontal_deg.presets` | array; `[60,70,80]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam1.fov_horizontal_deg.default` | number; `70` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam1.fov_horizontal_deg.min` | number; `50` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam1.fov_horizontal_deg.max` | number; `90` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam1.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
+| `cameras.cam1.mount.translation_m` | array; `[0.105,0.0,0.03]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `cameras.cam1.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `cameras.cam2.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
+| `cameras.cam2.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
+| `cameras.cam2.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
+| `cameras.cam2.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
+| `cameras.cam2.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
+| `cameras.cam2.fov_horizontal_deg.presets` | array; `[30,40,50]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam2.fov_horizontal_deg.default` | number; `40` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam2.fov_horizontal_deg.min` | number; `25` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam2.fov_horizontal_deg.max` | number; `55` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam2.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
+| `cameras.cam2.mount.translation_m` | array; `[0.105,0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `cameras.cam2.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `cameras.cam3.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
+| `cameras.cam3.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
+| `cameras.cam3.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
+| `cameras.cam3.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
+| `cameras.cam3.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
+| `cameras.cam3.fov_horizontal_deg.fixed` | number; `8` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam3.fov_horizontal_deg.min` | number; `5` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam3.fov_horizontal_deg.max` | number; `10` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam3.fov_commandable` | boolean; `false` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
+| `cameras.cam3.mount.translation_m` | array; `[0.105,-0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
+| `cameras.cam3.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `imus.payload_imu.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `imus.payload_imu.sampling_period_ms` | number; `8` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
 | `imus.payload_imu.components.payload_imu_inertial.node_type` | string; `"InertialUnit"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
@@ -685,12 +685,12 @@ not tuned for production.
 | `tracker.native.receive_timeout_ms` | number; `100` | integer ms >0 intended; int-coerced | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.video.width_px` | number; `640` | integer pixels 640 baseline; loader casts, native geometry must match | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.video.height_px` | number; `512` | integer pixels 512 baseline; loader casts, native geometry must match | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.video.cam1_rgb.host` | string; `"127.0.0.1"` | string matching network outbound or inbound counterpart | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.video.cam1_rgb.port` | number; `5600` | integer matching corresponding network endpoint | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.video.cam2_mono.host` | string; `"127.0.0.1"` | string matching network outbound or inbound counterpart | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.video.cam2_mono.port` | number; `5602` | integer matching corresponding network endpoint | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.video.cam3_mono.host` | string; `"127.0.0.1"` | string matching network outbound or inbound counterpart | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
-| `tracker.video.cam3_mono.port` | number; `5604` | integer matching corresponding network endpoint | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.video.cam1.host` | string; `"127.0.0.1"` | string matching network outbound or inbound counterpart | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.video.cam1.port` | number; `5600` | integer matching corresponding network endpoint | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.video.cam2.host` | string; `"127.0.0.1"` | string matching network outbound or inbound counterpart | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.video.cam2.port` | number; `5602` | integer matching corresponding network endpoint | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.video.cam3.host` | string; `"127.0.0.1"` | string matching network outbound or inbound counterpart | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
+| `tracker.video.cam3.port` | number; `5604` | integer matching corresponding network endpoint | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.ui.initial_selected_camera` | number; `1` | integer 1..3 | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.ui.acquisition_box_min_px` | number; `16` | positive even pixels; min≤initial≤max≤shorter image side | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
 | `tracker.ui.acquisition_box_max_px` | number; `480` | positive even pixels; min≤initial≤max≤shorter image side | APP | —; metadata ports/SSRC/PT/rates read from network/profile, not duplicated here |
@@ -727,7 +727,7 @@ instance and are not generated from YAML.
 | tilt_assembly.body_size_m,mass_kg,inertia_matrix_kg_m2 | tiltBodySize, tiltAssemblyMassKg, tiltAssemblyInertiaMatrix |
 | tilt_assembly.sensor_head_size_m, sensor_head_translation_m | sensorHeadSize, sensorHeadTranslation |
 | anchors.pan_m / tilt_m | panAnchor / tiltAnchor (also endpoint translations, not double offsets) |
-| cameras.cam1_rgb/cam2_mono/cam3_mono.mount | cam1/2/3MountTranslation / MountRotation, local to SENSOR_HEAD |
+| cameras.cam1/cam2/cam3.mount | cam1/2/3MountTranslation / MountRotation, local to SENSOR_HEAD |
 | imus.payload_imu.mount | payloadImuMountTranslation / Rotation, local to SENSOR_HEAD |
 | imus.vehicle_imu.mount | compose tower translation/rotation with vehicleImuMountTranslation / Rotation; YAML is flattened vehicle-relative |
 | lrf.lrf_range.mount | lrfMountTranslation / Rotation, local to SENSOR_HEAD |
@@ -795,9 +795,9 @@ are validating a model change.
 | `payloadImuMountRotation` | SFRotation; `0 0 1 0` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `lrfMountTranslation` | SFVec3f; `0.105 0 -0.03` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `lrfMountRotation` | SFRotation; `0 0 1 0` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
-| `cam1Name` | SFString; `"cam1_rgb"` | device name via discovery; frozen |
-| `cam2Name` | SFString; `"cam2_mono"` | device name via discovery; frozen |
-| `cam3Name` | SFString; `"cam3_mono"` | device name via discovery; frozen |
+| `cam1Name` | SFString; `"cam1"` | device name via discovery; frozen |
+| `cam2Name` | SFString; `"cam2"` | device name via discovery; frozen |
+| `cam3Name` | SFString; `"cam3"` | device name via discovery; frozen |
 | `cameraWidthPx` | SFInt32; `640` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `cameraHeightPx` | SFInt32; `512` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `cam1DefaultFovRad` | SFFloat; `1.2217304763960306` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |

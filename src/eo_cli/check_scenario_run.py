@@ -51,14 +51,14 @@ def check_run(root: Path, example: str, run: Path) -> dict:
         for row in truth for label in ("vehicle", "sensor_head"))
     with (run / "operator/queue_stats.csv").open(newline="", encoding="utf-8") as handle:
         queues = list(csv.DictReader(handle))
-    expected_streams = {"cam1_rgb", "cam2_mono", "cam3_mono", "lrf_range",
+    expected_streams = {"cam1", "cam2", "cam3", "lrf_range",
                         "payload_imu", "vehicle_imu", "pan_tilt_state", "gimbal_state",
                         "sensor_geometry"}
     geometry_period_s = float(yaml.safe_load((root / "config/network.yaml").read_text(encoding="utf-8"))[
         "network"]["outbound"]["telemetry"]["sensor_geometry"]["period_s"])
     steps = round(duration * 125)           # baseline 8 ms steps
     # Geometry is published on the first step, then every period, on the step grid.
-    counts = {**dict.fromkeys(("cam1_rgb", "cam2_mono", "cam3_mono", "lrf_range"), round(duration * 25)),
+    counts = {**dict.fromkeys(("cam1", "cam2", "cam3", "lrf_range"), round(duration * 25)),
               "sensor_geometry": math.ceil(steps / round(geometry_period_s * 125))}
     checks["exact_acquisition_counts_bounded_empty_queues"] = (
         len(queues) == len(expected_streams) and {row["stream"] for row in queues} == expected_streams) and all(

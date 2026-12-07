@@ -93,7 +93,7 @@ def main():
     error = None
     try:
         points = {"gimbal_state": (net["outbound"]["host"], net["outbound"]["telemetry"]["gimbal_state"]["port"])}
-        points.update({str(i): (net["outbound"]["host"], net["outbound"]["video_metadata"][name]["port"]) for i, name in enumerate(("cam1_rgb", "cam2_mono", "cam3_mono"), 1)})
+        points.update({str(i): (net["outbound"]["host"], net["outbound"]["video_metadata"][name]["port"]) for i, name in enumerate(("cam1", "cam2", "cam3"), 1)})
         inputs = UdpInputs(points)
         print("READY: start the matching rig now; synthetic input, no target tracking", flush=True)
         deadline = time.monotonic() + args.timeout
@@ -111,7 +111,7 @@ def main():
                 else:
                     values = wire.decode_camera_metadata(payload)
                     camera = int(name)
-                    if h.message_type != wire.MessageType.CAMERA_METADATA or values["camera_id"] != camera or values["ssrc"] != net["rtp"]["ssrc"][("cam1_rgb", "cam2_mono", "cam3_mono")[camera-1]]:
+                    if h.message_type != wire.MessageType.CAMERA_METADATA or values["camera_id"] != camera or values["ssrc"] != net["rtp"]["ssrc"][("cam1", "cam2", "cam3")[camera-1]]:
                         raise ValueError("wrong camera metadata identity")
                     metadata[camera] = SimpleNamespace(camera_id=camera, sequence=h.seq, sim_time_ns=h.sim_time_ns, horizontal_fov_rad=values["active_fov_rad"])
             if status is None or gimbal is None or len(metadata) != 3:

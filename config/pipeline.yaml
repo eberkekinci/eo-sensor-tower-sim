@@ -1,9 +1,9 @@
 
 pipeline:
   queues:
-    cam1_rgb:       { capacity: 4,   policy: drop_oldest }
-    cam2_mono:      { capacity: 4,   policy: drop_oldest }
-    cam3_mono:      { capacity: 4,   policy: drop_oldest }
+    cam1:           { capacity: 4,   policy: drop_oldest }
+    cam2:           { capacity: 4,   policy: drop_oldest }
+    cam3:           { capacity: 4,   policy: drop_oldest }
 
     payload_imu:    { capacity: 256, policy: drop_oldest }
     vehicle_imu:    { capacity: 256, policy: drop_oldest }

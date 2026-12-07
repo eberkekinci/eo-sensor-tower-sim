@@ -30,9 +30,9 @@ IDENTITY: Final[Quaternion] = (0.0, 0.0, 0.0, 1.0)
 
 #: Sensors mounted on the sensor head, as (frame name, sensors.yaml path, PROTO field prefix).
 HEAD_SENSORS: Final = (
-    ("cam1_rgb", ("cameras", "cam1_rgb"), "cam1Mount"),
-    ("cam2_mono", ("cameras", "cam2_mono"), "cam2Mount"),
-    ("cam3_mono", ("cameras", "cam3_mono"), "cam3Mount"),
+    ("cam1", ("cameras", "cam1"), "cam1Mount"),
+    ("cam2", ("cameras", "cam2"), "cam2Mount"),
+    ("cam3", ("cameras", "cam3"), "cam3Mount"),
     ("payload_imu", ("imus", "payload_imu"), "payloadImuMount"),
     ("lrf_range", ("lrf", "lrf_range"), "lrfMount"),
 )

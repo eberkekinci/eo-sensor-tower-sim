@@ -10,9 +10,9 @@ from typing import Final
 # A "stream" is one independently timestamped and sequence-numbered sample
 # path. A full IMU is three Webots devices but one 125 Hz stream, and the
 # pan/tilt pair is two devices but one 125 Hz joint-state stream.
-STREAM_CAM1: Final = "cam1_rgb"
-STREAM_CAM2: Final = "cam2_mono"
-STREAM_CAM3: Final = "cam3_mono"
+STREAM_CAM1: Final = "cam1"
+STREAM_CAM2: Final = "cam2"
+STREAM_CAM3: Final = "cam3"
 STREAM_PAYLOAD_IMU: Final = "payload_imu"
 STREAM_VEHICLE_IMU: Final = "vehicle_imu"
 STREAM_LRF: Final = "lrf_range"
@@ -59,11 +59,11 @@ TILT_MOTOR: Final = "tilt_motor"
 
 DEVICES: Final = (
     DeviceEntry(STREAM_CAM1, "Camera", "sensor_head", STREAM_CAM1,
-                "cameras.cam1_rgb", "config/sensors.yaml"),
+                "cameras.cam1", "config/sensors.yaml"),
     DeviceEntry(STREAM_CAM2, "Camera", "sensor_head", STREAM_CAM2,
-                "cameras.cam2_mono", "config/sensors.yaml"),
+                "cameras.cam2", "config/sensors.yaml"),
     DeviceEntry(STREAM_CAM3, "Camera", "sensor_head", STREAM_CAM3,
-                "cameras.cam3_mono", "config/sensors.yaml"),
+                "cameras.cam3", "config/sensors.yaml"),
     DeviceEntry("payload_imu_inertial", "InertialUnit", "sensor_head", STREAM_PAYLOAD_IMU,
                 "imus.payload_imu", "config/sensors.yaml"),
     DeviceEntry("payload_imu_gyro", "Gyro", "sensor_head", STREAM_PAYLOAD_IMU,

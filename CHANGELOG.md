@@ -6,6 +6,16 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- **Breaking:** the cameras are renamed `cam1`, `cam2` and `cam3` (were
+  `cam1_rgb`, `cam2_mono`, `cam3_mono`), because color becomes a camera setting.
+  The new names apply to Webots device names, `sensor_geometry` frame names (so
+  the geometry version changes), configuration keys in `sensors.yaml`,
+  `network.yaml` (video, metadata, SSRC), `pipeline.yaml` and the example
+  tracker's `tracker.yaml`, stream names in logs and SDP files, and clients that
+  look frames up by name. Camera IDs, ports, SSRC values and every other wire
+  field are unchanged. Rename these keys in your own configuration files and
+  scripts.
+
 - Configurable towers, step 1 (spec and baseline; no behaviour change). The
   requirements now describe the tower layout: tower types and towers in
   `config/towers.yaml`, a camera catalog (`cam1`/`cam2`/`cam3`, IDs 1–3) placed

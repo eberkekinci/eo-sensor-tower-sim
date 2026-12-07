@@ -25,20 +25,20 @@ network:
     wrap_handling: "modulo_2_32_unwrap_at_consumer"
     payload_type: 96                  # dynamic range 96..127
     ssrc:
-      cam1_rgb:  0x0E051001
-      cam2_mono: 0x0E051002
-      cam3_mono: 0x0E051003
+      cam1: 0x0E051001
+      cam2: 0x0E051002
+      cam3: 0x0E051003
 
   outbound:
     host: "127.0.0.1"                 # loopback default; set to the tracker host
     video:
-      cam1_rgb:  { enabled: true, port: 5600, source_format: "bgra8_color" }
-      cam2_mono: { enabled: true, port: 5602, source_format: "bgra8_mono" }
-      cam3_mono: { enabled: true, port: 5604, source_format: "bgra8_mono" }
+      cam1: { enabled: true, port: 5600, source_format: "bgra8_color" }
+      cam2: { enabled: true, port: 5602, source_format: "bgra8_mono" }
+      cam3: { enabled: true, port: 5604, source_format: "bgra8_mono" }
     video_metadata:
-      cam1_rgb:  { enabled: true, port: 5601 }
-      cam2_mono: { enabled: true, port: 5603 }
-      cam3_mono: { enabled: true, port: 5605 }
+      cam1: { enabled: true, port: 5601 }
+      cam2: { enabled: true, port: 5603 }
+      cam3: { enabled: true, port: 5605 }
     telemetry:
       payload_imu:    { enabled: true, port: 5710 }
       vehicle_imu:    { enabled: true, port: 5711 }

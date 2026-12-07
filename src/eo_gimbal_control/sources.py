@@ -128,7 +128,7 @@ class ScriptedScenario:
 
     def _invalid_commands(self, now_s: float) -> list[Command]:
         """One malformed command per slot, cycling through every refusal class."""
-        cam1 = self.config.cameras["cam1_rgb"]
+        cam1 = self.config.cameras["cam1"]
         builders = (
             lambda: MovementCommand(now_s, self.seq.take(), math.nan, 0.0),
             lambda: MovementCommand(now_s, self.seq.take(), math.inf, 0.0),
@@ -156,7 +156,7 @@ class ScriptedScenario:
     def _fov_commands(self, now_s: float) -> list[Command]:
         """Step Cameras 1 and 2 through their configured presets."""
         commands: list[Command] = []
-        for camera_id, name in ((1, "cam1_rgb"), (2, "cam2_mono")):
+        for camera_id, name in ((1, "cam1"), (2, "cam2")):
             presets = self.config.cameras[name].fov_presets_rad
             commands.append(FovCommand(now_s, self.seq.take(), camera_id,
                                        presets[self._fov_index % len(presets)]))
@@ -266,7 +266,7 @@ class KeyboardSource:
             commands.append(StopCommand(now_s, self.seq.take()))
         for digit, camera_id in (("1", 1), ("2", 2)):
             if digit in letters:
-                name = "cam1_rgb" if camera_id == 1 else "cam2_mono"
+                name = "cam1" if camera_id == 1 else "cam2"
                 presets = self.config.cameras[name].fov_presets_rad
                 index = self._fov_index[camera_id] = (self._fov_index[camera_id] + 1) % len(presets)
                 commands.append(FovCommand(now_s, self.seq.take(), camera_id, presets[index]))

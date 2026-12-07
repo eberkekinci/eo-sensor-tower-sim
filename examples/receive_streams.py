@@ -86,7 +86,7 @@ def main():
                     counts[name] += 1
                     rows.writerow(dict(stream=name, seq=h.seq, sim_time_ns=h.sim_time_ns, rtp_timestamp=h.rtp_timestamp, values=json.dumps(values)))
                     if name.endswith("_metadata"):
-                        if values["camera_id"] != ("cam1_rgb", "cam2_mono", "cam3_mono").index(name.removesuffix("_metadata")) + 1:
+                        if values["camera_id"] != ("cam1", "cam2", "cam3").index(name.removesuffix("_metadata")) + 1:
                             raise ValueError("metadata on wrong endpoint")
                         join.add_metadata(h, values)
                 except (ValueError, KeyError) as error:

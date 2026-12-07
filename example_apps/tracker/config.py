@@ -93,9 +93,9 @@ def load_config(
     host = network["network"]["outbound"]["host"]
     command_channel = network["network"]["inbound"]["command_channel"]
     metadata_ports = tuple(int(network["network"]["outbound"]["video_metadata"][name]["port"])
-                           for name in ("cam1_rgb", "cam2_mono", "cam3_mono"))
+                           for name in ("cam1", "cam2", "cam3"))
     cameras: list[CameraConfig] = []
-    for camera_id, name in ((1, "cam1_rgb"), (2, "cam2_mono"), (3, "cam3_mono")):
+    for camera_id, name in ((1, "cam1"), (2, "cam2"), (3, "cam3")):
         configured = _require(value["video"], name, "tracker.video")
         expected_port, expected_ssrc = video[name]["port"], rtp["ssrc"][name]
         if configured["host"] != host or configured["port"] != expected_port:

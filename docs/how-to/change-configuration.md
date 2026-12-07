@@ -17,7 +17,7 @@ cp config/sensors.yaml outputs/config_backup_01/sensors.yaml
 cp worlds/my_example.wbt outputs/config_backup_01/my_example.wbt
 ```
 
-In config/sensors.yaml change only cameras.cam1_rgb.fov_horizontal_deg.default
+In config/sensors.yaml change only cameras.cam1.fov_horizontal_deg.default
 from 70 to 60. Keep presets [60,70,80] and envelope [50,90]. This is a supported
 configured preset within the Camera's actual Zoom bounds. discovery sets it at
 startup; no PROTO edit or native build is necessary. It does not alter the other
@@ -37,7 +37,7 @@ python scripts/run_example.py my_example --duration 12 --quit --truth --output o
 ```
 
 Prediction before inspection: the same path occupies a wider fraction of the
-cam1_rgb overlay, approximately tan(35°)/tan(30°)=1.21 times its original image
+cam1 overlay, approximately tan(35°)/tan(30°)=1.21 times its original image
 size/displacement. The main 3D Viewpoint does not zoom, and Cameras 2/3 keep their
 previous views. No cam1 change, zooming every camera or changing target motion
 indicates that the setting did not apply as expected. In the scene tree, expand
@@ -106,7 +106,7 @@ absence of normal sensor/network completion. Preserve it. The timeout signals on
 launcher; never kill a process by port/name. This intentionally broken mirror
 does not change published defaults.
 
-Now set cameras.cam1_rgb.fov_horizontal_deg.min to 51 in YAML. Presets/default
+Now set cameras.cam1.fov_horizontal_deg.min to 51 in YAML. Presets/default
 60/70/80 still fit. Repeat receiver/run/check above using new `_02` outputs.
 Expected: successful discovery, 60° active FOV and same healthy sensor evidence.
 The actual Camera Zoom minFieldOfView is 0.8901179185171081 rad. This proves the

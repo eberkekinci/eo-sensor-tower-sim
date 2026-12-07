@@ -167,14 +167,14 @@ class ConfigTest(unittest.TestCase):
 
     def test_missing_key_names_the_full_path(self) -> None:
         def mutate(sensors, _gimbal, _simulation):
-            del sensors["cameras"]["cam1_rgb"]["sampling_period_ms"]
+            del sensors["cameras"]["cam1"]["sampling_period_ms"]
         with self.assertRaises(ConfigError) as caught:
             self.rebuild(mutate)
-        self.assertIn("cameras.cam1_rgb.sampling_period_ms", str(caught.exception))
+        self.assertIn("cameras.cam1.sampling_period_ms", str(caught.exception))
 
     def test_sampling_period_must_divide_the_simulation_step(self) -> None:
         def mutate(sensors, _gimbal, simulation):
-            sensors["cameras"]["cam1_rgb"]["sampling_period_ms"] = 41
+            sensors["cameras"]["cam1"]["sampling_period_ms"] = 41
             simulation["timing_grid"]["camera_period_ms"] = 41
         with self.assertRaises(ConfigError) as caught:
             self.rebuild(mutate)
@@ -182,30 +182,30 @@ class ConfigTest(unittest.TestCase):
 
     def test_preset_outside_the_fov_envelope_is_rejected(self) -> None:
         def mutate(sensors, _gimbal, _simulation):
-            sensors["cameras"]["cam1_rgb"]["fov_horizontal_deg"]["presets"] = [60, 70, 95]
+            sensors["cameras"]["cam1"]["fov_horizontal_deg"]["presets"] = [60, 70, 95]
         with self.assertRaises(ConfigError) as caught:
             self.rebuild(mutate)
         self.assertIn("outside the configured", str(caught.exception))
 
     def test_default_fov_must_be_a_preset(self) -> None:
         def mutate(sensors, _gimbal, _simulation):
-            sensors["cameras"]["cam2_mono"]["fov_horizontal_deg"]["default"] = 45
+            sensors["cameras"]["cam2"]["fov_horizontal_deg"]["default"] = 45
         with self.assertRaises(ConfigError) as caught:
             self.rebuild(mutate)
         self.assertIn("is not one of its presets", str(caught.exception))
 
     def test_commandable_camera3_is_rejected(self) -> None:
         def mutate(sensors, _gimbal, _simulation):
-            sensors["cameras"]["cam3_mono"]["fov_commandable"] = True
-            sensors["cameras"]["cam3_mono"]["fov_horizontal_deg"]["presets"] = [8]
-            sensors["cameras"]["cam3_mono"]["fov_horizontal_deg"]["default"] = 8
+            sensors["cameras"]["cam3"]["fov_commandable"] = True
+            sensors["cameras"]["cam3"]["fov_horizontal_deg"]["presets"] = [8]
+            sensors["cameras"]["cam3"]["fov_horizontal_deg"]["default"] = 8
         with self.assertRaises(ConfigError) as caught:
             self.rebuild(mutate)
         self.assertIn("fixed during a run", str(caught.exception))
 
     def test_frozen_resolution_is_enforced(self) -> None:
         def mutate(sensors, _gimbal, _simulation):
-            sensors["cameras"]["cam1_rgb"]["resolution"] = [320, 256]
+            sensors["cameras"]["cam1"]["resolution"] = [320, 256]
         with self.assertRaises(ConfigError) as caught:
             self.rebuild(mutate)
         self.assertIn("frozen baseline", str(caught.exception))

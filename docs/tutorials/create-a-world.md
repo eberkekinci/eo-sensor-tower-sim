@@ -97,7 +97,7 @@ Falling, a climb/dive, a diagonal or orbit, reversed pass direction, frozen
 blades, a detached tower or camera 1 pointing at the sky at zero indicates a
 setup problem.
 
-Inspect the main view and the vehicle's cam1_rgb device overlay (select the
+Inspect the main view and the vehicle's cam1 device overlay (select the
 vehicle; enable the camera device view if hidden). Use Webots simulation time,
 not your wall stopwatch. The finite run closes at 12 s. If you miss it, choose
 new `_02` output paths and repeat the launch; do not resume a completed run.

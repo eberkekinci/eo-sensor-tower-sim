@@ -31,9 +31,9 @@ DOCUMENTED = {
     "pan": ("tower_base", (0, 0, 0.305), (0, 0, 1)),
     "tilt": ("pan", (0, 0, 0.05), (0, 1, 0)),
     "sensor_head": ("tilt", (0.10, 0, 0), None),
-    "cam1_rgb": ("sensor_head", (0.105, 0, 0.03), None),
-    "cam2_mono": ("sensor_head", (0.105, 0.04, 0), None),
-    "cam3_mono": ("sensor_head", (0.105, -0.04, 0), None),
+    "cam1": ("sensor_head", (0.105, 0, 0.03), None),
+    "cam2": ("sensor_head", (0.105, 0.04, 0), None),
+    "cam3": ("sensor_head", (0.105, -0.04, 0), None),
     "payload_imu": ("sensor_head", (0, 0, 0.04), None),
     "lrf_range": ("sensor_head", (0.105, 0, -0.03), None),
     "vehicle_imu": ("vehicle", (0, 0, 0.34), None),
@@ -114,8 +114,8 @@ class GeometrySourceTests(unittest.TestCase):
 
     def test_invalid_structure_is_refused_with_the_key_named(self):
         root = config_copy(self)
-        edit_yaml(root / "config/sensors.yaml", lambda d: d["cameras"]["cam2_mono"].__setitem__("frame", "pan"))
-        with self.assertRaisesRegex(geo.GeometryConfigError, "cameras.cam2_mono.frame"):
+        edit_yaml(root / "config/sensors.yaml", lambda d: d["cameras"]["cam2"].__setitem__("frame", "pan"))
+        with self.assertRaisesRegex(geo.GeometryConfigError, "cameras.cam2.frame"):
             geo.load_tower_geometry(root)
         root = config_copy(self)
         edit_yaml(root / "config/gimbal.yaml", lambda d: d["gimbal"]["axes"].__setitem__("tilt_axis", [0, 0, 0]))
@@ -212,8 +212,8 @@ class WireAndCodecTests(unittest.TestCase):
             proto.TelemetryRecord(proto.KIND_ENCODER, "pan_tilt_state", 7, 8_000_000, 720,
                                   proto.EncoderValues(0.5, -0.25)),
             proto.TelemetryRecord(proto.KIND_LRF, "lrf_range", 2, 80_000_000, 7200, proto.LrfValues(152.35, True)),
-            proto.TelemetryRecord(proto.KIND_CAMERA_METADATA, "cam2_mono", 4, 40_000_000, 3600,
-                                  proto.CameraMetadataValues(2, "cam2_mono", True, 640, 512, 0.7, 0x0E051002, 96)),
+            proto.TelemetryRecord(proto.KIND_CAMERA_METADATA, "cam2", 4, 40_000_000, 3600,
+                                  proto.CameraMetadataValues(2, "cam2", True, 640, 512, 0.7, 0x0E051002, 96)),
             proto.TelemetryRecord(proto.KIND_GIMBAL_STATE, "gimbal_state", 9, 8_000_000, 720,
                                   proto.GimbalStateValues(0.1, 0.2, 0.0, 0.0, None, 0.01, None, 1.2, 0.7,
                                                           "ok", "approach_max", "active", None, 3, 1)),

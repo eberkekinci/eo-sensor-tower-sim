@@ -16,7 +16,7 @@ PIPELINE_FILE: Final = "config/pipeline.yaml"
 
 #: The incoming command path is a slot, not a queue, so it is not listed here.
 REQUIRED_STREAMS: Final = (
-    "cam1_rgb", "cam2_mono", "cam3_mono",
+    "cam1", "cam2", "cam3",
     "payload_imu", "vehicle_imu", "pan_tilt_state",
     "gimbal_state", "lrf_range", "sensor_geometry",
 )

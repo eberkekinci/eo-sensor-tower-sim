@@ -71,7 +71,7 @@ _DECODED_STREAMS: Final = {
     wire.MessageType.SENSOR_GEOMETRY: (KIND_SENSOR_GEOMETRY, "sensor_geometry"),
     wire.MessageType.SCENE_TRUTH: (KIND_SCENE_TRUTH, "scene_truth"),
 }
-_CAMERA_STREAMS: Final = ("cam1_rgb", "cam2_mono", "cam3_mono")
+_CAMERA_STREAMS: Final = ("cam1", "cam2", "cam3")
 _LIMIT_STATES: Final = {code: name for name, code in LIMIT_STATE_CODES.items()}
 _SAFETY_STATES: Final = {code: name for name, code in SAFETY_STATE_CODES.items()}
 

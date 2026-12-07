@@ -466,22 +466,22 @@ class LaserTests(unittest.TestCase):
         tree = FrameTree(GEOMETRY)
         fov = math.radians(70)
         focal = 320 / math.tan(fov / 2)
-        u, v = laser_pixel(tree, "cam1_rgb", "lrf_range", 10.0, fov, 640, 512, {})
+        u, v = laser_pixel(tree, "cam1", "lrf_range", 10.0, fov, 640, 512, {})
         self.assertAlmostEqual(u, 320.0, places=9)
         self.assertAlmostEqual(v, 256 + focal * 0.06 / 10.0, places=9)   # 6 cm below camera 1
-        self.assertEqual(laser_pixel(tree, "cam1_rgb", "lrf_range", None, fov, 640, 512, {}), (320.0, 256.0))
-        u3, v3 = laser_pixel(tree, "cam3_mono", "lrf_range", 10.0, math.radians(8), 640, 512, {})
+        self.assertEqual(laser_pixel(tree, "cam1", "lrf_range", None, fov, 640, 512, {}), (320.0, 256.0))
+        u3, v3 = laser_pixel(tree, "cam3", "lrf_range", 10.0, math.radians(8), 640, 512, {})
         self.assertLess(u3, 320)                                         # LRF is left of camera 3
         self.assertGreater(v3, 256)
         # Joint angles cancel for sensors on the same body.
-        turned = laser_pixel(tree, "cam1_rgb", "lrf_range", 10.0, fov, 640, 512, {"pan": 1.0, "tilt": -0.5})
+        turned = laser_pixel(tree, "cam1", "lrf_range", 10.0, fov, 640, 512, {"pan": 1.0, "tilt": -0.5})
         self.assertAlmostEqual(turned[0], u, places=9)
         self.assertAlmostEqual(turned[1], v, places=9)
 
     def test_a_structure_change_moves_the_mark_with_no_client_change(self):
         fov = math.radians(70)
-        before = laser_pixel(FrameTree(GEOMETRY), "cam1_rgb", "lrf_range", 5.0, fov, 640, 512, {})
-        after = laser_pixel(FrameTree(moved_lrf(0.2)), "cam1_rgb", "lrf_range", 5.0, fov, 640, 512, {})
+        before = laser_pixel(FrameTree(GEOMETRY), "cam1", "lrf_range", 5.0, fov, 640, 512, {})
+        after = laser_pixel(FrameTree(moved_lrf(0.2)), "cam1", "lrf_range", 5.0, fov, 640, 512, {})
         focal = 320 / math.tan(fov / 2)
         self.assertAlmostEqual(before[0] - after[0], focal * 0.2 / 5.0, places=9)  # +Y is image left
 
@@ -489,7 +489,7 @@ class LaserTests(unittest.TestCase):
         frames = tuple(replace(frame, rotation_xyzw=(0.0, 0.0, 1.0, 0.0)) if frame.name == "lrf_range" else frame
                        for frame in GEOMETRY.frames)                     # LRF turned backwards
         tree = FrameTree(replace(GEOMETRY, frames=frames))
-        self.assertIsNone(laser_pixel(tree, "cam1_rgb", "lrf_range", 50.0, 1.2, 640, 512, {}))
+        self.assertIsNone(laser_pixel(tree, "cam1", "lrf_range", 50.0, 1.2, 640, 512, {}))
 
 
 class LrfRowTests(unittest.TestCase):

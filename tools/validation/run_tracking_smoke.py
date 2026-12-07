@@ -43,7 +43,7 @@ bootstrap_project(ROOT)
 sys.path.insert(0, str(ROOT / "examples"))
 
 SCENARIO = "single_drone"
-CAMERA = "cam3_mono"
+CAMERA = "cam3"
 CAMERA_ID = 3
 #: Simulator and client ports: a bind that fails means another simulator or client.
 PORTS = (5600, 5601, 5602, 5603, 5604, 5605, *range(5710, 5720), 5800, 5820)

@@ -60,7 +60,7 @@ def endpoints() -> dict[str, tuple[str, int]]:
     channel = net["inbound"]["command_channel"]
     return {
         "gimbal_state": (host, net["outbound"]["telemetry"]["gimbal_state"]["port"]),
-        "cam1_metadata": (host, net["outbound"]["video_metadata"]["cam1_rgb"]["port"]),
+        "cam1_metadata": (host, net["outbound"]["video_metadata"]["cam1"]["port"]),
         "tracker": (channel["bind_host"], channel["port"]),
         "operator": (operator["bind_host"], operator["port"]),
     }

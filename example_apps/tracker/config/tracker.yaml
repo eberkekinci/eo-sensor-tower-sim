@@ -7,9 +7,9 @@ tracker:
   video:
     width_px: 640
     height_px: 512
-    cam1_rgb:  { host: "127.0.0.1", port: 5600 }
-    cam2_mono: { host: "127.0.0.1", port: 5602 }
-    cam3_mono: { host: "127.0.0.1", port: 5604 }
+    cam1: { host: "127.0.0.1", port: 5600 }
+    cam2: { host: "127.0.0.1", port: 5602 }
+    cam3: { host: "127.0.0.1", port: 5604 }
   ui:
     initial_selected_camera: 1
     acquisition_box_min_px: 16

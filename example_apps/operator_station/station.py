@@ -17,7 +17,7 @@ from .keys import STOP_KEYS, key_label, station_action
 from .laser import FrameTree, LaserMark, laser_pixel
 from .session import AcquisitionError, MeasurementSession
 
-CAMERA_FRAMES = {1: "cam1_rgb", 2: "cam2_mono", 3: "cam3_mono"}
+CAMERA_FRAMES = {1: "cam1", 2: "cam2", 3: "cam3"}
 LRF_FRAME = "lrf_range"
 
 STATION_EVENT_FIELDS = (

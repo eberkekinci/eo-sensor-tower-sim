@@ -61,7 +61,7 @@ sys.path.insert(0, str(ROOT / "examples"))
 STEP_S = 0.008
 OFFSETS = range(-2, 3)
 MEMBER = "single_target"
-CAMERAS = {1: "cam1_rgb", 3: "cam3_mono"}
+CAMERAS = {1: "cam1", 3: "cam3"}
 DETECTION_FIELDS = ("camera_id", "frame_seq", "capture_ns", "fov_rad", "u_px", "v_px",
                     "pixels", "weight")
 #: Detection gate around the offset-0 prediction. Neighbouring offsets differ by
