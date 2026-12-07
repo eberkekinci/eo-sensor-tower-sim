@@ -6,6 +6,19 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- Configurable towers, step 1 (spec and baseline; no behaviour change). The
+  requirements now describe the tower layout: tower types and towers in
+  `config/towers.yaml`, a camera catalog (`cam1`/`cam2`/`cam3`, IDs 1–3) placed
+  one to three per tower, one LRF and payload IMU per tower, one vehicle IMU, and
+  port block 0 keeping today's ports and names. One tower per layout for now.
+  `tests/test_tower_layout_golden.py` pins today's configuration-derived behaviour
+  (frame tree and its wire bytes, managed PROTO fields, launch worlds, device
+  table, acquisition, control, network and pipeline configuration, one datagram
+  per telemetry kind, scripted and keyboard commands). The new
+  `tools/validation/score_run_baseline.py` summarises runs (lateness per
+  camera-cycle position, catch-up, controller work, stream counts) and compares
+  two runs' traces.
+
 - Repository tidy-up before publication. The documentation lives only in the
   structured folders: the flat pages moved (requirements, known limits, licensing
   and asset provenance to `docs/reference/`, time and paced output to

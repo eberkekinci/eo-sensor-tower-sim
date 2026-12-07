@@ -35,7 +35,11 @@ Both [example apps](../../example_apps/README.md) are separate external clients.
 The appearance tracker sends captured-frame EOM2 measurements to shared tower
 control, which turns them into rates; trackers never command motor rates.
 The console sends OP1 requests. Neither app accesses Webots devices or truth.
-The tower composes core modules; the scene Supervisor owns scripted target poses
+The vehicle layout (`config/towers.yaml` tower types and towers, plus the camera
+catalog in `config/sensors.yaml`) is loaded once into one validated layout. The
+tower controller composes one runtime per tower (devices, safety, operator and
+track control, outputs) plus the vehicle-level parts (pacing, pipeline, vehicle
+IMU, sensor geometry); the scene Supervisor owns scripted target poses
 and graphics animation. New scenes share these implementations.
 
 Worlds, PROTOs, templates, native sources and common configuration each have a

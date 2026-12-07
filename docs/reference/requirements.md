@@ -60,16 +60,19 @@ checks separately.
 | Stream | Supported default |
 |---|---|
 | Physics | 8 ms step |
-| Camera 1 | 640 × 512 color, 25 fps, 60° / 70° / 80° presets |
-| Camera 2 | 640 × 512 application grayscale, 25 fps, 30° / 40° / 50° presets |
-| Camera 3 | 640 × 512 application grayscale, 25 fps, fixed 8° per run; configurable 5°–10° |
+| Camera 1 (`cam1`) | 640 × 512 color, 25 fps, 60° / 70° / 80° presets |
+| Camera 2 (`cam2`) | 640 × 512 application grayscale, 25 fps, 30° / 40° / 50° presets |
+| Camera 3 (`cam3`) | 640 × 512 application grayscale, 25 fps, fixed 8° per run; configurable 5°–10° |
 | Payload and vehicle full IMUs | Separate frames/devices, 8 ms / 125 Hz each |
 | Pan/tilt feedback and gimbal state | 8 ms / 125 Hz |
 | Scalar LRF | 40 ms / 25 Hz |
 | Sensor geometry (frame tree) | static; first step, then every 1 s |
 
-All cameras stream simultaneously without handover. Cameras 1/2 slew internally
-at 10°/s; metadata publishes actual intermediate horizontal FOV. Camera 3 stays
+The camera rows are the shipped camera catalog on the default single tower
+([towers and cameras](#towers-and-cameras)). All present cameras stream
+simultaneously without handover. Cameras with commandable FOV (1 and 2 by
+default) slew internally at 10°/s; metadata publishes actual intermediate
+horizontal FOV. A camera without commandable FOV (camera 3 by default) stays
 fixed during a run. Camera anti-aliasing and graphics-only propeller animation
 are enabled in the examples.
 
@@ -78,17 +81,48 @@ physics, 20 ms cameras, 8 ms IMU/joint sampling and 40 ms LRF sampling. It remai
 **EXPERIMENTAL** because its required 30-minute pacing gate failed. Timing,
 physics, FOV, transform, queue and scene changes invalidate affected evidence.
 
+## Towers and cameras
+
+The vehicle carries a layout of towers declared in `config/towers.yaml`. A
+**tower type** defines everything a tower is: structure, bodies and masses,
+joints, motors, damping, limits, command safety, center policy and the head
+sensors every tower has (payload IMU, LRF, pan and tilt position sensors). A
+**tower** names its type, its mount on the vehicle, the cameras it carries, its
+port block and optional overrides of its type's values. Every tower is complete
+and independent: its own devices, command validation and safety layer, operator
+authority and track controller, tracking its own target. The vehicle IMU belongs
+to the vehicle; a layout has one.
+
+Cameras form a catalog in `config/sensors.yaml`: `cam1`, `cam2` and `cam3`. Each
+has a fixed camera ID (1–3), RTP SSRC and video and metadata ports, which do not
+depend on the tower that carries it, plus its color output, resolution, rate,
+FOV presets or fixed FOV, and its mount on the sensor head. A tower carries one
+to three catalog cameras and a camera sits on at most one tower. A catalog
+camera on no tower is not rendered, has no stream, and commands naming its ID
+are refused. A layout has at most three cameras: the default profile is
+validated with three 640 × 512 renders and the wire carries camera IDs 1–3.
+Only cameras 1 and 2 may have commandable FOV, because gimbal state reports
+their active FOV in fixed fields; a field whose camera is absent reports NaN.
+
+Port block 0 keeps the shipped ports and unprefixed device and frame names
+(`pan_motor`, `sensor_head`, `cam1`). The default layout is one tower,
+`tower_a`, of type `standard`, carrying all three cameras; it is the reference
+for every published timing result. This release supports one tower per layout,
+and the loader refuses more.
+
 ## Frames and motion
 
 World axes are ENU; vehicle axes are forward/left/up. Camera local +X is forward
 and +Z is up. Pan about +Z is positive left; tilt about +Y is positive down.
 Pan zero is vehicle forward and tilt zero is horizontal. The parent order is
 vehicle → tower base → pan → tilt → sensor head. Payload sensors follow both
-joints; the vehicle IMU remains rigid to the vehicle. config/gimbal.yaml and
-config/sensors.yaml own the tower structure: the launcher writes it into the run's
-world, the scene Supervisor refuses a world that differs, and the simulator
-publishes the frame tree on sensor_geometry so clients never hard-code mounts. Preserve the device names
-in `src/eo_acquisition/device_table.py` and [frame definitions](frames-and-units.md).
+joints; the vehicle IMU remains rigid to the vehicle. config/towers.yaml and
+config/sensors.yaml own the tower structure and its physical parameters: the
+launcher writes them into each tower of the run's world, the scene Supervisor
+refuses a world that differs, and the simulator publishes the frame tree on
+sensor_geometry so clients never hard-code mounts or camera placement. Device
+and frame names follow `src/eo_acquisition/device_table.py` and
+[frame definitions](frames-and-units.md); names in port block 0 are fixed.
 
 Operator pan is continuous and telemetry is unwrapped. Tilt remains ±60°.
 Center takes the shortest route to an equivalent vehicle-forward heading.

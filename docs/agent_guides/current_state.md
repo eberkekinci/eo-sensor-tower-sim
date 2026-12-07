@@ -45,7 +45,12 @@ the validation matrix (`tools/validation/validate_tracking_debugger.py`; 15 of
 15 cases pass on Ubuntu). `controller.reset_storm` now counts only
 steady-tracking resets. The series is complete: the owner checked it and merged
 it into `main` on 2026-11-27 (PR #3, merge commit 73c4089; the branch is
-deleted). No next session is selected. Read [project rules](project.md),
+deleted). On 2026-12-07 the owner selected a
+new series, configurable towers (branch `configurable-towers`): the tower becomes
+a configurable type the vehicle can carry copies of, with cameras placed by
+config. Step 1 updated the requirements, frames and architecture pages to the
+tower-layout model, added a golden test of today's single-tower behaviour and a
+run scorer, and recorded a live baseline; behaviour is unchanged. Read [project rules](project.md),
 [requirements](../reference/requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 

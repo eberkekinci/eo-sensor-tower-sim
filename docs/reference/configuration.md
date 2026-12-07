@@ -115,6 +115,32 @@ sensor rate is compliant; measure all streams. Selecting the experimental
 profile overlays every device period explicitly. Measure each stream rather
 than relying on the representative checks alone.
 
+## Tower layout
+
+`config/towers.yaml` replaces `config/gimbal.yaml`. It declares tower types and
+the towers the vehicle carries ([requirements](requirements.md#towers-and-cameras)):
+
+```yaml
+tower_types:
+  standard:               # structure, bodies, joints, motors, damping, limits,
+    ...                   # command safety, center, queues, head sensors
+towers:
+  tower_a:
+    type: standard
+    mount: { translation_m: [0.0, 0.0, 0.28], rotation_axis_angle: [0, 0, 1, 0.0] }
+    cameras: [cam1, cam2, cam3]   # one to three catalog cameras
+    port_block: 0                 # shipped ports and unprefixed names
+    overrides: {}                 # optional; deep-merged over the type, known keys only
+```
+
+`config/sensors.yaml` keeps the camera catalog (`cam1`, `cam2`, `cam3`, each with
+a fixed `id`) and the vehicle IMU; the payload IMU, LRF and position sensors move
+into the tower type. The launcher writes every type-owned physical value
+(sizes, masses, inertias, damping, motor torque and velocity) and every mount
+into each tower of the run's world, so a world sets only per-world choices such
+as pan stops and camera anti-aliasing. The key-by-key tables below still describe
+the shipped `gimbal.yaml` and `sensors.yaml` until the layout files replace them.
+
 ## Key-by-key audit
 
 Types are intended YAML/JSON types (number permits int or float); all numbers

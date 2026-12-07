@@ -7,27 +7,32 @@ All rotations use radians unless a field explicitly says degrees.
 | Frame | Parent | Axes / zero / transform |
 |---|---|---|
 | vehicle | world | vehicle pose; world-dependent placement |
-| tower_base | vehicle | identity rotation, translation (0,0,0.28) m |
+| tower_base | vehicle | the tower's mount (config/towers.yaml); default identity rotation, translation (0,0,0.28) m |
 | pan | tower_base | rotation about +Z at anchor (0,0,0.305) m; zero forward, + left |
 | tilt | pan | rotation about +Y at anchor (0,0,0.05) m; zero horizontal, + down |
 | sensor_head | tilt assembly | identity rotation, translation (0.10,0,0) m within tilt body |
-| cameras / LRF / payload IMU | sensor_head | mounted with identity rotations below; move with both joints |
+| cameras / LRF / payload IMU | sensor_head | of the tower that carries them; identity rotations below; move with both joints |
 | vehicle IMU | vehicle | rigid; moves with vehicle, independently of gimbal |
 
 The anchors locate joint centers in the preceding body; they are not additional
-translations to apply twice. `config/gimbal.yaml` (tower base, anchors, axes,
-sensor head) and `config/sensors.yaml` (sensor mounts) own this structure:
-`scripts/run_example.py` writes it into the EoSensorTower fields of the world it
+translations to apply twice. Every tower has this chain. `config/towers.yaml`
+(tower mount, anchors, axes, sensor head, head-sensor mounts) and
+`config/sensors.yaml` (camera catalog and mounts, vehicle IMU) own this structure:
+`scripts/run_example.py` writes it into each EoSensorTower of the world it
 runs, the scene Supervisor stops a run whose world differs, and the simulator
 publishes the same frame tree on the **sensor_geometry** stream
 ([protocol](protocols.md#sensor-geometry)). Clients should read that stream
 instead of copying the numbers below, which are the shipped defaults.
 
+Frame and device names below are those of a tower in port block 0 (the default
+single tower) and are fixed. A camera's device and frame name is its catalog
+name; only the cameras on a tower exist in the world and in the frame tree.
+
 | Device name (fixed) | Type | Frame; parent-to-child mount translation m |
 |---|---|---|
-| cam1_rgb | Camera | sensor_head; (0.105,0,0.03) |
-| cam2_mono | Camera | sensor_head; (0.105,0.04,0) |
-| cam3_mono | Camera | sensor_head; (0.105,-0.04,0) |
+| cam1 | Camera | sensor_head; (0.105,0,0.03) |
+| cam2 | Camera | sensor_head; (0.105,0.04,0) |
+| cam3 | Camera | sensor_head; (0.105,-0.04,0) |
 | payload_imu_inertial / payload_imu_gyro / payload_imu_accel | InertialUnit / Gyro / Accelerometer | sensor_head; (0,0,0.04) |
 | vehicle_imu_inertial / vehicle_imu_gyro / vehicle_imu_accel | InertialUnit / Gyro / Accelerometer | vehicle; (0,0,0.34) |
 | lrf_range | laser DistanceSensor | sensor_head; (0.105,0,-0.03) |
