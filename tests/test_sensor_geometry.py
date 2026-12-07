@@ -45,7 +45,7 @@ def config_copy(test: unittest.TestCase) -> Path:
     directory = Path(tempfile.mkdtemp())
     test.addCleanup(shutil.rmtree, directory)
     (directory / "config").mkdir()
-    for name in ("gimbal.yaml", "sensors.yaml"):
+    for name in ("towers.yaml", "sensors.yaml"):
         shutil.copy(ROOT / "config" / name, directory / "config" / name)
     return directory
 
@@ -91,8 +91,9 @@ class GeometrySourceTests(unittest.TestCase):
         root = config_copy(self)
         before = geo.load_tower_geometry(root)
         self.assertEqual(before.version, geo.load_tower_geometry(root).version)  # stable
-        edit_yaml(root / "config/sensors.yaml",
-                  lambda d: d["lrf"]["lrf_range"]["mount"].__setitem__("translation_m", [0.105, 0.2, -0.03]))
+        edit_yaml(root / "config/towers.yaml",
+                  lambda d: d["tower_types"]["standard"]["sensors"]["lrf_range"]["mount"].__setitem__(
+                      "translation_m", [0.105, 0.2, -0.03]))
         after = geo.load_tower_geometry(root)
         self.assertNotEqual(before.version, after.version)
         lrf = next(frame for frame in after.frames if frame.name == "lrf_range")
@@ -101,8 +102,8 @@ class GeometrySourceTests(unittest.TestCase):
 
     def test_vehicle_imu_is_converted_into_the_rotated_tower_base(self):
         root = config_copy(self)
-        edit_yaml(root / "config/gimbal.yaml", lambda d: d["gimbal"]["tower"].__setitem__(
-            "vehicle_to_tower_base_rotation_axis_angle", [0, 0, 1, math.pi / 2]))
+        edit_yaml(root / "config/towers.yaml", lambda d: d["towers"]["tower_a"]["mount"].__setitem__(
+            "rotation_axis_angle", [0, 0, 1, math.pi / 2]))
         fields = geo.tower_proto_fields(root)
         local = tuple(float(v) for v in fields["vehicleImuMountTranslation"].split())
         base = next(f for f in geo.load_tower_geometry(root).frames if f.name == "tower_base")
@@ -118,12 +119,15 @@ class GeometrySourceTests(unittest.TestCase):
         with self.assertRaisesRegex(geo.GeometryConfigError, "cameras.cam2.frame"):
             geo.load_tower_geometry(root)
         root = config_copy(self)
-        edit_yaml(root / "config/gimbal.yaml", lambda d: d["gimbal"]["axes"].__setitem__("tilt_axis", [0, 0, 0]))
-        with self.assertRaisesRegex(geo.GeometryConfigError, "tilt_axis"):
+        edit_yaml(root / "config/towers.yaml",
+                  lambda d: d["tower_types"]["standard"]["axes"].__setitem__("tilt_axis", [0, 0, 0]))
+        with self.assertRaisesRegex(geo.GeometryConfigError,
+                                    r"config/towers\.yaml: tower_types\.standard\.axes\.tilt_axis"):
             geo.load_tower_geometry(root)
         root = config_copy(self)
-        edit_yaml(root / "config/gimbal.yaml", lambda d: d["gimbal"]["tower"]["anchors"].pop("pan_m"))
-        with self.assertRaisesRegex(geo.GeometryConfigError, "anchors.pan_m"):
+        edit_yaml(root / "config/towers.yaml",
+                  lambda d: d["tower_types"]["standard"]["structure"]["anchors"].pop("pan_m"))
+        with self.assertRaisesRegex(geo.GeometryConfigError, "tower_types.standard.structure.anchors.pan_m"):
             geo.load_tower_geometry(root)
 
 
@@ -153,7 +157,7 @@ class WorldTests(unittest.TestCase):
 
     def test_world_that_sets_geometry_is_refused(self):
         path = self.world("\n    lrfMountTranslation 0.105 0.2 -0.03")
-        with self.assertRaisesRegex(geo.GeometryConfigError, "lrfMountTranslation.*config/gimbal.yaml"):
+        with self.assertRaisesRegex(geo.GeometryConfigError, "lrfMountTranslation.*config/towers.yaml"):
             geo.apply_tower_geometry(path, ROOT)
 
     def test_scene_mismatch_is_reported_and_equivalent_rotations_match(self):

@@ -28,6 +28,20 @@ FLOAT_TOLERANCE = (1e-12, 1e-9)   # (absolute, relative)
 RENAMES = {"cam1_rgb": "cam1", "cam2_mono": "cam2", "cam3_mono": "cam3"}
 
 
+#: Approved (owner, 2026-12-08): the device table's configuration pointers follow
+#: the payload IMU, LRF, position sensors and motors into the tower type.
+DEVICE_CONFIG_MOVES = {
+    ("imus.payload_imu", "config/sensors.yaml"): ("tower_types.<type>.sensors.payload_imu", "config/towers.yaml"),
+    ("lrf.lrf_range", "config/sensors.yaml"): ("tower_types.<type>.sensors.lrf_range", "config/towers.yaml"),
+    ("position_sensors.pan_position_sensor", "config/sensors.yaml"):
+        ("tower_types.<type>.sensors.pan_position_sensor", "config/towers.yaml"),
+    ("position_sensors.tilt_position_sensor", "config/sensors.yaml"):
+        ("tower_types.<type>.sensors.tilt_position_sensor", "config/towers.yaml"),
+    ("gimbal.motors.pan_motor", "config/gimbal.yaml"): ("tower_types.<type>.motors.pan_motor", "config/towers.yaml"),
+    ("gimbal.motors.tilt_motor", "config/gimbal.yaml"): ("tower_types.<type>.motors.tilt_motor", "config/towers.yaml"),
+}
+
+
 def renamed(value):
     if isinstance(value, str):
         for old, new in RENAMES.items():
@@ -51,6 +65,10 @@ def _frames(plain_frames):
 def expected(recorded):
     """The recorded golden, after the approved renames."""
     want = renamed(recorded)
+    for device in want["device_table"]["devices"]:
+        moved = DEVICE_CONFIG_MOVES.get((device["config_path"], device["config_file"]))
+        if moved:
+            device["config_path"], device["config_file"] = moved
     frames = _frames(want["geometry"]["frames"])
     version = geometry.geometry_version(frames)
     payload = wire.encode_sensor_geometry(version, frames)

@@ -1,8 +1,8 @@
 """The tower's frame tree, owned by configuration and published to clients.
 
-`config/gimbal.yaml` (tower base, joint anchors and axes, sensor head) and
-`config/sensors.yaml` (sensor mounts) are the single source of truth for the
-tower's structure. Two things are derived from them here, so they cannot
+`config/towers.yaml` (tower mount, joint anchors and axes, sensor head,
+head-sensor mounts) and `config/sensors.yaml` (camera catalog and mounts, vehicle
+IMU) are the single source of truth for the tower's structure. Two things are derived from them here, so they cannot
 disagree:
 
 * `load_tower_geometry` builds the frame tree the simulator publishes on the
@@ -19,7 +19,6 @@ import zlib
 from pathlib import Path
 from typing import Any, Callable, Final, Sequence
 
-import yaml
 
 from eo_network.protocol import GeometryFrameValues, SensorGeometryValues
 
@@ -144,18 +143,29 @@ def _mount(sensors: Any, path: Sequence[str], parent: str) -> tuple[Vector, Quat
     return translation, quaternion_from_axis_angle(axis_angle[:3], axis_angle[3])
 
 
-def _read(root: Path) -> tuple[Any, Any]:
+def _read(root: Path) -> tuple[Any, Any, Any]:
+    """`(gimbal, sensors, tower)`: the layout's one tower in the pre-layout shapes."""
+    from eo_acquisition.config_loader import ConfigError, load_layout
+
     try:
-        gimbal = yaml.safe_load((root / "config/gimbal.yaml").read_text(encoding="utf-8"))
-        sensors = yaml.safe_load((root / "config/sensors.yaml").read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as error:
+        layout = load_layout(root)
+        sensors, gimbal = layout.legacy_documents()
+    except (OSError, ConfigError) as error:
         raise GeometryConfigError(f"cannot read the tower geometry configuration: {error}") from error
-    return gimbal, sensors
+    return gimbal, sensors, layout.only_tower()
 
 
 def _frames(root: Path) -> list[GeometryFrameValues]:
-    gimbal, sensors = _read(root)
-    source = "config/gimbal.yaml"
+    gimbal, sensors, tower = _read(root)
+    try:
+        return _tower_frames(gimbal, sensors)
+    except GeometryConfigError as error:
+        from eo_acquisition.layout import translate_legacy_paths
+        raise GeometryConfigError(translate_legacy_paths(str(error), tower)) from None
+
+
+def _tower_frames(gimbal: Any, sensors: Any) -> list[GeometryFrameValues]:
+    source = "config/gimbal.yaml"   # legacy label; _frames translates it
     tower = ("gimbal", "tower")
     base_axis_angle = _vector(gimbal, (*tower, "vehicle_to_tower_base_rotation_axis_angle"), source, 4)
     frames = [
@@ -274,7 +284,7 @@ def check_world_geometry(world: Path) -> None:
     if owned:
         raise GeometryConfigError(
             f"{world}: EoSensorTower sets {', '.join(owned)}, but the tower geometry is owned by "
-            f"config/gimbal.yaml and config/sensors.yaml. Remove those fields from the world and "
+            f"config/towers.yaml and config/sensors.yaml. Remove those fields from the world and "
             f"change the configuration instead.")
 
 

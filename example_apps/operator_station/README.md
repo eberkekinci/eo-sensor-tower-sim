@@ -77,7 +77,7 @@ no reading for five sample periods marks it `STALE`. `rx`, `gaps` and `bad` coun
 received samples, sequence gaps and datagrams that are not valid EOT1 LRF
 samples, and the row names the last decode error while no reading has arrived.
 The row says so when the stream is disabled in `config/network.yaml`. The
-no-return limit is the LRF maximum from `config/sensors.yaml`.
+no-return limit is the LRF maximum from the tower type in `config/towers.yaml`.
 
 ## Laser mark and geometry
 
@@ -88,7 +88,7 @@ the **sensor_geometry** stream (port 5715): the simulator publishes the tower's
 frame tree, the station composes the LRF and selected-camera frames, places the
 hit at the live range along the LRF axis and projects it with that camera's live
 FOV from its metadata. Mounts are never copied into the station, so changing the
-structure in `config/gimbal.yaml` or `config/sensors.yaml` moves the mark with no
+structure in `config/towers.yaml` or `config/sensors.yaml` moves the mark with no
 client change. Until geometry, the camera FOV or a range arrives, the window
 says which it is waiting for, and the CLIENT row shows the geometry version and
 frame count. Beyond a few metres the laser sits on the boresight cross on the

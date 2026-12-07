@@ -6,6 +6,19 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- **Breaking:** `config/gimbal.yaml` is replaced by `config/towers.yaml`, which
+  declares tower types and the towers the vehicle carries. Its content is the
+  `standard` tower type: `gimbal.tower` becomes `structure` (the vehicle mount moves
+  to `towers.tower_a.mount`), and the other sections keep their names. The payload
+  IMU, LRF and pan/tilt position sensors move from `sensors.yaml` into the type's
+  `sensors`. `sensors.yaml` keeps the camera catalog, where each camera gains a
+  fixed `id`, and the vehicle IMU. A tower lists the catalog cameras it carries
+  (one to three) and may override any type value. Every value is unchanged, and
+  so is behaviour: the layout golden is equal and a live run reproduces the
+  previous traces bit for bit. This release supports one tower mounted on the
+  vehicle; the loader refuses more towers and stacked mounts. Errors name the
+  `towers.yaml` key.
+
 - **Breaking:** the cameras are renamed `cam1`, `cam2` and `cam3` (were
   `cam1_rgb`, `cam2_mono`, `cam3_mono`), because color becomes a camera setting.
   The new names apply to Webots device names, `sensor_geometry` frame names (so

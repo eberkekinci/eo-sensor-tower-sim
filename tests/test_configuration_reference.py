@@ -17,7 +17,7 @@ class ConfigurationReferenceTests(unittest.TestCase):
     def test_shipped_settings_have_exact_default_and_ownership_row(self):
         doc=(ROOT/"docs/reference/configuration.md").read_text(encoding="utf-8")
         # Deliberately named shipped configs: independent local scenes remain valid.
-        names=("assets.json", "gimbal.yaml","network.yaml","operator.json","pipeline.yaml",
+        names=("assets.json", "towers.yaml","network.yaml","operator.json","pipeline.yaml",
             "propeller_animation.json","runtime.json","sensors.yaml","simulation.yaml",
             "timing_profiles.yaml","tracking_control.json","controllers/pid.json","controllers/example_proportional.json",
             "scenarios/single_drone.yaml",

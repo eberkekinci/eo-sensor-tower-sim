@@ -82,7 +82,7 @@ PHASES: Final = (
 
 SCENARIO_DURATION_S: Final = 68.0
 
-# Rates used by the scenario. All well inside config/gimbal.yaml rate_command_range.
+# Rates used by the scenario. All well inside the tower type's rate_command_range (config/towers.yaml).
 TRACKING_PAN_RATE: Final = 0.35
 TRACKING_TILT_RATE: Final = 0.10
 COMMAND_LOSS_RATE: Final = 0.60

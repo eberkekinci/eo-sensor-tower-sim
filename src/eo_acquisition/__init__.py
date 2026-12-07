@@ -21,6 +21,7 @@ from .config_loader import (
     build_config,
     load_acquisition_config,
     load_documents,
+    load_layout,
 )
 from .diagnostics import DiagnosticLog, DiagnosticRecord
 from .imaging import ImageFormatError, bgra_to_gray8, bgra_to_rgb24, write_pgm, write_ppm
@@ -65,7 +66,7 @@ __all__ = [
     "PanTiltStateProducer", "PeriodicProducer", "ProducerError", "Provenance", "RateSetpoint",
     "RgbFrame", "SampleMeta", "TimingProfile", "TimingProfileError",
     "bgra_to_gray8", "bgra_to_rgb24", "build_config",
-    "build_native_producers", "device_table", "load_acquisition_config", "load_documents",
+    "build_native_producers", "device_table", "load_acquisition_config", "load_documents", "load_layout",
     "load_timing_profile", "load_timing_profiles", "timing_profile_name_from_argv",
     "write_pgm", "write_ppm",
 ]

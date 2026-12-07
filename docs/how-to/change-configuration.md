@@ -115,11 +115,12 @@ node field. This recipe tightens an unused envelope; actual boresight/FOV and
 geometry are identical to the immediately preceding confirmed 60° trial.
 
 Tower structure is different: sensor mounts, pan/tilt anchors and axes, the
-sensor-head translation and the tower-base pose apply from config/gimbal.yaml and
+sensor-head translation and the tower-base pose apply from config/towers.yaml and
 config/sensors.yaml (the reference's GEO rows). scripts/run_example.py writes them
 into the run's world and the simulator publishes the same frame tree on
 sensor_geometry, so the devices and every client that reads that stream move
-together; for example lrf.lrf_range.mount.translation_m moves the LRF and the
+together; for example tower_types.standard.sensors.lrf_range.mount.translation_m in
+config/towers.yaml moves the LRF and the
 operator station's laser mark. Do not set those fields in a world: preflight
 refuses it, and the scene Supervisor stops a directly opened world whose fields
 differ from configuration. Physical/visual sizes and inertias still follow the

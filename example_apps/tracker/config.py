@@ -79,7 +79,6 @@ def load_config(
     try:
         document = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
         network = yaml.safe_load((root / "config/network.yaml").read_text(encoding="utf-8"))
-        gimbal = yaml.safe_load((root / "config/gimbal.yaml").read_text(encoding="utf-8"))
     except OSError as error:
         raise TrackerConfigError(f"could not read tracker/network configuration: {error}") from error
     if not isinstance(document, dict) or not isinstance(document.get("tracker"), dict):
@@ -129,7 +128,12 @@ def load_config(
     if command_host != command_channel["bind_host"] or command_port != command_channel["port"]:
         raise TrackerConfigError(
             "tracker.commands host/port must match config/network.yaml inbound.command_channel.")
-    timeout_s = float(gimbal["gimbal"]["command_safety"]["timeout_s"])
+    from eo_acquisition.config_loader import ConfigError, load_layout
+    try:
+        tower = load_layout(root).only_tower()
+    except (OSError, ConfigError) as error:
+        raise TrackerConfigError(f"could not read the tower layout: {error}") from error
+    timeout_s = float(tower.resolved["command_safety"]["timeout_s"])
     stale_timeout = float(_require(value["safety"], "selected_video_stale_timeout_s", "tracker.safety"))
     minimum_stale_timeout_s = 3.0 * timing_profile.camera_period_ms / 1000.0
     if (not math.isfinite(stale_timeout)

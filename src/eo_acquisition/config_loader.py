@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Final, Mapping, Sequence
 
 from . import device_table as dt
+from .layout import TOWERS_FILE, LayoutError, VehicleLayout, build_layout, translate_legacy_paths
 from .timing_profiles import (
     TIMING_PROFILES_FILE,
     TimingProfile,
@@ -17,6 +18,9 @@ from .timing_profiles import (
 )
 
 SENSORS_FILE: Final = "config/sensors.yaml"
+#: Label of the pre-layout gimbal document that `VehicleLayout.legacy_documents`
+#: rebuilds for one tower; messages naming it are translated into towers.yaml
+#: paths by `translate_legacy_paths` before they reach the user.
 GIMBAL_FILE: Final = "config/gimbal.yaml"
 SIMULATION_FILE: Final = "config/simulation.yaml"
 
@@ -367,25 +371,37 @@ def _motor_config(name: str, motors: Mapping[str, Any], ranges: Mapping[str, Any
     )
 
 
-def load_documents(project_root: Path) -> tuple[dict, dict, dict]:
-    """Read the three configuration files this layer depends on."""
+def _read_mapping(project_root: Path, relative: str) -> Mapping[str, Any]:
     import yaml  # imported lazily so the dataclasses stay dependency-free
 
-    documents = []
-    for relative in (SENSORS_FILE, GIMBAL_FILE, SIMULATION_FILE):
-        path = project_root / relative
-        try:
-            text = path.read_text(encoding="utf-8")
-        except FileNotFoundError as error:
-            raise ConfigError(f"Missing configuration file: {path}") from error
-        try:
-            document = yaml.safe_load(text)
-        except yaml.YAMLError as error:
-            raise ConfigError(f"{relative} is not valid YAML: {error}") from error
-        if not isinstance(document, Mapping):
-            raise ConfigError(f"{relative} must contain a YAML mapping at the top level.")
-        documents.append(document)
-    return tuple(documents)  # type: ignore[return-value]
+    path = project_root / relative
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError as error:
+        raise ConfigError(f"Missing configuration file: {path}") from error
+    try:
+        document = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        raise ConfigError(f"{relative} is not valid YAML: {error}") from error
+    if not isinstance(document, Mapping):
+        raise ConfigError(f"{relative} must contain a YAML mapping at the top level.")
+    return document
+
+
+def load_layout(project_root: Path) -> VehicleLayout:
+    """Read and validate config/towers.yaml and the camera catalog in config/sensors.yaml."""
+    try:
+        return build_layout(_read_mapping(project_root, TOWERS_FILE),
+                            _read_mapping(project_root, SENSORS_FILE))
+    except LayoutError as error:
+        raise ConfigError(str(error)) from error
+
+
+def load_documents(project_root: Path) -> tuple[dict, dict, dict]:
+    """`(sensors, gimbal, simulation)` for the layout's one tower, in the
+    pre-layout document shapes the builders read (`VehicleLayout.legacy_documents`)."""
+    sensors, gimbal = load_layout(project_root).legacy_documents()
+    return sensors, gimbal, dict(_read_mapping(project_root, SIMULATION_FILE))
 
 
 def build_config(sensors: Mapping[str, Any], gimbal: Mapping[str, Any],
@@ -534,12 +550,16 @@ def load_acquisition_config(
     prevents the opt-in profile from masking an accidental edit to the frozen
     25 fps configuration.
     """
+    tower = load_layout(project_root).only_tower()
     documents = load_documents(project_root)
-    baseline = build_config(*documents)
-    default_name, _ = load_timing_profiles(project_root)
-    default_profile = load_timing_profile(project_root, default_name)
-    _assert_default_timing_matches_sources(default_profile, baseline)
-    selected = load_timing_profile(project_root, timing_profile_name)
-    if selected.name == default_name:
-        return baseline
-    return build_config(*_apply_timing_profile(*documents, selected))
+    try:
+        baseline = build_config(*documents)
+        default_name, _ = load_timing_profiles(project_root)
+        default_profile = load_timing_profile(project_root, default_name)
+        _assert_default_timing_matches_sources(default_profile, baseline)
+        selected = load_timing_profile(project_root, timing_profile_name)
+        if selected.name == default_name:
+            return baseline
+        return build_config(*_apply_timing_profile(*documents, selected))
+    except ConfigError as error:
+        raise ConfigError(translate_legacy_paths(str(error), tower)) from error

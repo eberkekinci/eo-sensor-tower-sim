@@ -1,4 +1,4 @@
-'EO command-policy configuration, read from `config/gimbal.yaml`.'
+'EO command-policy configuration, read from the tower type in `config/towers.yaml`.'
 
 from __future__ import annotations
 
@@ -7,12 +7,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Mapping
 
+from eo_acquisition.layout import translate_legacy_paths
 from eo_acquisition.config_loader import (
     GIMBAL_FILE,
     AcquisitionConfig,
     ConfigError,
     finite_float,
     load_documents,
+    load_layout,
     positive_int,
     require_key,
 )
@@ -204,7 +206,7 @@ def _center_config(section: Mapping[str, Any], pan: AxisLimits, tilt: AxisLimits
 
 
 def build_control_config(gimbal: Mapping[str, Any]) -> GimbalControlConfig:
-    """Validate an already-parsed `gimbal.yaml` document into policy configuration."""
+    """Validate a pre-layout gimbal document (one tower's type values) into policy configuration."""
     limits_section = require_key(gimbal, "gimbal.limits", GIMBAL_FILE)
     pan = _axis_limits("pan", limits_section)
     tilt = _axis_limits("tilt", limits_section)
@@ -252,8 +254,12 @@ def check_consistency(control: GimbalControlConfig, acquisition: AcquisitionConf
 def load_control_config(project_root: Path,
                         acquisition: AcquisitionConfig | None = None) -> GimbalControlConfig:
     'Read and validate the EO policy configuration from `config/`.'
+    tower = load_layout(project_root).only_tower()
     _sensors, gimbal, _simulation = load_documents(project_root)
-    control = build_control_config(gimbal)
-    if acquisition is not None:
-        check_consistency(control, acquisition)
+    try:
+        control = build_control_config(gimbal)
+        if acquisition is not None:
+            check_consistency(control, acquisition)
+    except ConfigError as error:
+        raise ConfigError(translate_legacy_paths(str(error), tower)) from error
     return control

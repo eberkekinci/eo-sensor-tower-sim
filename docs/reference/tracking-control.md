@@ -284,7 +284,7 @@ The loaders enforce the types/ranges above, not arbitrary engineering upper limi
 on every positive scalar. The documented results use the supplied values; rerun
 affected validation if you change them. These tutorials use the defaults.
 Related configuration files: `operator.json` automatic_tracker_authority/loopback/queue/manual
-leases/wheel limits/zoom speed; `gimbal.yaml` input envelopes/timeout/decay/limits/
+leases/wheel limits/zoom speed; `towers.yaml` (tower type) input envelopes/timeout/decay/limits/
 motors; `network.yaml` endpoints/codecs/diagnostics/RTP identity; `pipeline.yaml`
 queues/workers/emitter. The app's `tracker.yaml` owns UI/appearance settings,
 endpoints and the app's gyro receive buffer; it has no gains, so it cannot tune

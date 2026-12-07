@@ -22,7 +22,7 @@ class AuthoringTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "config/scenarios").mkdir(parents=True)
         (self.root / "config/controllers").mkdir()
-        for name in ("assets.json", "gimbal.yaml", "network.yaml", "operator.json", "pipeline.yaml",
+        for name in ("assets.json", "towers.yaml", "network.yaml", "operator.json", "pipeline.yaml",
                      "propeller_animation.json", "runtime.json", "sensors.yaml",
                      "simulation.yaml", "timing_profiles.yaml", "tracking_control.json",
                      "scenarios/single_drone.yaml", "scenarios/multi_drone.yaml",

@@ -50,7 +50,12 @@ new series, configurable towers (branch `configurable-towers`): the tower become
 a configurable type the vehicle can carry copies of, with cameras placed by
 config. Step 1 updated the requirements, frames and architecture pages to the
 tower-layout model, added a golden test of today's single-tower behaviour and a
-run scorer, and recorded a live baseline; behaviour is unchanged. Read [project rules](project.md),
+run scorer, and recorded a live baseline; behaviour is unchanged. Step 2
+renamed the cameras to cam1/cam2/cam3 and replaced config/gimbal.yaml with
+config/towers.yaml (tower types and towers; `eo_acquisition.layout`), with the
+payload IMU, LRF and position sensors in the tower type and a camera catalog with
+fixed ids in sensors.yaml. Readers still receive one tower's values in the old
+document shapes (`VehicleLayout.legacy_documents`); per-tower runtime follows. Read [project rules](project.md),
 [requirements](../reference/requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 

@@ -192,7 +192,7 @@ class SceneSupervisor(Supervisor):
         problems = geometry_mismatches(PROJECT_ROOT, read)
         if problems:
             raise RuntimeError(
-                "EO tower geometry in this world differs from config/gimbal.yaml and "
+                "EO tower geometry in this world differs from config/towers.yaml and "
                 "config/sensors.yaml, so the published sensor_geometry would be wrong: "
                 + "; ".join(problems) + ". Launch through scripts/run_example.py, which "
                 "writes the configured geometry into the world.")

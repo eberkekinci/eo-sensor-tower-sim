@@ -55,7 +55,7 @@ class MotorRateAdapter:
         if not motor_config.min_rate_rad_s <= rate_rad_s <= motor_config.max_rate_rad_s:
             raise AdapterError(
                 f"{axis} rate setpoint {rate_rad_s:.6f} rad/s is outside the configured "
-                f"config/gimbal.yaml rate_command_range "
+                f"rate_command_range (config/towers.yaml tower type) "
                 f"[{motor_config.min_rate_rad_s:.6f}, {motor_config.max_rate_rad_s:.6f}] rad/s. "
                 "This low-level adapter rejects rather than clamps; the safety layer owns clamping."
             )

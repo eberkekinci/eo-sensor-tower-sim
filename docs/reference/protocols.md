@@ -130,7 +130,7 @@ Stream identity and control validation are additional checks.
 ### Sensor geometry
 
 The tower's frame tree, so clients never hard-code mounts. It is built from
-config/gimbal.yaml and config/sensors.yaml, the same values the launcher writes
+config/towers.yaml and config/sensors.yaml, the same values the launcher writes
 into the world the simulator runs; change the structure there and every client
 that reads this stream follows. Payload (all big-endian):
 
