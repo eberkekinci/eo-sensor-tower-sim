@@ -37,10 +37,10 @@ network:
 
   outbound:
     host: "127.0.0.1"                 # loopback default; set to the tracker host
-    video:
-      cam1: { enabled: true, port: 5600, source_format: "bgra8_color" }
-      cam2: { enabled: true, port: 5602, source_format: "bgra8_mono" }
-      cam3: { enabled: true, port: 5604, source_format: "bgra8_mono" }
+    video:                            # colour follows each camera's output in config/sensors.yaml
+      cam1: { enabled: true, port: 5600 }
+      cam2: { enabled: true, port: 5602 }
+      cam3: { enabled: true, port: 5604 }
     video_metadata:
       cam1: { enabled: true, port: 5601 }
       cam2: { enabled: true, port: 5603 }

@@ -6,6 +6,36 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- **Configurable towers, milestone 1:** the tower is now a configurable type in
+  `config/towers.yaml`, and the vehicle layout lists the towers it carries (one in
+  this release). A tower carries one to three of the catalog cameras (`cam1`,
+  `cam2`, `cam3`), and colour and FOV presets are camera settings. Every consumer
+  follows the configured camera set: the world built for the run, the streams,
+  the run checker, the stream monitor, the example tracker, the operator station
+  and the tracking debugger. See
+  [change which cameras a tower carries](docs/how-to/change-tower-cameras.md).
+  Breaking config changes, detailed below: `gimbal.yaml` → `towers.yaml`, the
+  camera renames, and the network telemetry split. The shipped layout behaves as
+  before: the layout golden is unchanged, and live runs reproduce the previous
+  traces bit for bit.
+
+- A camera's `output` in `config/sensors.yaml` now sets its colour end to end:
+  the wire format, the metadata pixel code and how the example clients decode
+  it. `network.outbound.video.<camera>.source_format` is no longer shipped. It is
+  optional, and startup refuses it if it disagrees with `output`. The example
+  clients decide colour from the camera's configured output instead of
+  "camera 1 is colour". The example tracker and operator station handle only the
+  carried cameras: `tracker.ui.initial_selected_camera` must be a carried camera,
+  the station refuses to select an absent one, and zoom on a fixed camera names
+  the cameras that can zoom. `eo_net_monitor`, `check_scenario_run`,
+  `receive_streams` and the moving-cars pacing scorer expect only the carried
+  cameras. Validation tools that need a particular camera
+  (`run_tracking_smoke.py`, `check_truth_alignment.py`,
+  `validate_tracking_debugger.py`, `probe_moving_cars_control.py`,
+  `control_client.py`) refuse clearly when the tower doesn't carry it. The pipeline
+  creates queues only for carried cameras. OP1 zoom on a carried fixed camera now
+  says "has a fixed FOV" instead of "is not on this tower".
+
 - **Breaking (config):** `network.outbound.telemetry` in `config/network.yaml` is
   split into `vehicle:` (`vehicle_imu`, `sensor_geometry`, `scene_truth` and any
   custom protocol's extra channels) and `tower:` (`payload_imu`, `lrf_range`,

@@ -18,6 +18,8 @@ from .rtp_clock import RTP_TIMESTAMP_MODULUS, RtpClock
 
 #: not a silently skipped stream.
 REQUIRED_VIDEO_STREAMS: Final = dt.CAMERA_NAMES
+#: How a BGRA camera buffer goes on the wire; follows the camera's catalog `output`.
+SOURCE_FORMATS: Final = ("bgra8_color", "bgra8_mono")
 #: Debug-only truth stream (scene Supervisor -> oracle tracker). Optional; the tower
 #: never opens it, and run_example.py --truth-stream is its only switch.
 SCENE_TRUTH_CHANNEL: Final = "scene_truth"
@@ -316,7 +318,11 @@ def build_network_config(document: Mapping[str, Any],
             metadata_where)
         metadata_enabled = _bool(
             metadata_entry.get("enabled", True), f"{metadata_where}.enabled")
-        source_format = str(entry.get("source_format", "bgra8_color"))
+        configured_format = entry.get("source_format")
+        if configured_format is not None and configured_format not in SOURCE_FORMATS:
+            raise NetworkConfigError(
+                f"{where}.source_format must be one of {list(SOURCE_FORMATS)}, got {configured_format!r}.")
+        source_format = str(configured_format or "bgra8_color")
 
         width_px, height_px = dt.FROZEN_CAMERA_RESOLUTION_PX
         fps_numerator, fps_denominator = 25, 1
@@ -327,6 +333,15 @@ def build_network_config(document: Mapping[str, Any],
                     f"{where}: camera {name!r} is configured for the network but is not "
                     f"present in the acquisition camera configuration."
                 )
+            # The wire colour follows the catalog's `output`; an explicit
+            # source_format is optional and must agree with it.
+            derived = "bgra8_color" if camera.output == "rgb" else "bgra8_mono"
+            if configured_format is not None and configured_format != derived:
+                raise NetworkConfigError(
+                    f"{where}.source_format is {configured_format!r}, but camera {name!r} has "
+                    f"output {camera.output!r} in config/sensors.yaml, which streams as {derived!r}. "
+                    f"Remove source_format (it follows output) or make the two agree.")
+            source_format = derived
             width_px = camera.width_px
             height_px = camera.height_px
             period_ms = camera.sampling_period_ms

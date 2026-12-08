@@ -21,6 +21,7 @@ from runtime_deps import bootstrap_project
 bootstrap_project(_ROOT)
 from eo_scenarios.paths import scenario_path
 from eo_runtime.paths import project_root
+from eo_acquisition.config_loader import load_layout  # noqa: E402
 from eo_network.config import telemetry_entries
 ROOT = project_root()
 from eo_runtime.build_policy import compatible_run, load_build_policy
@@ -124,8 +125,9 @@ def score(directory: Path) -> dict:
             "drift slope exceeded limit")
     require(metrics["missed_deadlines"] <= approved["max_missed_deadlines"],
             "missed-deadline count exceeded limit")
-    expected_counts = {"cam1": duration * 25, "cam2": duration * 25,
-                       "cam3": duration * 25, "lrf_range": duration * 25,
+    # Only the cameras a tower carries stream (config/towers.yaml).
+    carried = load_layout(ROOT).placed_cameras()
+    expected_counts = {**dict.fromkeys(carried, duration * 25), "lrf_range": duration * 25,
                        "payload_imu": duration * 125, "vehicle_imu": duration * 125,
                        "pan_tilt_state": duration * 125, "gimbal_state": duration * 125}
     # The static frame tree repeats on its own integer step grid, from the first step.

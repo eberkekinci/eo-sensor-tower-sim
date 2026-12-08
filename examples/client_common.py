@@ -100,7 +100,7 @@ class FrameJoin:
                 or values["ssrc"] != camera.ssrc
                 or values["payload_type"] != self.payload_type
                 or (values["width_px"], values["height_px"]) != (640, 512)
-                or values["pixel_code"] != (1 if camera.camera_id == 1 else 2)
+                or values["pixel_code"] != (2 if camera.monochrome else 1)
                 or not 0 < values["active_fov_rad"] < 3.141592653589793):
             raise ValueError("metadata identity/geometry mismatch")
         key = (camera.camera_id, camera.ssrc, header.rtp_timestamp)

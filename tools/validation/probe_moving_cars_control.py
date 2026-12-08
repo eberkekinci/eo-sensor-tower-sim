@@ -210,6 +210,11 @@ def main() -> int:
     parser.add_argument("output", type=Path)
     parser.add_argument("--timeout", type=float, default=50.0)
     args = parser.parse_args()
+    from eo_acquisition.config_loader import ConfigError, require_cameras
+    try:
+        require_cameras(ROOT, ['cam1'], 'probe_moving_cars_control.py (it measures on cam1)')
+    except ConfigError as error:
+        raise SystemExit(str(error)) from None
     result = probe(args.output, args.timeout)
     print(json.dumps(result, indent=2))
     return 0 if result["status"] == "PASS" else 1

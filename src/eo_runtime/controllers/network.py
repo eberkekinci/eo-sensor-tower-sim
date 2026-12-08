@@ -56,6 +56,7 @@ from eo_pipeline import (  # noqa: E402
     build_raw_acquisition,
     load_pipeline_config,
 )
+from eo_pipeline.config import for_cameras  # noqa: E402
 
 def _results_dir() -> Path:
     'Where this run writes its evidence.'
@@ -129,6 +130,7 @@ class SensorNetworkController(Robot):
             self.cameras = {name: camera for acquisition in self.tower_acquisitions.values()
                             for name, camera in acquisition.cameras.items()}
             self.network = load_network_config(PROJECT_ROOT, self.cameras)
+            self.pipeline_config = for_cameras(self.pipeline_config, self.cameras)
             # operator_base_port: port block 0's OP1 port, set by the subclass first.
             self.ports = port_table(self.network, tuple(spec.port_block for spec in self.layout.towers),
                                     self.operator_base_port)

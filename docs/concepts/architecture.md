@@ -40,7 +40,9 @@ The vehicle layout (`config/towers.yaml` tower types and towers, plus the camera
 catalog in `config/sensors.yaml`) is loaded once into one validated layout. The
 tower controller composes one runtime per tower (devices, safety, operator and
 track control, outputs) plus the vehicle-level parts (pacing, pipeline, vehicle
-IMU, sensor geometry); the scene Supervisor owns scripted target poses
+IMU, sensor geometry). Clients, the run checker and the tracking debugger take
+the camera set and each camera's colour from that layout or from the
+`sensor_geometry` stream; the scene Supervisor owns scripted target poses
 and graphics animation. New scenes share these implementations.
 
 Worlds, PROTOs, templates, native sources and common configuration each have a

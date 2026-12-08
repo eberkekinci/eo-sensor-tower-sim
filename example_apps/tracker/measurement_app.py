@@ -40,7 +40,7 @@ def main():
     gyro = producer.config.gyro_initial_enabled
     ui.set_gyro_enabled(gyro)
     workers = [VideoReceiverWorker(c,config) for c in config.cameras]
-    metadata = MetadataReceiver({i+1:(config.command_host,p) for i,p in enumerate(config.metadata_ports)})
+    metadata = MetadataReceiver({camera_id:(config.command_host,port) for camera_id,port in config.metadata_ports.items()})
     imu = PayloadImuReceiver(config)
     sender = socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
     sender.setblocking(False)

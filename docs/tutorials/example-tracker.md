@@ -12,8 +12,8 @@ python scripts/preflight.py tracker
 Use source root CWD in each terminal. A working desktop/OpenGL/OpenCV window
 backend is required; headless smoke still initializes UI machinery, so Xvfb or a
 desktop is needed. Do not install a competing OpenCV/headless distribution.
-Stop your own monitor/native receiver/previous tracker: this app owns all three
-video/metadata ports and payload IMU 5710. Preserve other owners. OP1 console can
+Stop your own monitor/native receiver/previous tracker: this app owns the carried
+cameras' video/metadata ports and payload IMU 5710. Preserve other owners. OP1 console can
 coexist and supplies independent STOP. Do not run the finite control demo with it.
 
 ```shell

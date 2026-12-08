@@ -18,6 +18,7 @@ set_project_root(ROOT)
 
 import yaml  # noqa: E402
 
+from eo_acquisition.config_loader import load_acquisition_config  # noqa: E402
 from eo_acquisition.diagnostics import DiagnosticLog  # noqa: E402
 from eo_acquisition.samples import (  # noqa: E402
     PIXEL_FORMAT_BGRA8,
@@ -360,7 +361,8 @@ class NetworkConfigTests(unittest.TestCase):
         self.assertEqual(list(telemetry_entries(load_document()["network"])), list(config.telemetry))
 
     def test_only_carried_cameras_stream(self) -> None:
-        cameras = {name: SimpleNamespace(width_px=640, height_px=512, sampling_period_ms=40)
+        cameras = {name: SimpleNamespace(width_px=640, height_px=512, sampling_period_ms=40,
+                                         output="rgb")
                    for name in ("cam1", "cam3")}
         config = build_network_config(load_document(), cameras)
         self.assertEqual({name: s.camera_id for name, s in config.video.items()}, {"cam1": 1, "cam3": 3})
@@ -431,6 +433,7 @@ class NetworkConfigTests(unittest.TestCase):
             width_px: int
             height_px: int
             sampling_period_ms: int
+            output: str = "rgb"
 
         cameras = {"cam1": FakeCamera(641, 512, 40),
                    "cam2": FakeCamera(640, 512, 40),
@@ -445,6 +448,7 @@ class NetworkConfigTests(unittest.TestCase):
             width_px: int
             height_px: int
             sampling_period_ms: int
+            output: str = "rgb"
 
         cameras = {name: FakeCamera(640, 512, 20) for name in
                    ("cam1", "cam2", "cam3")}
@@ -598,7 +602,7 @@ class FakeFrame:
 
 class VideoSenderTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.config = build_network_config(load_document())
+        self.config = build_network_config(load_document(), load_acquisition_config(ROOT).cameras)
         self.settings = self.config.video["cam2"]
         self.video = RecordingVideoSender()
         self.metadata = RecordingDatagramSender()

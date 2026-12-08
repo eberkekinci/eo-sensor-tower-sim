@@ -20,6 +20,7 @@ PROJECT_ROOT = project_root()
 import yaml  # noqa: E402
 
 from eo_network import wire  # noqa: E402
+from eo_acquisition.config_loader import load_layout  # noqa: E402
 from eo_network.config import telemetry_entries  # noqa: E402
 from eo_network.rtp_clock import RTP_TIMESTAMP_MODULUS, RtpClock  # noqa: E402
 
@@ -140,8 +141,10 @@ def load_endpoints() -> tuple[dict[str, tuple[str, int]], RtpClock]:
         # scene_truth is the oracle tracker's debug stream: leave its port to it.
         if entry.get("enabled", True) and stream != "scene_truth":
             endpoints[stream] = (host, entry["port"])
+    # Only the cameras a tower carries stream (config/towers.yaml).
+    carried = set(load_layout(PROJECT_ROOT).placed_cameras())
     for stream, entry in network["outbound"]["video_metadata"].items():
-        if entry.get("enabled", True):
+        if entry.get("enabled", True) and stream in carried:
             endpoints[f"{stream}_metadata"] = (host, entry["port"])
     rtp = network["rtp"]
     return endpoints, RtpClock(rtp["clock_rate_hz"], rtp.get("epoch_offset_ticks", 0))

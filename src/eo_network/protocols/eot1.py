@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Final, Iterable
 
+from eo_acquisition import device_table as dt
+
 from .. import wire
 from ..protocol import (
     KIND_CAMERA_METADATA,
@@ -71,7 +73,9 @@ _DECODED_STREAMS: Final = {
     wire.MessageType.SENSOR_GEOMETRY: (KIND_SENSOR_GEOMETRY, "sensor_geometry"),
     wire.MessageType.SCENE_TRUTH: (KIND_SCENE_TRUTH, "scene_truth"),
 }
-_CAMERA_STREAMS: Final = ("cam1", "cam2", "cam3")
+#: Wire camera ID N is catalog camera `camN`. The decoder accepts every catalog
+#: ID; which cameras a tower carries is the layout's business, not the wire's.
+_CAMERA_STREAMS: Final = dt.CAMERA_NAMES
 _LIMIT_STATES: Final = {code: name for name, code in LIMIT_STATE_CODES.items()}
 _SAFETY_STATES: Final = {code: name for name, code in SAFETY_STATE_CODES.items()}
 

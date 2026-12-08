@@ -115,6 +115,11 @@ def main() -> int:
     parser.add_argument("--track-controller", help="MODULE:CLASS (passed to run_example.py)")
     parser.add_argument("--track-controller-settings", help="settings JSON (passed to run_example.py)")
     args = parser.parse_args()
+    from eo_acquisition.config_loader import ConfigError, require_cameras
+    try:
+        require_cameras(ROOT, ['cam3'], 'run_tracking_smoke.py (it tracks on cam3)')
+    except ConfigError as error:
+        raise SystemExit(str(error)) from None
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     busy = busy_ports()

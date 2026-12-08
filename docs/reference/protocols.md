@@ -4,7 +4,8 @@ This page defines the network formats. [Frames and units](frames-and-units.md)
 defines spatial meaning; [tracking control](tracking-control.md) defines EOM2
 validation/control. All samples use **Webots simulation time**. Wall arrival is
 delivery evidence, never the sampling clock. Truth/diagnostics are local files,
-with no UDP truth/diagnostic protocol. All three cameras always stream.
+with no UDP truth/diagnostic protocol. Every camera the tower carries always
+streams; a catalog camera on no tower has no stream.
 
 ## Endpoints and clocks
 
@@ -62,8 +63,10 @@ The generated per-camera SDP files live in a run's `operator/` directory.
 Webots acquisition is BGRA8; the worker/native bridge converts it. Reconstructed
 memory is tightly packed **Y0 Cb Y1 Cr**, four bytes per two horizontal pixels,
 640 × 512 × 2 = 655,360 bytes/frame, row-major, top-left origin. This is YUYV,
-not RGB or BGRA. Camera 1 preserves color; Cameras 2/3 have grayscale luma and
-all chroma bytes 128. Luma is full-range BT.601 Q8:
+not RGB or BGRA. A camera whose catalog `output` is `rgb` (cam1 as shipped)
+preserves color, pixel_code 1; a `grayscale_app_level` camera (cam2 and cam3 as
+shipped) has grayscale luma and all chroma bytes 128, pixel_code 2. Decide color
+from pixel_code or the catalog, not from the camera ID. Luma is full-range BT.601 Q8:
 `Y=(77R+150G+29B)>>8`. Cb/Cr use clamped Q8 rows (-43,-85,128) and
 (128,-107,-21), bias 128, with chroma averaged across the pixel pair. SDP says
 `bt601_5`; consumers must also honor the implementation's full 0–255 range.
@@ -232,9 +235,9 @@ for derived rates, preserving joint signs. No modulo pan normalization is applie
 | uint32 | ssrc | configured RTP stream identity |
 | uint8 | payload_type | configured dynamic RTP PT, 96 by default |
 
-Source sequence and capture time live in the header. Camera 1 node FOV envelope
-is 50°–90° with presets 60/70/80°; Camera 2 is 25°–55° with 30/40/50° presets;
-Camera 3 is configurable 5°–10°, default 8°. Metadata is geometry, not a target.
+Source sequence and capture time live in the header. As shipped, camera 1's FOV
+envelope is 50°–90° with presets 60/70/80°; camera 2 is 25°–55° with 30/40/50°
+presets; camera 3 is fixed, configurable 5°–10°, default 8°. Metadata is geometry, not a target.
 
 ### Gimbal state fields, in order
 
@@ -278,10 +281,13 @@ safety layer directly, not this wire format.
 Payload order: uint8 opcode, uint8 camera_id, uint16 reserved (encoder writes
 zero; decoder ignores it), float64 pan_rate_rad_s, tilt_rate_rad_s, fov_rad.
 Unused fields are zero when encoded normally. Opcodes: 1 MOVE, 2 STOP, 3 CENTER
-(all refused from trackers), 4 FOV (camera 1/2 configured preset only).
+(all refused from trackers), 4 FOV (a carried, commandable camera's configured
+preset only).
 OP1 STOP independently stops tower and wheels and returns Manual.
 
-FOV must match an eligible preset within 1e-6 rad; Camera 3 requests are refused.
+FOV must match an eligible preset within 1e-6 rad. Requests for a fixed camera
+(camera 3 as shipped) are refused, and so are requests naming a camera that is not
+on this tower (`unknown_camera`, "is not on this tower").
 FOV is subject to Tracker authority, like measurements. EOT1 FOV and EOM2 share
 one monotonic tracker sequence space. Invalid packets do not consume it;
 valid-but-ignored Manual packets do. Prefer sequences below 2^63 to remain
@@ -328,6 +334,8 @@ cannot go backwards globally; valid tracking must strictly advance it. Valid
 frame sequences strictly increase per camera. Rejected packets do not refresh
 motion. The rig does not independently join EOM2 back to outbound frames or
 cross-check its FOV against a stored capture: the client owns truthful metadata.
+A measurement whose camera_id names a camera that is not on this tower is
+refused ("EOM2 camera_id N is not on this tower") and counted as rejected.
 
 See [projection and gyro semantics](tracking-control.md),
 [authority ordering](../concepts/authority-and-safety.md) and the separate

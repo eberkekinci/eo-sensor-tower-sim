@@ -7,7 +7,8 @@ import socket
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
-from eo_acquisition.config_loader import AcquisitionConfig
+from eo_acquisition import device_table as dt
+from eo_acquisition.config_loader import AcquisitionConfig, CameraConfig
 
 from .commands import CenterCommand, Command, FovCommand, MovementCommand, StopCommand
 
@@ -70,7 +71,7 @@ PHASES: Final = (
                   "a valid slow pan-right runs while malformed commands are injected. Motion must "
                   "stay perfectly smooth: every bad command is refused, none reaches the motors."),
     ScenarioPhase("fov_presets", 44.0, 50.0,
-                  "Cameras 1 and 2 step through their FOV presets. Camera 3 must never change."),
+                  "Each commandable camera steps through its FOV presets. Fixed cameras must never change."),
     ScenarioPhase("center", 50.0, 58.0,
                   "GUI CHECKPOINT 3: a single center command. The head must slew under control to "
                   "boresight-forward and horizontal, then stop."),
@@ -94,6 +95,23 @@ STOP_PHASE_PAN_RATE: Final = 0.30
 STOP_PHASE_DRIVE_S: Final = 1.5
 INVALID_COMMAND_INTERVAL_S: Final = 0.6
 FOV_PRESET_INTERVAL_S: Final = 1.0
+
+
+def _deg(rad: float) -> float:
+    """Degrees rounded to 1e-6, so configured whole degrees come back exactly."""
+    return round(math.degrees(rad), 6)
+
+
+def _not_a_preset_rad(camera: CameraConfig) -> float:
+    """Halfway between the first two presets (inside the envelope, not a preset)."""
+    presets = camera.fov_presets_rad
+    low, high = (presets[0], presets[1]) if len(presets) > 1 else (camera.min_fov_rad, presets[0] if presets else camera.max_fov_rad)
+    return math.radians((_deg(low) + _deg(high)) / 2.0)
+
+
+def _above_envelope_rad(camera: CameraConfig) -> float:
+    """Five degrees above the camera's FOV envelope."""
+    return math.radians(_deg(camera.max_fov_rad) + 5.0)
 
 
 def phase_at(now_s: float) -> ScenarioPhase:
@@ -128,7 +146,11 @@ class ScriptedScenario:
 
     def _invalid_commands(self, now_s: float) -> list[Command]:
         """One malformed command per slot, cycling through every refusal class."""
-        cam1 = self.config.cameras["cam1"]
+        fixed_id, fixed_fov = self._fixed_target()
+        zoom = self._zoom_target()
+        reference = next(iter(self.config.cameras.values()))
+        valid_fov = (reference.fov_presets_rad[0] if reference.fov_presets_rad
+                     else reference.initial_fov_rad)
         builders = (
             lambda: MovementCommand(now_s, self.seq.take(), math.nan, 0.0),
             lambda: MovementCommand(now_s, self.seq.take(), math.inf, 0.0),
@@ -139,12 +161,12 @@ class ScriptedScenario:
             # Timestamped in the future: a sender clock error, never fresh.
             lambda: MovementCommand(now_s + 1.0, self.seq.take(), 0.9, 0.0),
             lambda: MovementCommand(now_s, -1, 0.9, 0.0),
-            # Camera 3 is fixed for the whole run.
-            lambda: FovCommand(now_s, self.seq.take(), 3, math.radians(8.0)),
-            lambda: FovCommand(now_s, self.seq.take(), 9, cam1.fov_presets_rad[0]),
+            # A fixed camera (or one this tower does not carry) never changes.
+            lambda: FovCommand(now_s, self.seq.take(), fixed_id, fixed_fov),
+            lambda: FovCommand(now_s, self.seq.take(), 9, valid_fov),
             # Inside the envelope but not a configured preset.
-            lambda: FovCommand(now_s, self.seq.take(), 1, math.radians(65.0)),
-            lambda: FovCommand(now_s, self.seq.take(), 1, math.radians(95.0)),
+            lambda: FovCommand(now_s, self.seq.take(), zoom.camera_id, _not_a_preset_rad(zoom)),
+            lambda: FovCommand(now_s, self.seq.take(), zoom.camera_id, _above_envelope_rad(zoom)),
         )
         if self._invalid_index >= len(builders):
             return []
@@ -153,12 +175,28 @@ class ScriptedScenario:
         self.injected_invalid += 1
         return [builder()]
 
+    def _fixed_target(self) -> tuple[int, float]:
+        """The lowest-id carried fixed camera, else the lowest catalog id not carried."""
+        for camera in self.config.cameras.values():
+            if not camera.fov_commandable:
+                return camera.camera_id, camera.initial_fov_rad
+        carried = {camera.camera_id for camera in self.config.cameras.values()}
+        missing = min(set(range(1, len(dt.CAMERA_NAMES) + 1)) - carried)
+        return missing, math.radians(8.0)
+
+    def _zoom_target(self) -> CameraConfig:
+        """The lowest-id commandable camera, else the lowest-id carried camera."""
+        return next((camera for camera in self.config.cameras.values() if camera.fov_commandable),
+                    next(iter(self.config.cameras.values())))
+
     def _fov_commands(self, now_s: float) -> list[Command]:
-        """Step Cameras 1 and 2 through their configured presets."""
+        """Step every commandable camera through its configured presets."""
         commands: list[Command] = []
-        for camera_id, name in ((1, "cam1"), (2, "cam2")):
-            presets = self.config.cameras[name].fov_presets_rad
-            commands.append(FovCommand(now_s, self.seq.take(), camera_id,
+        for camera in self.config.cameras.values():
+            if not camera.fov_commandable:
+                continue
+            presets = camera.fov_presets_rad
+            commands.append(FovCommand(now_s, self.seq.take(), camera.camera_id,
                                        presets[self._fov_index % len(presets)]))
         self._fov_index += 1
         return commands
@@ -213,7 +251,7 @@ class ScriptedScenario:
 KEYBOARD_HELP: Final = """Keyboard command source (click the 3D view first):
   arrow left / right : pan  +/-        arrow up / down : tilt up / down
   C : center          S or space : stop
-  1 : next Camera 1 FOV preset         2 : next Camera 2 FOV preset
+  1 / 2 : next FOV preset of camera 1 / 2 (when the tower carries it)
 Release the keys to send nothing: the commanded rate then decays to zero on the
 configured timeout, which is the fail-safe doing its job."""
 
@@ -240,7 +278,7 @@ class KeyboardSource:
         self.pan_rate = pan_rate
         self.tilt_rate = tilt_rate
         self.seq = SequenceCounter()
-        self._fov_index = {1: 0, 2: 0}
+        self._fov_index = {camera.camera_id: 0 for camera in config.cameras.values()}
 
     def _pressed(self) -> set[int]:
         """Drain the key buffer; Webots reports one key per `getKey()` call."""
@@ -264,10 +302,10 @@ class KeyboardSource:
             commands.append(CenterCommand(now_s, self.seq.take()))
         if "S" in letters or " " in letters:
             commands.append(StopCommand(now_s, self.seq.take()))
-        for digit, camera_id in (("1", 1), ("2", 2)):
-            if digit in letters:
-                name = "cam1" if camera_id == 1 else "cam2"
-                presets = self.config.cameras[name].fov_presets_rad
+        for camera in self.config.cameras.values():
+            camera_id = camera.camera_id
+            if camera.fov_commandable and str(camera_id) in letters:
+                presets = camera.fov_presets_rad
                 index = self._fov_index[camera_id] = (self._fov_index[camera_id] + 1) % len(presets)
                 commands.append(FovCommand(now_s, self.seq.take(), camera_id, presets[index]))
 

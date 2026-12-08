@@ -24,6 +24,8 @@ class CameraConfig:
     host: str
     port: int
     ssrc: int
+    monochrome: bool = False        # the camera's catalog output is not "rgb"
+    fov_commandable: bool = False
 
 
 @dataclass(frozen=True)
@@ -51,7 +53,7 @@ class TrackerConfig:
     tracker_type: str
     box_min_size_px: int
     box_max_fraction: float
-    metadata_ports: tuple[int, int, int]
+    metadata_ports: dict[int, int]  # camera id -> metadata port, carried cameras only
     payload_imu_host: str
     payload_imu_port: int
     gyro_initial_enabled: bool
@@ -92,16 +94,26 @@ def load_config(
     rtp = network["network"]["rtp"]
     host = network["network"]["outbound"]["host"]
     command_channel = network["network"]["inbound"]["command_channel"]
-    metadata_ports = tuple(int(network["network"]["outbound"]["video_metadata"][name]["port"])
-                           for name in ("cam1", "cam2", "cam3"))
+    from eo_acquisition.config_loader import ConfigError, load_layout
+    try:
+        layout = load_layout(root)
+        tower = layout.only_tower()
+    except (OSError, ConfigError) as error:
+        raise TrackerConfigError(f"could not read the tower layout: {error}") from error
+    metadata = network["network"]["outbound"]["video_metadata"]
     cameras: list[CameraConfig] = []
-    for camera_id, name in ((1, "cam1"), (2, "cam2"), (3, "cam3")):
+    for name in layout.tower_cameras(tower):
+        catalog = layout.cameras[name]
         configured = _require(value["video"], name, "tracker.video")
         expected_port, expected_ssrc = video[name]["port"], rtp["ssrc"][name]
         if configured["host"] != host or configured["port"] != expected_port:
             raise TrackerConfigError(
                 f"tracker.video.{name} must match config/network.yaml ({host}:{expected_port}).")
-        cameras.append(CameraConfig(camera_id, name, host, expected_port, expected_ssrc))
+        cameras.append(CameraConfig(
+            catalog.camera_id, name, host, expected_port, expected_ssrc,
+            monochrome=catalog.section.get("output") != "rgb",
+            fov_commandable=bool(catalog.section.get("fov_commandable", False))))
+    metadata_ports = {camera.camera_id: int(metadata[camera.name]["port"]) for camera in cameras}
     box_min = int(_require(value["ui"], "acquisition_box_min_px", "tracker.ui"))
     box_max = int(_require(value["ui"], "acquisition_box_max_px", "tracker.ui"))
     box_initial = int(_require(value["ui"], "acquisition_box_initial_px", "tracker.ui"))
@@ -111,8 +123,11 @@ def load_config(
     if not box_min <= box_initial <= box_max <= min(int(value["video"]["width_px"]), int(value["video"]["height_px"])):
         raise TrackerConfigError("tracker.ui acquisition box must satisfy min <= initial <= max <= the image's shorter side.")
     selected = int(_require(value["ui"], "initial_selected_camera", "tracker.ui"))
-    if selected not in (1, 2, 3):
-        raise TrackerConfigError("tracker.ui.initial_selected_camera must be 1, 2, or 3.")
+    carried = [camera.camera_id for camera in cameras]
+    if selected not in carried:
+        raise TrackerConfigError(
+            f"tracker.ui.initial_selected_camera is {selected}, but the tower carries cameras "
+            f"{carried} ({', '.join(camera.name for camera in cameras)}).")
     opencv_threads = int(_require(value["ui"], "opencv_threads", "tracker.ui"))
     display_scale = float(_require(value["ui"], "display_scale", "tracker.ui"))
     if not 1 <= opencv_threads <= 4:
@@ -129,11 +144,6 @@ def load_config(
     if command_host != command_channel["bind_host"] or command_port != command_channel["port"]:
         raise TrackerConfigError(
             "tracker.commands host/port must match config/network.yaml inbound.command_channel.")
-    from eo_acquisition.config_loader import ConfigError, load_layout
-    try:
-        tower = load_layout(root).only_tower()
-    except (OSError, ConfigError) as error:
-        raise TrackerConfigError(f"could not read the tower layout: {error}") from error
     timeout_s = float(tower.resolved["command_safety"]["timeout_s"])
     stale_timeout = float(_require(value["safety"], "selected_video_stale_timeout_s", "tracker.safety"))
     minimum_stale_timeout_s = 3.0 * timing_profile.camera_period_ms / 1000.0

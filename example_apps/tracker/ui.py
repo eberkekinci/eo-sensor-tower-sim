@@ -21,7 +21,7 @@ class TrackerUi:
         self.config = config
         self.selected = config.selected_camera
         self.box_sizes = {
-            camera_id: config.acquisition_box_initial_px for camera_id in (1, 2, 3)
+            camera.camera_id: config.acquisition_box_initial_px for camera in config.cameras
         }
         self.frames: dict[int, np.ndarray] = {}
         self.tracker_box: TrackingBox | None = None
@@ -37,7 +37,7 @@ class TrackerUi:
         # threads, but converting an invisible view wastes host time.
         if frame.camera_id != self.selected:
             return
-        if frame.camera_id == 1:
+        if not frame.monochrome:
             image = cv2.cvtColor(frame.yuyv, cv2.COLOR_YUV2BGR_YUY2)
         else:
             image = cv2.cvtColor(frame.yuyv[:, :, 0], cv2.COLOR_GRAY2BGR)
@@ -65,6 +65,8 @@ class TrackerUi:
             return False, "quit"
         if key in (ord("1"), ord("2"), ord("3")):
             camera_id = int(chr(key))
+            if camera_id not in self.box_sizes:       # not on this tower
+                return True, "absent_camera"
             if camera_id != self.selected:
                 self.selected = camera_id
                 self.frames.pop(camera_id, None)

@@ -6,7 +6,7 @@ import math
 import copy
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Mapping, Sequence
+from typing import Any, Final, Iterable, Mapping, Sequence
 
 from . import device_table as dt
 from .layout import (TOWERS_FILE, LayoutError, TowerSpec, VehicleLayout, build_layout,
@@ -406,6 +406,16 @@ def load_layout(project_root: Path) -> VehicleLayout:
                             _read_mapping(project_root, SENSORS_FILE))
     except LayoutError as error:
         raise ConfigError(str(error)) from error
+
+
+def require_cameras(project_root: Path, names: Iterable[str], user: str) -> None:
+    """Refuse clearly when `user` (a script or scenario) needs cameras no tower carries."""
+    carried = load_layout(project_root).placed_cameras()
+    missing = [name for name in names if name not in carried]
+    if missing:
+        raise ConfigError(
+            f"{user} needs {', '.join(missing)}, but the towers in {TOWERS_FILE} carry "
+            f"{', '.join(carried)}. Add the camera to a tower or use a script that fits this layout.")
 
 
 def select_tower(layout: VehicleLayout, tower: str | None) -> TowerSpec:

@@ -21,6 +21,8 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from eo_acquisition import device_table as dt
+
 from eo_debug import (SUMO_HIDDEN_TOLERANCE_M, SUMO_HIDDEN_X_M, TRUTH_MAX_SPEED_M_S_BY_CLASS,
                       TRUTH_POSE_ROW_OFFSET_STEPS, truth_target_row_offset)
 from eo_debug.target_extent import FILE_NAME as TARGETS_FILE, POSE_YAW, POSE_YAW_PITCH_BANK, choose_box
@@ -131,7 +133,7 @@ class FrameTree:
         return rotation
 
 
-CAMERA_FRAMES = {1: "cam1", 2: "cam2", 3: "cam3"}
+CAMERA_FRAMES = dict(enumerate(dt.CAMERA_NAMES, start=1))  # catalog; absent frames are skipped
 
 
 # ------------------------------------------------------------------ truth file

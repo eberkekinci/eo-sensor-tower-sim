@@ -17,7 +17,6 @@ from .keys import STOP_KEYS, key_label, station_action
 from .laser import FrameTree, LaserMark, laser_pixel
 from .session import AcquisitionError, MeasurementSession
 
-CAMERA_FRAMES = {1: "cam1", 2: "cam2", 3: "cam3"}
 LRF_FRAME = "lrf_range"
 
 STATION_EVENT_FIELDS = (
@@ -70,7 +69,8 @@ class Station:
         self.laser_warning: str | None = None
         self._clock = clock
         self.selected = config.selected_camera
-        self.box_sizes = dict.fromkeys((1, 2, 3), config.acquisition_box_initial_px)
+        self.cameras = {camera.camera_id: camera for camera in config.cameras}
+        self.box_sizes = dict.fromkeys(self.cameras, config.acquisition_box_initial_px)
         self.algorithm, self.gyro_enabled = algorithm, gyro_enabled
         self.image: Any = None
         self._record, self._note = record, note
@@ -129,7 +129,7 @@ class Station:
         tree = self.frame_tree()
         if tree is None:
             return None, "laser mark waiting for geometry"
-        camera = CAMERA_FRAMES[self.selected]
+        camera = self.cameras[self.selected].name
         if camera not in tree or LRF_FRAME not in tree:
             return None, f"geometry has no {camera} or {LRF_FRAME} frame"
         fov = self.session.fov_rad.get(self.selected)
@@ -247,20 +247,29 @@ class Station:
                                self.box_sizes[self.selected])
 
     def _sync_zoom_camera(self) -> None:
-        if self.selected in (1, 2):
+        if self.cameras[self.selected].fov_commandable:
             self.console.camera = self.selected
+
+    def _carried_text(self) -> str:
+        return ", ".join(f"{camera_id} ({camera.name})" for camera_id, camera in self.cameras.items())
 
     def _camera(self, camera_id: int) -> str:
         if camera_id == self.selected:
             return "unchanged"
+        if camera_id not in self.cameras:
+            self._note("warning", f"camera {camera_id} is not on this tower; it carries {self._carried_text()}")
+            return "refused_absent_camera"
         self.selected, self.image = camera_id, None
         self._sync_zoom_camera()
         self.session.clear("camera_changed")
         return "camera_changed"
 
     def _zoom(self, direction: int) -> str:
-        if self.selected == 3:
-            self._note("warning", "camera 3 has a fixed FOV; zoom works on cameras 1 and 2")
+        if not self.cameras[self.selected].fov_commandable:
+            zoomable = [str(camera_id) for camera_id, camera in self.cameras.items() if camera.fov_commandable]
+            where = f"zoom works on camera{'s' if len(zoomable) > 1 else ''} {' and '.join(zoomable)}" \
+                if zoomable else "no camera on this tower can zoom"
+            self._note("warning", f"camera {self.selected} has a fixed FOV; {where}")
             return "refused_fixed_fov"
         self.console.send("ZOOM", str(self.selected), "1" if direction > 0 else "-1")
         return "zoom_in" if direction > 0 else "zoom_out"

@@ -37,8 +37,8 @@ lost to focus. Closing the window also requests STOP and exits.
 |---|---|
 | Arrows or I/J/K/L; Shift for large | Manual: finite head nudge. Tracker: persistent image offset |
 | W/A/S/D; Shift for fast | Bounded vehicle drive/turn pulse |
-| 1 / 2 / 3 | Select the camera that is viewed, tracked and zoomed; clears the track |
-| + / - | Slew the selected camera's FOV; refused on Camera 3, whose FOV is fixed |
+| 1 / 2 / 3 | Select the camera that is viewed, tracked and zoomed; clears the track. A camera the tower does not carry is refused |
+| + / - | Slew the selected camera's FOV; refused on a fixed camera (Camera 3 as shipped) |
 | Enter | Acquire the centred acquisition box |
 | Backspace | Clear the track |
 | [ / ] | Shrink / grow the acquisition box; clears the track |

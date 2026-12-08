@@ -523,6 +523,11 @@ def main() -> int:
     parser.add_argument("--duration", type=float, default=75.0)
     args = parser.parse_args()
     if args.output is not None:
+        from eo_acquisition.config_loader import ConfigError, require_cameras
+        try:
+            require_cameras(ROOT, ['cam1', 'cam3'], 'check_truth_alignment.py (it detects the drone on cam1 and cam3)')
+        except ConfigError as error:
+            raise SystemExit(str(error)) from None
         output = args.output.resolve()
         output.mkdir(parents=True, exist_ok=False)
         record(output, args.duration)

@@ -174,7 +174,9 @@ class OperatorControl:
             self._set_message(f"camera {args[0]} zoom requested")
             camera_id, direction = map(int, args)
             if camera_id not in self.fov_targets_rad:
-                self._refuse(f"camera {camera_id} is not on this tower")
+                carried = any(camera.camera_id == camera_id for camera in self.acquisition.cameras.values())
+                self._refuse(f"camera {camera_id} has a fixed FOV" if carried
+                             else f"camera {camera_id} is not on this tower")
                 return False
             name = dt.CAMERA_NAMES[camera_id - 1]
             presets = sorted(self.acquisition.cameras[name].fov_presets_rad, reverse=True)

@@ -81,8 +81,8 @@ terminal:
 python scripts/eo_net_command_client.py fov --camera 1 --degrees 60
 ```
 
-Camera 1/2 then slew at the configured rate to the allowed preset; Camera 3 is
-fixed and refused. The CLI persists its sequence in the system temporary folder
+Camera 1/2 then slew at the configured rate to the allowed preset; a fixed camera
+(camera 3 as shipped) and a camera the tower does not carry are refused. The CLI persists its sequence in the system temporary folder
 per checkout name: `--reset-sequence` is safe only after a rig restart, and one
 tracker writer should own the sequence. EOT1 MOVE, CENTER and STOP are refused
 on the tracker port with `wrong_profile`; `inject-bad` demonstrates those refusals.

@@ -1,7 +1,8 @@
 # Optional OpenCV tracker example
 
 This optional client uses OpenCV CSRT/KCF to track an object you select. It
-receives all three RTP streams continuously and displays one camera at a time.
+receives every carried camera's RTP stream continuously and displays one camera
+at a time ([which cameras](../../docs/how-to/change-tower-cameras.md)).
 It does not use ground truth or select targets automatically. It sends EOM2
 measurements to the shared `eo_tracking` controller in the simulator, which
 closes the track loop; trackers never command motor rates. The packaged app
@@ -34,7 +35,7 @@ python scripts/manual_console.py
 ```
 
 The tracker window is titled `EO Tracker` and shows one camera at a time.
-1/2/3 selects a camera, +/− changes the centered acquisition-box size, Space
+1/2/3 selects a carried camera, +/− changes the centered acquisition-box size, Space
 acquires that box, L switches CSRT/KCF, G toggles gyro, X clears tracking, and
 Q/Esc exits. Place the intended object inside the box using manual-console
 nudges before acquiring. Camera/box/algorithm changes clear the current track.

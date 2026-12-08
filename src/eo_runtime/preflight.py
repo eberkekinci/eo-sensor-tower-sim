@@ -221,7 +221,7 @@ def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fp
         raise ValueError(f"OpenCV tracker dependency cannot load: {error}. {hint}") from error
     require_native(settings.library_path)
     endpoints = [(camera.host, camera.port) for camera in settings.cameras]
-    endpoints += [(settings.command_host, port) for port in settings.metadata_ports]
+    endpoints += [(settings.command_host, port) for port in settings.metadata_ports.values()]
     endpoints.append((settings.payload_imu_host, settings.payload_imu_port))
     require_free_endpoints(endpoints)
     if (require_display and host.requires_display_environment()
@@ -243,7 +243,10 @@ def check_oracle(root: Path, camera_id: int, timing_profile: str = "baseline_25f
     acquisition = load_acquisition_config(root, timing_profile)
     network = load_network_config(root, acquisition.cameras)
     video = network.video_for_camera_id(camera_id)
-    if video is None or not video.metadata_enabled:
+    if video is None:
+        carried = ", ".join(f"{settings.camera_id} ({name})" for name, settings in network.video.items())
+        raise ValueError(f"camera {camera_id} is not on the tower; config/towers.yaml carries {carried}")
+    if not video.metadata_enabled:
         raise ValueError(f"camera {camera_id} has no enabled metadata stream in config/network.yaml")
     truth = network.telemetry.get(SCENE_TRUTH_CHANNEL)
     if truth is None:

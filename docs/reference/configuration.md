@@ -33,7 +33,7 @@ are explicit without repeating them hundreds of times.
 |---|---|---|
 | A | src/eo_acquisition/config_loader.py load_acquisition_config → discovery.py enable/getSamplingPeriod; restart rig | test_acquisition, test_timing_profiles; observed timestamps/sequences on receive_streams |
 | F | same loader → discovery._verify_cameras setFov/getFov, adapters.CameraFovAdapter/FiniteRateFovActuator; startup envelope, runtime preset commands; restart rig for YAML | test_acquisition, test_continuous_pan, complete metadata/FOV + camera GUI; worker-side FOV timing limitation remains |
-| O | acquisition loader stores output; current network controller replaces CameraProducer with eo_pipeline.raw_camera.RawCameraProducer | actual grayscale is selected by network video source_format; test_pipeline/test_network; keep both consistent |
+| O | acquisition loader stores output; the network config derives each camera's wire colour from it (rgb → bgra8_color, otherwise bgra8_mono); the network controller replaces CameraProducer with eo_pipeline.raw_camera.RawCameraProducer; clients take colour from the same output | test_network, test_camera_layouts; an explicit network source_format must agree |
 | R | acquisition loader range → producers.LrfProducer flags device return; restart rig | test_acquisition/test_network; range/resolution/noise still require PROTO mirrors for physical response |
 | M | acquisition loader stores motor max torque/velocity and validates command envelope; MotorRateAdapter applies setPosition(inf)/setVelocity, never setAvailableTorque/setAcceleration; the launcher writes the maxima into the Motor fields (GEO) | test_acquisition/test_gimbal_control + real physics/limit/control tests |
 | GEO | src/eo_runtime/geometry.py → run_example writes each tower's EoSensorTower fields (structure, pan/tilt sizes, masses and inertias, damping, motor torque/velocity, camera slots and FOV envelope, device prefix) and the EoVehicleImu mount into the temporary world, the network controller publishes the frame tree on sensor_geometry, the scene Supervisor stops a run whose world differs; restart rig and geometry clients | test_sensor_geometry; spatial changes still need a GUI/boresight check; centers of mass, motor acceleration, camera resolution and LRF optics stay PROTO fields |
@@ -66,9 +66,11 @@ are explicit without repeating them hundreds of times.
 Camera resolution is checked against Webots but never resized by YAML. Each
 carried camera's default FOV and Zoom min/max are written into the run's world
 from YAML (GEO), and set again at startup; discovery still checks that the
-actual envelope contains the configured one. Camera 3 stays fixed per run. Output grayscale in the live
-raw pipeline is selected by network.outbound.video.*.source_format; sensors.output
-also describes the non-raw CameraProducer API. Keep their meanings consistent.
+actual envelope contains the configured one. A camera with `fov_commandable: false`
+(cam3 as shipped) stays fixed per run. A camera's `output` sets its colour end to
+end: the wire format (`rgb` streams colour, `grayscale_app_level` streams
+monochrome), the metadata pixel code and the client decoding. The network
+`source_format` keys are optional; if present they must agree with `output`.
 
 The towers (tower-base pose, pan/tilt anchors and axes, sensor-head
 translation, every sensor mount, pan/tilt sizes, masses and inertias, damping,
@@ -271,13 +273,13 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `network.outbound.host` | string; `"127.0.0.1"` | IPv4 address/host string accepted by backend; port preflight uses AF_INET | N | — |
 | `network.outbound.video.cam1.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video.cam1.port` | number; `5600` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video.cam1.source_format` | string; `"bgra8_color"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
+| `network.outbound.video.cam1.source_format` | string; optional, not shipped | bgra8_color / bgra8_mono; derived from `cameras.cam1.output` (rgb → bgra8_color, otherwise bgra8_mono); if set, it must agree or startup refuses; gray8 follows the actual converted sample format | N | worker conversion, follows the camera's output |
 | `network.outbound.video.cam2.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video.cam2.port` | number; `5602` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video.cam2.source_format` | string; `"bgra8_mono"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
+| `network.outbound.video.cam2.source_format` | string; optional, not shipped | bgra8_color / bgra8_mono; derived from `cameras.cam2.output` (rgb → bgra8_color, otherwise bgra8_mono); if set, it must agree or startup refuses; gray8 follows the actual converted sample format | N | worker conversion, follows the camera's output |
 | `network.outbound.video.cam3.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video.cam3.port` | number; `5604` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video.cam3.source_format` | string; `"bgra8_mono"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
+| `network.outbound.video.cam3.source_format` | string; optional, not shipped | bgra8_color / bgra8_mono; derived from `cameras.cam3.output` (rgb → bgra8_color, otherwise bgra8_mono); if set, it must agree or startup refuses; gray8 follows the actual converted sample format | N | worker conversion, follows the camera's output |
 | `network.outbound.video_metadata.cam1.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video_metadata.cam1.port` | number; `5601` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.video_metadata.cam2.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
@@ -525,7 +527,7 @@ having both is an error.
 | `cameras.cam1.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam1.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam1.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
-| `cameras.cam1.output` | string; `"rgb"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
+| `cameras.cam1.output` | string; `"rgb"` | string rgb or grayscale_app_level; the camera's colour end to end (wire format, metadata pixel code, client decoding) | O | the Webots camera always renders colour; grayscale_app_level converts on the worker |
 | `cameras.cam1.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
 | `cameras.cam1.fov_horizontal_deg.presets` | array; `[60,70,80]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam1.fov_horizontal_deg.default` | number; `70` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
@@ -538,7 +540,7 @@ having both is an error.
 | `cameras.cam2.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam2.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam2.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
-| `cameras.cam2.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
+| `cameras.cam2.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; the camera's colour end to end (wire format, metadata pixel code, client decoding) | O | the Webots camera always renders colour; grayscale_app_level converts on the worker |
 | `cameras.cam2.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
 | `cameras.cam2.fov_horizontal_deg.presets` | array; `[30,40,50]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam2.fov_horizontal_deg.default` | number; `40` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
@@ -551,7 +553,7 @@ having both is an error.
 | `cameras.cam3.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam3.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam3.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
-| `cameras.cam3.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
+| `cameras.cam3.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; the camera's colour end to end (wire format, metadata pixel code, client decoding) | O | the Webots camera always renders colour; grayscale_app_level converts on the worker |
 | `cameras.cam3.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
 | `cameras.cam3.fov_horizontal_deg.fixed` | number; `8` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam3.fov_horizontal_deg.min` | number; `5` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
