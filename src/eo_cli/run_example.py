@@ -18,7 +18,7 @@ import uuid
 import yaml
 from eo_cli.configure import ROOT
 from eo_runtime import host
-from eo_runtime.geometry import apply_tower_geometry
+from eo_runtime.geometry import apply_vehicle_layout
 from eo_runtime.world_generation import generate_world
 from eo_scenarios.paths import scenario_path
 from eo_scenarios.moving_cars import apply_pedestrians, load_pedestrians
@@ -191,8 +191,8 @@ def main():
     os.close(handle);world=Path(name)
     try:
         generate_world(source_world,world,a.timing_profile)
-        # Configuration owns the tower structure: the world runs what is published.
-        apply_tower_geometry(world, ROOT)
+        # Configuration owns the towers and the vehicle IMU: the world runs what is published.
+        apply_vehicle_layout(world, ROOT)
         if traffic is not None:
             apply_traffic_settings(world, traffic)
             apply_pedestrians(world, pedestrians)

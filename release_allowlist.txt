@@ -31,6 +31,7 @@ tools/
 
 # Simulation assets and the shipped worlds.
 protos/EoSensorTower.proto
+protos/EoVehicleImu.proto
 worlds/moving_cars.wbt
 worlds/multi_drone.wbt
 worlds/single_drone.wbt

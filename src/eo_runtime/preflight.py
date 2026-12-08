@@ -177,10 +177,11 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
     fleet = load_fleet(root, example)
     validate_world_bindings(world, example, tuple(member.def_name for member in fleet.members))
     validate_pan_world(root, operator, example)
-    # Configuration owns the tower structure; the launcher writes it into the world.
-    from eo_runtime.geometry import check_world_geometry, tower_proto_fields
+    # Configuration owns the towers and the vehicle IMU; the launcher writes them into the world.
+    from eo_runtime.geometry import check_world_geometry, tower_proto_fields, vehicle_imu_proto_fields
     tower_proto_fields(root)
-    check_world_geometry(world)
+    vehicle_imu_proto_fields(root)
+    check_world_geometry(world, root)
     assets = require_world_assets(root, [world], webots_home=Path(local["webots_home"]))
     if network.backend == "udp_rtp":
         require_native(Path(network.backend_settings["library_path"]))

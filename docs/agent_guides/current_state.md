@@ -55,7 +55,7 @@ renamed the cameras to cam1/cam2/cam3 and replaced config/gimbal.yaml with
 config/towers.yaml (tower types and towers; `eo_acquisition.layout`), with the
 payload IMU, LRF and position sensors in the tower type and a camera catalog with
 fixed ids in sensors.yaml. Readers still receive one tower's values in the old
-document shapes (`VehicleLayout.legacy_documents`); per-tower runtime follows. Read [project rules](project.md),
+document shapes (`VehicleLayout.legacy_documents`). Step 3 made EoSensorTower a template (named towers, 1–3 camera slots, a device-name prefix), moved the vehicle IMU into its own EoVehicleImu node, and had the launcher write physical and camera FOV fields from YAML; behaviour is unchanged. Per-tower runtime follows. Read [project rules](project.md),
 [requirements](../reference/requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 

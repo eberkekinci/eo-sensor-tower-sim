@@ -71,6 +71,7 @@ _CONSEQUENCES = {
     "Mavic2Pro": "the aircraft cannot load",
     "AnimatedMavic": "the animated aircraft cannot load; rerun scripts/configure.py if it is missing",
     "EoSensorTower": "the sensor tower and its devices cannot load",
+    "EoVehicleImu": "the vehicle IMU cannot load",
     "TexturedBackground": "the sky background can be absent",
     "TexturedBackgroundLight": "the expected scene lighting can be absent",
     "SandyGround": "the floor appearance can be absent",

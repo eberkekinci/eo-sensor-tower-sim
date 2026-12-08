@@ -80,17 +80,19 @@ def geometry_section() -> dict[str, Any]:
             "payload": encoded(payload, wire.decode_sensor_geometry(payload))}
 
 
-def launch_worlds() -> dict[str, list[str]]:
-    """Each world's tower node after the launcher wrote the configured geometry."""
+def launch_worlds() -> dict[str, dict[str, list[str]]]:
+    """Each world's tower nodes (by towerName) and EoVehicleImu node after the launcher wrote them."""
     out = {}
     with tempfile.TemporaryDirectory() as tmp:
         for name in WORLDS:
             world = Path(tmp) / f"{name}.wbt"
             shutil.copyfile(ROOT / "worlds" / f"{name}.wbt", world)
-            geometry.apply_tower_geometry(world, ROOT)
+            geometry.apply_vehicle_layout(world, ROOT)
             text = world.read_text(encoding="utf-8")
-            start, end = geometry._tower_block(text, world)
-            out[name] = [line.strip() for line in text[start:end].splitlines() if line.strip()]
+            blocks = {**geometry._world_towers(text, world),
+                      "EoVehicleImu": geometry._vehicle_imu_block(text, world)}
+            out[name] = {node: [line.strip() for line in text[start:end].splitlines() if line.strip()]
+                         for node, (start, end) in blocks.items()}
     return out
 
 
@@ -180,8 +182,10 @@ def snapshot() -> dict[str, Any]:
     network = load_network_config(ROOT, acquisition.cameras)
     return {
         "geometry": geometry_section(),
-        "tower_proto_fields": plain(geometry.tower_proto_fields(ROOT)),
-        "managed_proto_fields": list(geometry.MANAGED_PROTO_FIELDS),
+        "tower_proto_fields": {"towers": plain(geometry.tower_proto_fields(ROOT)),
+                               "vehicle_imu": plain(geometry.vehicle_imu_proto_fields(ROOT))},
+        "managed_proto_fields": {"EoSensorTower": list(geometry.MANAGED_PROTO_FIELDS),
+                                 "EoVehicleImu": list(geometry.VEHICLE_IMU_FIELD_KINDS)},
         "launch_worlds": launch_worlds(),
         "device_table": {
             "devices": plain(dt.DEVICES),

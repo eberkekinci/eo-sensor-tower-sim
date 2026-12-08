@@ -6,6 +6,19 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- **Breaking (worlds):** the vehicle IMU leaves `EoSensorTower` and becomes its
+  own `protos/EoVehicleImu.proto` node. Add
+  `DEF EO_VEHICLE_IMU EoVehicleImu { }` to the vehicle's `extensionSlot`, before
+  the tower, in your own worlds (the shipped worlds and the new-world template
+  have it). `EoSensorTower` is now a template: `towerName` (default `tower_a`)
+  names the configured tower it is, `cam1Present`..`cam3Present` decide which
+  camera slots exist, `devicePrefix` is prepended to device names, and
+  `cam3FixedFovRad` is renamed `cam3DefaultFovRad`. The launcher now also writes
+  pan/tilt sizes, masses and inertias, damping, motor torque and velocity, and
+  each camera's FOV envelope from `config/towers.yaml` and `config/sensors.yaml`,
+  so a world must not set those fields; the values are unchanged and a live run
+  reproduces the previous traces bit for bit.
+
 - **Breaking:** `config/gimbal.yaml` is replaced by `config/towers.yaml`, which
   declares tower types and the towers the vehicle carries. Its content is the
   `standard` tower type: `gimbal.tower` becomes `structure` (the vehicle mount moves

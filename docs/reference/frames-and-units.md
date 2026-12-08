@@ -18,7 +18,7 @@ The anchors locate joint centers in the preceding body; they are not additional
 translations to apply twice. Every tower has this chain. `config/towers.yaml`
 (tower mount, anchors, axes, sensor head, head-sensor mounts) and
 `config/sensors.yaml` (camera catalog and mounts, vehicle IMU) own this structure:
-`scripts/run_example.py` writes it into each EoSensorTower of the world it
+`scripts/run_example.py` writes it into each EoSensorTower and the EoVehicleImu of the world it
 runs, the scene Supervisor stops a run whose world differs, and the simulator
 publishes the same frame tree on the **sensor_geometry** stream
 ([protocol](protocols.md#sensor-geometry)). Clients should read that stream
@@ -39,8 +39,8 @@ name; only the cameras on a tower exist in the world and in the frame tree.
 | pan_position_sensor / pan_motor | PositionSensor / RotationalMotor | pan joint |
 | tilt_position_sensor / tilt_motor | PositionSensor / RotationalMotor | tilt joint |
 
-The rigid vehicle IMU has an intermediate tower-base Pose at (0,0,0.06) m;
-combined with the 0.28 m tower offset this is the vehicle-relative 0.34 m above.
+The rigid vehicle IMU is its own EoVehicleImu node in the vehicle's
+extensionSlot, shared by every tower; its mount is the vehicle-relative 0.34 m above.
 All listed sensor mount rotations are parent-to-child identity axis-angle
 (0,0,1,0). Device lookup constants live in `eo_acquisition.device_table`.
 Camera/LRF boresight is **local +X**, image right is -Y, image down is -Z.

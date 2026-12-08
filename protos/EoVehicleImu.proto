@@ -1,0 +1,22 @@
+#VRML_SIM R2025a utf8
+# The vehicle IMU: rigid to the vehicle and shared by every tower. The launcher
+# writes its mount from config/sensors.yaml imus.vehicle_imu (vehicle frame).
+
+PROTO EoVehicleImu [
+  field SFVec3f    translation                  0 0 0.34
+  field SFRotation rotation                     0 0 1 0
+  field SFString   inertialName                 "vehicle_imu_inertial"
+  field SFString   gyroName                     "vehicle_imu_gyro"
+  field SFString   accelName                    "vehicle_imu_accel"
+]
+{
+  Pose {
+    translation IS translation
+    rotation IS rotation
+    children [
+      InertialUnit { name IS inertialName }
+      Gyro { name IS gyroName }
+      Accelerometer { name IS accelName }
+    ]
+  }
+}

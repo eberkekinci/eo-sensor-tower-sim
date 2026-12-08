@@ -35,8 +35,8 @@ are explicit without repeating them hundreds of times.
 | F | same loader → discovery._verify_cameras setFov/getFov, adapters.CameraFovAdapter/FiniteRateFovActuator; startup envelope, runtime preset commands; restart rig for YAML | test_acquisition, test_continuous_pan, complete metadata/FOV + camera GUI; worker-side FOV timing limitation remains |
 | O | acquisition loader stores output; current network controller replaces CameraProducer with eo_pipeline.raw_camera.RawCameraProducer | actual grayscale is selected by network video source_format; test_pipeline/test_network; keep both consistent |
 | R | acquisition loader range → producers.LrfProducer flags device return; restart rig | test_acquisition/test_network; range/resolution/noise still require PROTO mirrors for physical response |
-| M | acquisition loader stores motor max torque/velocity and validates command envelope; MotorRateAdapter applies setPosition(inf)/setVelocity, never setAvailableTorque/setAcceleration | test_acquisition/test_gimbal_control + real physics/limit/control tests; YAML maxima do not set Webots Motor fields |
-| GEO | src/eo_runtime/geometry.py → run_example writes EoSensorTower fields into the temporary world, the network controller publishes the frame tree on sensor_geometry, the scene Supervisor stops a run whose world differs; restart rig and geometry clients | test_sensor_geometry; spatial changes still need a GUI/boresight check; damping/mass/inertia/sizes stay PROTO mirrors |
+| M | acquisition loader stores motor max torque/velocity and validates command envelope; MotorRateAdapter applies setPosition(inf)/setVelocity, never setAvailableTorque/setAcceleration; the launcher writes the maxima into the Motor fields (GEO) | test_acquisition/test_gimbal_control + real physics/limit/control tests |
+| GEO | src/eo_runtime/geometry.py → run_example writes each tower's EoSensorTower fields (structure, pan/tilt sizes, masses and inertias, damping, motor torque/velocity, camera slots and FOV envelope, device prefix) and the EoVehicleImu mount into the temporary world, the network controller publishes the frame tree on sensor_geometry, the scene Supervisor stops a run whose world differs; restart rig and geometry clients | test_sensor_geometry; spatial changes still need a GUI/boresight check; centers of mass, motor acceleration, camera resolution and LRF optics stay PROTO fields |
 | D | declaration only in common YAML; not applied by public launcher/controllers | inspect matching world/PROTO; new spatial changes need GUI, physics/boresight/timing regression; no automatic mirror validator |
 | G | src/eo_gimbal_control/config.py load_control_config → safety.GimbalCommandController; restart rig | test_gimbal_control, test_continuous_pan; real socket timeout/limits/center; continuous_pan overrides pan policy limits |
 | GQ | same loader stores state_capacity → bounded safety state history; restart rig | test_gimbal_control; distinct from pipeline gimbal_state queue |
@@ -63,20 +63,23 @@ are explicit without repeating them hundreds of times.
 
 ## Mirrors and frames that need special care
 
-Camera resolution is checked against Webots but never resized by YAML. FOV
-initial/default values are set at startup; configured min/max must be contained
-by the actual Camera Zoom fields. Presets/defaults inside that actual envelope
-need no world change. Camera 3 stays fixed per run. Output grayscale in the live
+Camera resolution is checked against Webots but never resized by YAML. Each
+carried camera's default FOV and Zoom min/max are written into the run's world
+from YAML (GEO), and set again at startup; discovery still checks that the
+actual envelope contains the configured one. Camera 3 stays fixed per run. Output grayscale in the live
 raw pipeline is selected by network.outbound.video.*.source_format; sensors.output
 also describes the non-raw CameraProducer API. Keep their meanings consistent.
 
-The tower structure (tower-base pose, pan/tilt anchors and axes, sensor-head
-translation and every sensor mount) is owned by config/towers.yaml and
-config/sensors.yaml: scripts/run_example.py writes it into the temporary world,
-the simulator publishes it on sensor_geometry, and the scene Supervisor stops a
-run whose world differs (for example a world opened directly after a config
-edit). A world must not set those EoSensorTower fields itself. Sizes, damping,
-physical torque/velocity and inertias still require world/PROTO fields. Pan/tilt dynamic bodies have Physics nodes;
+The towers (tower-base pose, pan/tilt anchors and axes, sensor-head
+translation, every sensor mount, pan/tilt sizes, masses and inertias, damping,
+motor torque/velocity, camera slots and FOV envelope) and the vehicle IMU mount
+are owned by config/towers.yaml and config/sensors.yaml: scripts/run_example.py
+writes them into the temporary world, the simulator publishes the frame tree on
+sensor_geometry, and the scene Supervisor stops a run whose world differs (for
+example a world opened directly after a config edit). A world must not set
+those EoSensorTower or EoVehicleImu fields itself. Each EoSensorTower node is
+matched to a configured tower by its towerName (omitted: tower_a); a missing or
+extra tower is refused. Pan/tilt dynamic bodies have Physics nodes;
 tower_base and mast are **visual shapes under a Pose**. Their YAML masses/inertias
 are not added to the vehicle by EoSensorTower, so editing those YAML masses does
 not change load or stability. Center-of-mass and motor acceleration fields are
@@ -86,10 +89,8 @@ overrides software pan limits to infinities. validate_pan_world checks only this
 pan mirror; it does not validate every transform/physical field.
 
 Mounts are parent-to-child. Sensors YAML gives the vehicle IMU in **vehicle**
-coordinates (0,0,0.34); PROTO vehicleImuMountTranslation is local to its tower-base
-Pose (0,0,0.06) after tower translation (0,0,0.28). The launcher performs that
-conversion with the tower rotation (T_tower_sensor = T_vehicle_tower⁻¹ ·
-T_vehicle_sensor), not vector subtraction.
+coordinates (0,0,0.34); it is its own EoVehicleImu node in the vehicle's
+extensionSlot, so its translation is that vehicle-frame mount unchanged.
 All camera/payload/LRF mounts are local to SENSOR_HEAD; sensorHeadTranslation
 (0.10,0,0) and pan/tilt anchors are already in the parent chain. Never add those
 offsets again. [Frame table](frames-and-units.md) gives frozen axes/devices.
@@ -139,9 +140,8 @@ a fixed `id`) and the vehicle IMU; the payload IMU, LRF and position sensors mov
 into the tower type. The launcher writes every type-owned physical value
 (sizes, masses, inertias, damping, motor torque and velocity) and every mount
 into each tower of the run's world, so a world sets only per-world choices such
-as pan stops and camera anti-aliasing. Today the launcher still writes only the
-geometry fields marked GEO; the other physical values remain PROTO defaults that
-the type mirrors (D rows) until the tower PROTO takes them from the layout.
+as pan stops and camera anti-aliasing. A camera slot the tower does not carry is
+not built (`cam<n>Present FALSE`).
 
 ## Key-by-key audit
 
@@ -164,20 +164,20 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `towers.tower_a.cameras` | array; `["cam1","cam2","cam3"]` | one to three catalog camera names; a camera on at most one tower; three cameras per layout at most | LAY | camera slots present in the tower's EoSensorTower |
 | `towers.tower_a.port_block` | number; `0` | integer ≥0, unique; the first tower uses 0 (shipped ports, unprefixed names) | LAY | — |
 | `towers.tower_a.overrides` | object; `{}` | deep-merged over the type; only keys the type has; lists replace; `camera_mounts.<camera>` overrides a carried camera's mount | LAY | as the overridden key |
-| `tower_types.standard.structure.tower_base.size_m` | array; `[0.25,0.2,0.04]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
+| `tower_types.standard.structure.tower_base.size_m` | array; `[0.25,0.2,0.04]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `tower_types.standard.structure.tower_base.mass_kg` | number; `4.0` | kg; unchecked; positive dynamic mass | D | see mechanical mirror table below; base/mast mass has no node |
 | `tower_types.standard.structure.tower_base.inertia_matrix_kg_m2` | array; `[[0.055,0.075,0.115],[0.0,0.0,0.0]]` | kg·m² [Ixx,Iyy,Izz;Ixy,Ixz,Iyz]; unchecked; physical positive definite + triangle inequalities | D | see mechanical mirror table below; base/mast mass has no node |
-| `tower_types.standard.structure.mast.size_m` | array; `[0.05,0.05,0.28]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
+| `tower_types.standard.structure.mast.size_m` | array; `[0.05,0.05,0.28]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `tower_types.standard.structure.mast.mass_kg` | number; `2.0` | kg; unchecked; positive dynamic mass | D | see mechanical mirror table below; base/mast mass has no node |
 | `tower_types.standard.structure.mast.inertia_matrix_kg_m2` | array; `[[0.045,0.045,0.005],[0.0,0.0,0.0]]` | kg·m² [Ixx,Iyy,Izz;Ixy,Ixz,Iyz]; unchecked; physical positive definite + triangle inequalities | D | see mechanical mirror table below; base/mast mass has no node |
-| `tower_types.standard.structure.pan_body.size_m` | array; `[0.14,0.14,0.05]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
-| `tower_types.standard.structure.pan_body.mass_kg` | number; `1.5` | kg; unchecked; positive dynamic mass | D | see mechanical mirror table below; base/mast mass has no node |
-| `tower_types.standard.structure.pan_body.inertia_matrix_kg_m2` | array; `[[0.008,0.008,0.01],[0.0,0.0,0.0]]` | kg·m² [Ixx,Iyy,Izz;Ixy,Ixz,Iyz]; unchecked; physical positive definite + triangle inequalities | D | see mechanical mirror table below; base/mast mass has no node |
-| `tower_types.standard.structure.tilt_assembly.body_size_m` | array; `[0.1,0.1,0.08]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
-| `tower_types.standard.structure.tilt_assembly.sensor_head_size_m` | array; `[0.16,0.12,0.1]` | metres vec3; unchecked; sizes positive | D | see mechanical mirror table below; base/mast mass has no node |
+| `tower_types.standard.structure.pan_body.size_m` | array; `[0.14,0.14,0.05]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
+| `tower_types.standard.structure.pan_body.mass_kg` | number; `1.5` | kg; finite, checked at preflight; positive dynamic mass | GEO | see mechanical mirror table below; base/mast mass has no node |
+| `tower_types.standard.structure.pan_body.inertia_matrix_kg_m2` | array; `[[0.008,0.008,0.01],[0.0,0.0,0.0]]` | kg·m² [Ixx,Iyy,Izz;Ixy,Ixz,Iyz]; finite, checked at preflight; physical positive definite + triangle inequalities | GEO | see mechanical mirror table below; base/mast mass has no node |
+| `tower_types.standard.structure.tilt_assembly.body_size_m` | array; `[0.1,0.1,0.08]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
+| `tower_types.standard.structure.tilt_assembly.sensor_head_size_m` | array; `[0.16,0.12,0.1]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `tower_types.standard.structure.tilt_assembly.sensor_head_translation_m` | array; `[0.1,0.0,0.0]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
-| `tower_types.standard.structure.tilt_assembly.mass_kg` | number; `2.0` | kg; unchecked; positive dynamic mass | D | see mechanical mirror table below; base/mast mass has no node |
-| `tower_types.standard.structure.tilt_assembly.inertia_matrix_kg_m2` | array; `[[0.01,0.015,0.018],[0.0,0.0,0.0]]` | kg·m² [Ixx,Iyy,Izz;Ixy,Ixz,Iyz]; unchecked; physical positive definite + triangle inequalities | D | see mechanical mirror table below; base/mast mass has no node |
+| `tower_types.standard.structure.tilt_assembly.mass_kg` | number; `2.0` | kg; finite, checked at preflight; positive dynamic mass | GEO | see mechanical mirror table below; base/mast mass has no node |
+| `tower_types.standard.structure.tilt_assembly.inertia_matrix_kg_m2` | array; `[[0.01,0.015,0.018],[0.0,0.0,0.0]]` | kg·m² [Ixx,Iyy,Izz;Ixy,Ixz,Iyz]; finite, checked at preflight; physical positive definite + triangle inequalities | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `tower_types.standard.structure.anchors.pan_m` | array; `[0.0,0.0,0.305]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `tower_types.standard.structure.anchors.tilt_m` | array; `[0.0,0.0,0.05]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `tower_types.standard.limits.pan.min_deg` | number; `-180` | degrees finite min<max; tilt ±60 baseline; pan overridden when continuous_pan | G | pan/tiltMinStopRad / MaxStopRad; radians, pan zeros when continuous |
@@ -187,13 +187,13 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `tower_types.standard.axes.pan_axis` | array; `[0,0,1]` | unit vector3; frozen pan +Z / tilt +Y; finite, checked at preflight | GEO | panAxis / tiltAxis |
 | `tower_types.standard.axes.tilt_axis` | array; `[0,1,0]` | unit vector3; frozen pan +Z / tilt +Y; finite, checked at preflight | GEO | panAxis / tiltAxis |
 | `tower_types.standard.motors.pan_motor.node_type` | string; `"RotationalMotor"` | string RotationalMotor; frozen table verifies actual type | D | Motor type |
-| `tower_types.standard.motors.pan_motor.max_torque_nm` | number; `20.0` | N·m; only finite parsed; physical >0 | M | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm; must be edited explicitly |
-| `tower_types.standard.motors.pan_motor.max_velocity_rad_s` | number; `2.0944` | rad/s; finite >0 | M | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm; must be edited explicitly |
+| `tower_types.standard.motors.pan_motor.max_torque_nm` | number; `20.0` | N·m; only finite parsed; physical >0 | M, GEO | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm, written by the launcher |
+| `tower_types.standard.motors.pan_motor.max_velocity_rad_s` | number; `2.0944` | rad/s; finite >0 | M, GEO | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm, written by the launcher |
 | `tower_types.standard.motors.tilt_motor.node_type` | string; `"RotationalMotor"` | string RotationalMotor; frozen table verifies actual type | D | Motor type |
-| `tower_types.standard.motors.tilt_motor.max_torque_nm` | number; `20.0` | N·m; only finite parsed; physical >0 | M | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm; must be edited explicitly |
-| `tower_types.standard.motors.tilt_motor.max_velocity_rad_s` | number; `1.5708` | rad/s; finite >0 | M | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm; must be edited explicitly |
-| `tower_types.standard.damping.pan_damping` | number; `0.5` | N·m·s/rad; unchecked, physical ≥0 | D | panJointDampingNms / tiltJointDampingNms |
-| `tower_types.standard.damping.tilt_damping` | number; `0.5` | N·m·s/rad; unchecked, physical ≥0 | D | panJointDampingNms / tiltJointDampingNms |
+| `tower_types.standard.motors.tilt_motor.max_torque_nm` | number; `20.0` | N·m; only finite parsed; physical >0 | M, GEO | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm, written by the launcher |
+| `tower_types.standard.motors.tilt_motor.max_velocity_rad_s` | number; `1.5708` | rad/s; finite >0 | M, GEO | pan/tiltMotorMaxVelocityRadS or MaxTorqueNm, written by the launcher |
+| `tower_types.standard.damping.pan_damping` | number; `0.5` | N·m·s/rad; finite ≥0, checked at preflight | GEO | panJointDampingNms / tiltJointDampingNms |
+| `tower_types.standard.damping.tilt_damping` | number; `0.5` | N·m·s/rad; finite ≥0, checked at preflight | GEO | panJointDampingNms / tiltJointDampingNms |
 | `tower_types.standard.rate_command_range.pan_rate_rad_s` | array; `[-2.0944,2.0944]` | rad/s [negative,positive], straddles zero, abs(bound)≤configured max_velocity | M | software envelope; physical maxVelocity must cover it |
 | `tower_types.standard.rate_command_range.tilt_rate_rad_s` | array; `[-1.5708,1.5708]` | rad/s [negative,positive], straddles zero, abs(bound)≤configured max_velocity | M | software envelope; physical maxVelocity must cover it |
 | `tower_types.standard.command_safety.timeout_s` | number; `0.2` | s >0 | G | — |
@@ -519,10 +519,10 @@ having both is an error.
 | `cameras.cam1.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
 | `cameras.cam1.output` | string; `"rgb"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
 | `cameras.cam1.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
-| `cameras.cam1.fov_horizontal_deg.presets` | array; `[60,70,80]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam1.fov_horizontal_deg.default` | number; `70` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam1.fov_horizontal_deg.min` | number; `50` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam1.fov_horizontal_deg.max` | number; `90` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam1 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam1.fov_horizontal_deg.presets` | array; `[60,70,80]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam1.fov_horizontal_deg.default` | number; `70` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam1.fov_horizontal_deg.min` | number; `50` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam1.fov_horizontal_deg.max` | number; `90` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam1.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam1.mount.translation_m` | array; `[0.105,0.0,0.03]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam1.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
@@ -532,10 +532,10 @@ having both is an error.
 | `cameras.cam2.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
 | `cameras.cam2.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
 | `cameras.cam2.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
-| `cameras.cam2.fov_horizontal_deg.presets` | array; `[30,40,50]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam2.fov_horizontal_deg.default` | number; `40` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam2.fov_horizontal_deg.min` | number; `25` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam2.fov_horizontal_deg.max` | number; `55` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam2 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam2.fov_horizontal_deg.presets` | array; `[30,40,50]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam2.fov_horizontal_deg.default` | number; `40` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam2.fov_horizontal_deg.min` | number; `25` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam2.fov_horizontal_deg.max` | number; `55` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam2.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam2.mount.translation_m` | array; `[0.105,0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam2.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
@@ -545,9 +545,9 @@ having both is an error.
 | `cameras.cam3.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
 | `cameras.cam3.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; frozen color/mono assignment | O | no sensor color switch; network source_format owns live conversion |
 | `cameras.cam3.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
-| `cameras.cam3.fov_horizontal_deg.fixed` | number; `8` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam3.fov_horizontal_deg.min` | number; `5` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
-| `cameras.cam3.fov_horizontal_deg.max` | number; `10` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F | cam3 Zoom min/max (rad); initial setFov; presets have no field |
+| `cameras.cam3.fov_horizontal_deg.fixed` | number; `8` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam3.fov_horizontal_deg.min` | number; `5` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam3.fov_horizontal_deg.max` | number; `10` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam3.fov_commandable` | boolean; `false` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam3.mount.translation_m` | array; `[0.105,-0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam3.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
@@ -723,10 +723,12 @@ not tuned for production.
 
 ## Mechanical and mount mirror table
 
-Each field is in protos/EoSensorTower.proto. Rows marked GEO above are written
-into the run's world by the launcher from YAML and must not be set in a world;
-the other fields can be explicitly overridden on the world's EoSensorTower
-instance and are not generated from YAML.
+Each field is in protos/EoSensorTower.proto (a JavaScript template: numbers stay
+IS-linked, only names and the camera-slot flags are used by the template) and
+protos/EoVehicleImu.proto. Rows marked GEO above, and the fields in the
+mapping table below, are written into the run's world by the launcher from YAML
+and must not be set in a world; the other fields can be explicitly overridden
+on the world's node and are not generated from YAML.
 
 | YAML path under tower_types.<type>.structure, towers.<tower>.mount or a sensor mount | Actual field(s) |
 |---|---|
@@ -739,7 +741,12 @@ instance and are not generated from YAML.
 | anchors.pan_m / tilt_m | panAnchor / tiltAnchor (also endpoint translations, not double offsets) |
 | cameras.cam1/cam2/cam3.mount | cam1/2/3MountTranslation / MountRotation, local to SENSOR_HEAD |
 | tower_types.<type>.sensors.payload_imu.mount | payloadImuMountTranslation / Rotation, local to SENSOR_HEAD |
-| imus.vehicle_imu.mount | compose tower translation/rotation with vehicleImuMountTranslation / Rotation; YAML is flattened vehicle-relative |
+| imus.vehicle_imu.mount | EoVehicleImu translation / rotation, vehicle frame |
+| tower_types.<type>.damping.pan_damping / tilt_damping | panJointDampingNms / tiltJointDampingNms |
+| tower_types.<type>.motors.pan_motor / tilt_motor max_torque_nm, max_velocity_rad_s | pan/tiltMotorMaxTorqueNm, pan/tiltMotorMaxVelocityRadS |
+| cameras.camN.fov_horizontal_deg default (cam3: fixed) / min / max | camNDefaultFovRad / camNMinFovRad / camNMaxFovRad (radians), slot N = the camera's id |
+| towers.<tower>.cameras | cam1Present / cam2Present / cam3Present and camNName |
+| towers.<tower>.port_block | devicePrefix ("" in block 0, else `<tower>/`) |
 | tower_types.<type>.sensors.lrf_range.mount | lrfMountTranslation / Rotation, local to SENSOR_HEAD |
 
 ## Additional PROTO-only public fields
@@ -761,6 +768,8 @@ are validating a model change.
 
 | Field | Webots type / source default | Consumer / validation |
 |---|---|---|
+| `towerName` | SFString; `"tower_a"` | identifies the node to the launcher and scene Supervisor; set in the world |
+| `devicePrefix` | SFString; `""` | prepended to every device name by the template; written by the launcher |
 | `translation` | SFVec3f; `0 0 0.28` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `rotation` | SFRotation; `0 0 1 0` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `towerBaseSize` | SFVec3f; `0.25 0.20 0.04` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
@@ -805,6 +814,7 @@ are validating a model change.
 | `payloadImuMountRotation` | SFRotation; `0 0 1 0` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `lrfMountTranslation` | SFVec3f; `0.105 0 -0.03` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `lrfMountRotation` | SFRotation; `0 0 1 0` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
+| `cam1Present` / `cam2Present` / `cam3Present` | SFBool; `TRUE` | template: build the slot's Camera; written by the launcher |
 | `cam1Name` | SFString; `"cam1"` | device name via discovery; frozen |
 | `cam2Name` | SFString; `"cam2"` | device name via discovery; frozen |
 | `cam3Name` | SFString; `"cam3"` | device name via discovery; frozen |
@@ -816,7 +826,7 @@ are validating a model change.
 | `cam2DefaultFovRad` | SFFloat; `0.6981317007977318` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `cam2MinFovRad` | SFFloat; `0.4363323129985824` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `cam2MaxFovRad` | SFFloat; `0.9599310885968813` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
-| `cam3FixedFovRad` | SFFloat; `0.13962634015954636` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
+| `cam3DefaultFovRad` | SFFloat; `0.13962634015954636` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `cam3MinFovRad` | SFFloat; `0.08726646259971647` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `cam3MaxFovRad` | SFFloat; `0.17453292519943295` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `cameraNearM` | SFFloat; `0.01` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
@@ -825,15 +835,20 @@ are validating a model change.
 | `payloadInertialName` | SFString; `"payload_imu_inertial"` | device name via discovery; frozen |
 | `payloadGyroName` | SFString; `"payload_imu_gyro"` | device name via discovery; frozen |
 | `payloadAccelName` | SFString; `"payload_imu_accel"` | device name via discovery; frozen |
-| `vehicleImuMountTranslation` | SFVec3f; `0 0 0.06` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
-| `vehicleImuMountRotation` | SFRotation; `0 0 1 0` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
-| `vehicleInertialName` | SFString; `"vehicle_imu_inertial"` | device name via discovery; frozen |
-| `vehicleGyroName` | SFString; `"vehicle_imu_gyro"` | device name via discovery; frozen |
-| `vehicleAccelName` | SFString; `"vehicle_imu_accel"` | device name via discovery; frozen |
 | `lrfName` | SFString; `"lrf_range"` | device name via discovery; frozen |
 | `lrfResolutionM` | SFFloat; `0.05` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `lrfApertureRad` | SFFloat; `0.01` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
 | `lrfLookupTable` | MFVec3f; `[ 0 0 0, 2000 2000 0 ]` | PROTO IS binding → actual Webots node; mechanical/mount mapping above |
+
+EoVehicleImu (one per world, `DEF EO_VEHICLE_IMU`, in the vehicle's extensionSlot):
+
+| Field | Webots type / source default | Consumer / validation |
+|---|---|---|
+| `translation` | SFVec3f; `0 0 0.34` | written by the launcher from imus.vehicle_imu.mount (vehicle frame) |
+| `rotation` | SFRotation; `0 0 1 0` | written by the launcher from imus.vehicle_imu.mount |
+| `inertialName` | SFString; `"vehicle_imu_inertial"` | device name via discovery; frozen |
+| `gyroName` | SFString; `"vehicle_imu_gyro"` | device name via discovery; frozen |
+| `accelName` | SFString; `"vehicle_imu_accel"` | device name via discovery; frozen |
 
 Follow [change and restore configuration](../how-to/change-configuration.md) to
 check that an edit takes effect and restore the original files afterward.

@@ -185,7 +185,7 @@ class WorldAssetsTests(unittest.TestCase):
                             ignore=shutil.ignore_patterns('.*', '*.wbproj'))
         (self.root / 'protos/generated').mkdir(parents=True)
         (self.root / 'protos/generated/AnimatedMavic.proto').write_text(HEADER, encoding="utf-8")
-        # EoSensorTower is deliberately absent in this copy, regardless of cache/network.
+        # EoSensorTower and EoVehicleImu are deliberately absent in this copy, regardless of cache/network.
         output = self.root / 'must_not_exist'
         argv = ['run_example', 'single_drone', '--output', str(output)]
         original_inspect = assets.inspect_world_assets
@@ -201,6 +201,8 @@ class WorldAssetsTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
             self.assertIn('World assets unavailable before launch', diagnostic.getvalue())
             self.assertIn('EoSensorTower.proto', diagnostic.getvalue())
+            self.assertIn('EoVehicleImu.proto', diagnostic.getvalue())
+            self.assertIn('the vehicle IMU cannot load', diagnostic.getvalue())
             start.assert_not_called()
         self.assertFalse(output.exists())
 
