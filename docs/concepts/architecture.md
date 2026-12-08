@@ -2,8 +2,9 @@
 
 Shared Python code lives in `src/`. Webots starts the small entry points under
 `controllers/`, which load the checkout's editable `.venv`, set the project path
-and start `eo_runtime.controllers.{tower,scene}` (`network` is the tower's base
-class, not a standalone controller). You do not need to set
+and start `eo_runtime.controllers.{tower,scene}` (`network` is the tower's
+vehicle-level base class and `tower_runtime` one tower's runtime; neither is a
+standalone controller). You do not need to set
 PYTHONPATH. Keeping the implementation under eo_runtime also avoids name clashes
 with Webots controller files. Existing `eo_*` imports, codec module strings and
 Webots controller names and arguments still work.

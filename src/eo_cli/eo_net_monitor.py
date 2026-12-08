@@ -20,6 +20,7 @@ PROJECT_ROOT = project_root()
 import yaml  # noqa: E402
 
 from eo_network import wire  # noqa: E402
+from eo_network.config import telemetry_entries  # noqa: E402
 from eo_network.rtp_clock import RTP_TIMESTAMP_MODULUS, RtpClock  # noqa: E402
 
 NS_PER_S = 1_000_000_000
@@ -126,7 +127,7 @@ class StreamStats:
 
 def geometry_period_s() -> float:
     document = yaml.safe_load((PROJECT_ROOT / "config" / "network.yaml").read_text(encoding="utf-8"))
-    entry = document["network"]["outbound"]["telemetry"].get("sensor_geometry", {})
+    entry = telemetry_entries(document["network"]).get("sensor_geometry", {})
     return float(entry.get("period_s", 1.0))
 
 
@@ -135,7 +136,7 @@ def load_endpoints() -> tuple[dict[str, tuple[str, int]], RtpClock]:
     network = document["network"]
     host = network["outbound"]["host"]
     endpoints: dict[str, tuple[str, int]] = {}
-    for stream, entry in network["outbound"]["telemetry"].items():
+    for stream, entry in telemetry_entries(network).items():
         # scene_truth is the oracle tracker's debug stream: leave its port to it.
         if entry.get("enabled", True) and stream != "scene_truth":
             endpoints[stream] = (host, entry["port"])

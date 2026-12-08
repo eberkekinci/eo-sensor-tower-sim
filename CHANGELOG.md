@@ -6,6 +6,22 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- **Breaking (config):** `network.outbound.telemetry` in `config/network.yaml` is
+  split into `vehicle:` (`vehicle_imu`, `sensor_geometry`, `scene_truth` and any
+  custom protocol's extra channels) and `tower:` (`payload_imu`, `lrf_range`,
+  `pan_tilt_state`, `gimbal_state`), and `network.port_block_step: 1000` is new.
+  The tower controller now runs one runtime per configured tower. Tower k (its
+  `port_block`) uses each per-tower port, the tracker input and the OP1 port plus
+  k × `port_block_step`. Block 0 keeps every shipped port. Cameras keep their
+  ports wherever they are mounted, and any port collision is refused. A tower now
+  streams only the cameras it carries (`towers.<tower>.cameras`). A gimbal-state
+  FOV slot whose camera is not on the tower reports NaN. FOV requests, EOM2
+  measurements and OP1 zoom naming a camera that is not on the tower are refused
+  and counted. A catalog camera must be named `cam<id>`. Clients that read
+  `network.yaml` directly use `eo_network.config.telemetry_entries`. With the
+  shipped layout, the wire, the results and the traces are unchanged (a live run
+  reproduces the previous traces bit for bit).
+
 - **Breaking (worlds):** the vehicle IMU leaves `EoSensorTower` and becomes its
   own `protos/EoVehicleImu.proto` node. Add
   `DEF EO_VEHICLE_IMU EoVehicleImu { }` to the vehicle's `extensionSlot`, before

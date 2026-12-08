@@ -141,7 +141,14 @@ into the tower type. The launcher writes every type-owned physical value
 (sizes, masses, inertias, damping, motor torque and velocity) and every mount
 into each tower of the run's world, so a world sets only per-world choices such
 as pan stops and camera anti-aliasing. A camera slot the tower does not carry is
-not built (`cam<n>Present FALSE`).
+not built (`cam<n>Present FALSE`). A catalog camera is named `cam<id>`; it keeps
+its id, SSRC and ports on whichever tower carries it, and a camera on no tower
+has no stream.
+
+At run time each tower has its own devices, safety layer, operator and track
+controller, tracker input and OP1 port; the vehicle IMU, sensor geometry and the
+step loop are one per vehicle (port table in the
+[protocol reference](protocols.md)).
 
 ## Key-by-key audit
 
@@ -162,7 +169,7 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `towers.tower_a.mount.translation_m` | array; `[0.0,0.0,0.28]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `towers.tower_a.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | axis-angle [unit axis,radians]; finite, checked at preflight | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `towers.tower_a.cameras` | array; `["cam1","cam2","cam3"]` | one to three catalog camera names; a camera on at most one tower; three cameras per layout at most | LAY | camera slots present in the tower's EoSensorTower |
-| `towers.tower_a.port_block` | number; `0` | integer ≥0, unique; the first tower uses 0 (shipped ports, unprefixed names) | LAY | — |
+| `towers.tower_a.port_block` | number; `0` | integer ≥0, unique; the first tower uses 0 (shipped ports, unprefixed names); block k adds k × `network.port_block_step` to the tower's telemetry, tracker and OP1 ports | LAY | — |
 | `towers.tower_a.overrides` | object; `{}` | deep-merged over the type; only keys the type has; lists replace; `camera_mounts.<camera>` overrides a carried camera's mount | LAY | as the overridden key |
 | `tower_types.standard.structure.tower_base.size_m` | array; `[0.25,0.2,0.04]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `tower_types.standard.structure.tower_base.mass_kg` | number; `4.0` | kg; unchecked; positive dynamic mass | D | see mechanical mirror table below; base/mast mass has no node |
@@ -242,7 +249,7 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
-| `network.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.backend` | string; `"udp_rtp"` | string udp_rtp required for all-three-video; pure_python has no video | N | — |
 | `network.protocol` | string; `"eot1"` | nonempty alias or installed module:Class; fallback eot1 if omitted | N | — |
 | `network.command_protocol` | string; `"eot1"` | nonempty alias or installed module:Class; fallback eot1 if omitted | N | — |
@@ -260,39 +267,40 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `network.rtp.ssrc.cam1` | number; `235212801` | integer uint32, distinct per camera | N | — |
 | `network.rtp.ssrc.cam2` | number; `235212802` | integer uint32, distinct per camera | N | — |
 | `network.rtp.ssrc.cam3` | number; `235212803` | integer uint32, distinct per camera | N | — |
+| `network.port_block_step` | number; `1000` | integer >0; tower k (its `port_block`) uses each per-tower port (tower telemetry, tracker command channel, OP1) plus k × this step; camera ports never shift; every resulting port must be distinct and ≤65535 | N | — |
 | `network.outbound.host` | string; `"127.0.0.1"` | IPv4 address/host string accepted by backend; port preflight uses AF_INET | N | — |
-| `network.outbound.video.cam1.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video.cam1.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video.cam1.port` | number; `5600` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.video.cam1.source_format` | string; `"bgra8_color"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
-| `network.outbound.video.cam2.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video.cam2.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video.cam2.port` | number; `5602` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.video.cam2.source_format` | string; `"bgra8_mono"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
-| `network.outbound.video.cam3.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video.cam3.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video.cam3.port` | number; `5604` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.video.cam3.source_format` | string; `"bgra8_mono"` | string bgra8_color / bgra8_mono intended; raw path treats any value except bgra8_mono as color; gray8 follows actual converted sample format | N | worker conversion, not camera field |
-| `network.outbound.video_metadata.cam1.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video_metadata.cam1.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video_metadata.cam1.port` | number; `5601` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video_metadata.cam2.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video_metadata.cam2.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video_metadata.cam2.port` | number; `5603` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.video_metadata.cam3.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.video_metadata.cam3.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video_metadata.cam3.port` | number; `5605` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.telemetry.payload_imu.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.telemetry.payload_imu.port` | number; `5710` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.telemetry.vehicle_imu.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.telemetry.vehicle_imu.port` | number; `5711` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.telemetry.lrf_range.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.telemetry.lrf_range.port` | number; `5712` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.telemetry.pan_tilt_state.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.telemetry.pan_tilt_state.port` | number; `5713` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.telemetry.gimbal_state.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.telemetry.gimbal_state.port` | number; `5714` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.telemetry.sensor_geometry.enabled` | boolean; `true` | boolean; network and all video must be true; metadata/telemetry may be false (clients then draw no laser mark) | N | — |
-| `network.outbound.telemetry.sensor_geometry.port` | number; `5715` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
-| `network.outbound.telemetry.sensor_geometry.period_s` | number; `1.0` | simulation seconds 0.1..60, a whole number of physics steps; static tree repeated for late clients | N | — |
-| `network.outbound.telemetry.scene_truth.enabled` | boolean; `false` | must stay false: `run_example.py --truth-stream` is the debug truth stream's only switch, and preflight refuses `true` without it | N | — |
-| `network.outbound.telemetry.scene_truth.port` | number; `5716` | integer UDP 1024..65535, distinct from every other endpoint; the scene Supervisor sends to it and the oracle tracker binds it ([scene truth](protocols.md#scene-truth-debug-only)); optional, needed only for `--truth-stream` | N | — |
+| `network.outbound.telemetry.vehicle.vehicle_imu.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.telemetry.vehicle.vehicle_imu.port` | number; `5711` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.telemetry.vehicle.sensor_geometry.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false (clients then draw no laser mark) | N | — |
+| `network.outbound.telemetry.vehicle.sensor_geometry.port` | number; `5715` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.telemetry.vehicle.sensor_geometry.period_s` | number; `1.0` | simulation seconds 0.1..60, a whole number of physics steps; static tree repeated for late clients | N | — |
+| `network.outbound.telemetry.vehicle.scene_truth.enabled` | boolean; `false` | must stay false: `run_example.py --truth-stream` is the debug truth stream's only switch, and preflight refuses `true` without it | N | — |
+| `network.outbound.telemetry.vehicle.scene_truth.port` | number; `5716` | integer UDP 1024..65535, distinct from every other endpoint; the scene Supervisor sends to it and the oracle tracker binds it ([scene truth](protocols.md#scene-truth-debug-only)); optional, needed only for `--truth-stream` | N | — |
+| `network.outbound.telemetry.tower.payload_imu.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.telemetry.tower.payload_imu.port` | number; `5710` | integer UDP 1024..65535, all outbound streams distinct; port block 0's port, tower k adds k × `network.port_block_step`; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.telemetry.tower.lrf_range.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.telemetry.tower.lrf_range.port` | number; `5712` | integer UDP 1024..65535, all outbound streams distinct; port block 0's port, tower k adds k × `network.port_block_step`; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.telemetry.tower.pan_tilt_state.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.telemetry.tower.pan_tilt_state.port` | number; `5713` | integer UDP 1024..65535, all outbound streams distinct; port block 0's port, tower k adds k × `network.port_block_step`; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.telemetry.tower.gimbal_state.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
+| `network.outbound.telemetry.tower.gimbal_state.port` | number; `5714` | integer UDP 1024..65535, all outbound streams distinct; port block 0's port, tower k adds k × `network.port_block_step`; coordinate inbound/OP1/clients | N | — |
 | `network.inbound.command_channel.bind_host` | string; `"127.0.0.1"` | IPv4 address/host string accepted by backend; port preflight uses AF_INET | N | — |
-| `network.inbound.command_channel.port` | number; `5820` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.inbound.command_channel.port` | number; `5820` | integer UDP 1024..65535, distinct from every outbound and OP1 port; port block 0's port, tower k adds k × `network.port_block_step`; coordinate clients | N | — |
 | `network.inbound.command_channel.receive_timeout_ms` | number; `100` | positive integer; entries / milliseconds / bytes by suffix; diagnostic capacity only int-coerced | N | — |
 | `network.inbound.command_channel.max_datagram_bytes` | number; `1024` | positive integer; entries / milliseconds / bytes by suffix; diagnostic capacity only int-coerced | N | — |
 | `network.inbound.command_channel.queue_capacity` | number; `64` | positive integer; entries / milliseconds / bytes by suffix; diagnostic capacity only int-coerced | N | — |
@@ -309,7 +317,7 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `continuous_pan` | boolean; `true` | boolean; true requires both world pan stops=0; false requires ±3.141592 | OP | panMinStopRad / panMaxStopRad |
 | `automatic_tracker_authority` | boolean; `true` | boolean; affects measurements only | OP | — |
 | `bind_host` | string; `"127.0.0.1"` | string 127.0.0.1 only | OP | — |
-| `port` | number; `5800` | integer 1..65535; separate from tracker input | OP | — |
+| `port` | number; `5800` | integer 1..65535; separate from tracker input and every outbound port; port block 0's port, tower k adds k × `network.port_block_step` (config/network.yaml) | OP | — |
 | `queue_capacity` | number; `32` | integer 1..256 messages | OP | — |
 | `max_datagram_bytes` | number; `256` | integer bytes 64..4096 | OP | — |
 | `receive_timeout_s` | number; `0.02` | seconds; finite >0; receive_timeout < heartbeat period < command_timeout < status_timeout where applicable | OP | — |
@@ -513,7 +521,7 @@ having both is an error.
 
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
-| `cameras.cam1.id` | number; `1` | integer 1–3, unique; the camera's wire ID wherever it is mounted | LAY | — |
+| `cameras.cam1.id` | number; `1` | integer 1–3, unique; the camera's wire ID wherever it is mounted; camera `cam<id>` must have id `<id>` | LAY | — |
 | `cameras.cam1.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam1.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam1.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
@@ -526,7 +534,7 @@ having both is an error.
 | `cameras.cam1.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam1.mount.translation_m` | array; `[0.105,0.0,0.03]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam1.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
-| `cameras.cam2.id` | number; `2` | integer 1–3, unique; the camera's wire ID wherever it is mounted | LAY | — |
+| `cameras.cam2.id` | number; `2` | integer 1–3, unique; the camera's wire ID wherever it is mounted; camera `cam<id>` must have id `<id>` | LAY | — |
 | `cameras.cam2.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam2.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam2.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
@@ -539,7 +547,7 @@ having both is an error.
 | `cameras.cam2.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam2.mount.translation_m` | array; `[0.105,0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam2.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
-| `cameras.cam3.id` | number; `3` | integer 1–3, unique; the camera's wire ID wherever it is mounted | LAY | — |
+| `cameras.cam3.id` | number; `3` | integer 1–3, unique; the camera's wire ID wherever it is mounted; camera `cam<id>` must have id `<id>` | LAY | — |
 | `cameras.cam3.node_type` | string; `"Camera"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam3.frame` | string; `"sensor_head"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
 | `cameras.cam3.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |

@@ -220,6 +220,12 @@ def resolve_fov(command: FovCommand,
             f"fov command camera_id {command.camera_id!r} names no camera; legal ids are "
             f"1..{len(dt.CAMERA_NAMES)} for {list(dt.CAMERA_NAMES)}.",
         )
+    if name not in cameras:
+        return CommandRejected(
+            RejectReason.UNKNOWN_CAMERA,
+            f"fov command camera_id {command.camera_id} ({name}) is not on this tower; it carries "
+            f"{list(cameras)}.",
+        )
     camera = cameras[name]
     if not camera.fov_commandable:
         return CommandRejected(

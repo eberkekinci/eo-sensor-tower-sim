@@ -64,6 +64,9 @@ ADDED_TOWER_FIELDS = {
     "tiltMotorMaxTorqueNm": "20.0", "tiltMotorMaxVelocityRadS": "1.5708",
     "devicePrefix": '""',
 }
+#: Approved (owner, 2026-12-08, session 04): the network configuration gains the port
+#: offset between tower port blocks. Block 0 keeps every recorded port.
+ADDED_NETWORK_FIELDS = {"port_block_step": 1000}
 MOVED_TO_VEHICLE_IMU = {"vehicleImuMountTranslation": "translation", "vehicleImuMountRotation": "rotation"}
 
 
@@ -120,6 +123,7 @@ def expected(recorded):
     """The recorded golden, after the approved renames."""
     want = renamed(recorded)
     templated_tower(want)
+    want["network"].update(ADDED_NETWORK_FIELDS)
     for device in want["device_table"]["devices"]:
         moved = DEVICE_CONFIG_MOVES.get((device["config_path"], device["config_file"]))
         if moved:

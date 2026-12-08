@@ -18,6 +18,7 @@ import yaml
 
 from client_common import ROOT, UdpInputs, OperatorPeer, wire
 from eo_operator.protocol import OperatorRequest, encode as encode_op
+from eo_network.config import telemetry_entries
 from eo_tracking.config import load_tracking_config
 from eo_tracking.measurement import encode as encode_measurement
 from eo_tracking.producer import MeasurementProducer
@@ -92,7 +93,7 @@ def main():
     t = 0.
     error = None
     try:
-        points = {"gimbal_state": (net["outbound"]["host"], net["outbound"]["telemetry"]["gimbal_state"]["port"])}
+        points = {"gimbal_state": (net["outbound"]["host"], telemetry_entries(net)["gimbal_state"]["port"])}
         points.update({str(i): (net["outbound"]["host"], net["outbound"]["video_metadata"][name]["port"]) for i, name in enumerate(("cam1", "cam2", "cam3"), 1)})
         inputs = UdpInputs(points)
         print("READY: start the matching rig now; synthetic input, no target tracking", flush=True)

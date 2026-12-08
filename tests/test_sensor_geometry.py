@@ -407,11 +407,11 @@ class SenderAndConfigTests(unittest.TestCase):
         config = load_network_config(ROOT, load_acquisition_config(ROOT).cameras)
         self.assertEqual((config.telemetry["sensor_geometry"].port, config.sensor_geometry_period_s), (5715, 1.0))
         with self.assertRaisesRegex(NetworkConfigError, "sensor_geometry"):
-            self.network(lambda d: d["network"]["outbound"]["telemetry"].pop("sensor_geometry"))
+            self.network(lambda d: d["network"]["outbound"]["telemetry"]["vehicle"].pop("sensor_geometry"))
         for bad in (0.0, 61.0, "1", True):
             with self.subTest(period=bad):
                 with self.assertRaisesRegex(NetworkConfigError, "period_s"):
-                    self.network(lambda d: d["network"]["outbound"]["telemetry"]["sensor_geometry"].__setitem__("period_s", bad))
+                    self.network(lambda d: d["network"]["outbound"]["telemetry"]["vehicle"]["sensor_geometry"].__setitem__("period_s", bad))
 
 
 if __name__ == "__main__":

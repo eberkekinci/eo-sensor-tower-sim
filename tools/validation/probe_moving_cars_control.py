@@ -39,6 +39,7 @@ ROOT = project_root()
 import yaml  # noqa: E402
 
 from eo_network import wire  # noqa: E402
+from eo_network.config import telemetry_entries  # noqa: E402
 from eo_network.command_source import encode_command_datagram  # noqa: E402
 from eo_network.protocols.eot1 import SAFETY_STATE_CODES  # noqa: E402
 from eo_operator.protocol import OperatorRequest, decode_status, encode  # noqa: E402
@@ -59,7 +60,7 @@ def endpoints() -> dict[str, tuple[str, int]]:
     host = net["outbound"]["host"]
     channel = net["inbound"]["command_channel"]
     return {
-        "gimbal_state": (host, net["outbound"]["telemetry"]["gimbal_state"]["port"]),
+        "gimbal_state": (host, telemetry_entries(net)["gimbal_state"]["port"]),
         "cam1_metadata": (host, net["outbound"]["video_metadata"]["cam1"]["port"]),
         "tracker": (channel["bind_host"], channel["port"]),
         "operator": (operator["bind_host"], operator["port"]),

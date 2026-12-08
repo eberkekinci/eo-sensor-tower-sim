@@ -91,6 +91,10 @@ class VehicleLayout:
         """Every camera on some tower, in tower order, then each tower's order."""
         return tuple(name for tower in self.towers for name in tower.cameras)
 
+    def tower_cameras(self, tower: TowerSpec) -> tuple[str, ...]:
+        """The cameras `tower` carries, in camera-id order."""
+        return tuple(sorted(tower.cameras, key=lambda name: self.cameras[name].camera_id))
+
     def legacy_documents(self, tower: TowerSpec | None = None) -> tuple[dict, dict]:
         """`(sensors, gimbal)` documents in the pre-layout shapes, for one tower.
 
@@ -101,9 +105,7 @@ class VehicleLayout:
         resolved = copy.deepcopy(dict(tower.resolved))
         sensors = resolved["sensors"]
         cameras = {}
-        for name in self.cameras:
-            if name not in tower.cameras:
-                continue
+        for name in self.tower_cameras(tower):
             section = {key: copy.deepcopy(value) for key, value in self.cameras[name].section.items()
                        if key != "id"}
             if name in tower.camera_mounts:
@@ -203,6 +205,9 @@ def _catalog(sensors: Mapping[str, Any]) -> dict[str, CameraSpec]:
             raise _fail(SENSORS_FILE, f"{path}.id", f"must be one of {list(CAMERA_IDS)}, got {camera_id!r}.")
         if camera_id in used:
             raise _fail(SENSORS_FILE, f"{path}.id", f"{camera_id} is already camera {used[camera_id]!r}'s id.")
+        if name != f"cam{camera_id}":
+            raise _fail(SENSORS_FILE, path, f"must be named 'cam{camera_id}' (camera id {camera_id}): the "
+                        f"device, stream and wire camera id are tied to the name.")
         if section.get("fov_commandable") is True and camera_id not in COMMANDABLE_CAMERA_IDS:
             raise _fail(SENSORS_FILE, f"{path}.fov_commandable",
                         f"may be true only for cameras {list(COMMANDABLE_CAMERA_IDS)} (gimbal state "

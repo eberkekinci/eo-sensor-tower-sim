@@ -9,6 +9,7 @@ import threading
 import time
 import unittest
 from dataclasses import dataclass
+from types import SimpleNamespace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,7 +47,8 @@ from eo_network.command_source import (  # noqa: E402
     NetworkCommandSource,
     encode_command_datagram,
 )
-from eo_network.config import NetworkConfigError, build_network_config  # noqa: E402
+from eo_network.config import (  # noqa: E402
+    NetworkConfigError, build_network_config, port_table, telemetry_entries)
 from eo_runtime.host import bridge_library_filename, default_bridge_library_path  # noqa: E402
 from eo_network.rtp_clock import (  # noqa: E402
     RTP_TIMESTAMP_MODULUS,
@@ -281,7 +283,7 @@ class NetworkConfigTests(unittest.TestCase):
 
     def test_non_video_streams_can_be_disabled_without_losing_their_endpoint(self) -> None:
         document = load_document()
-        document["network"]["outbound"]["telemetry"]["lrf_range"]["enabled"] = False
+        document["network"]["outbound"]["telemetry"]["tower"]["lrf_range"]["enabled"] = False
         document["network"]["outbound"]["video_metadata"]["cam3"]["enabled"] = False
         config = build_network_config(document)
         self.assertIn("lrf_range", config.telemetry)
@@ -290,7 +292,7 @@ class NetworkConfigTests(unittest.TestCase):
 
     def test_stream_enabled_must_be_boolean(self) -> None:
         document = load_document()
-        document["network"]["outbound"]["telemetry"]["lrf_range"]["enabled"] = "yes"
+        document["network"]["outbound"]["telemetry"]["tower"]["lrf_range"]["enabled"] = "yes"
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
         self.assertIn("enabled", str(raised.exception))
@@ -300,7 +302,7 @@ class NetworkConfigTests(unittest.TestCase):
         document["network"]["outbound"]["video"]["cam1"]["enabled"] = False
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
-        self.assertIn("All three cameras", str(raised.exception))
+        self.assertIn("Every carried camera streams", str(raised.exception))
 
     def test_every_stream_has_a_distinct_port(self) -> None:
         config = build_network_config(load_document())
@@ -327,9 +329,73 @@ class NetworkConfigTests(unittest.TestCase):
 
     def test_a_missing_telemetry_stream_is_refused(self) -> None:
         document = load_document()
-        del document["network"]["outbound"]["telemetry"]["gimbal_state"]
-        with self.assertRaises(NetworkConfigError):
+        del document["network"]["outbound"]["telemetry"]["tower"]["gimbal_state"]
+        with self.assertRaisesRegex(NetworkConfigError, "telemetry.tower.gimbal_state"):
             build_network_config(document)
+
+    def test_telemetry_streams_belong_to_their_section(self) -> None:
+        document = load_document()
+        telemetry = document["network"]["outbound"]["telemetry"]
+        telemetry["tower"]["vehicle_imu"] = telemetry["vehicle"].pop("vehicle_imu")
+        with self.assertRaisesRegex(NetworkConfigError, "tower.vehicle_imu: not a tower stream"):
+            build_network_config(document)
+        document = load_document()
+        telemetry = document["network"]["outbound"]["telemetry"]
+        telemetry["vehicle"]["payload_imu"] = telemetry["tower"].pop("payload_imu")
+        with self.assertRaisesRegex(NetworkConfigError, "vehicle.payload_imu: not a vehicle stream"):
+            build_network_config(document)
+        document = load_document()          # a custom protocol's extra channel is a vehicle entry
+        document["network"]["outbound"]["telemetry"]["vehicle"]["my_channel"] = {"port": 5790}
+        self.assertEqual(list(build_network_config(document).telemetry)[-1], "my_channel")
+        document = load_document()
+        document["network"]["outbound"]["telemetry"]["payload_imu"] = {"port": 5710}
+        with self.assertRaisesRegex(NetworkConfigError, "exactly the sections"):
+            build_network_config(document)
+
+    def test_telemetry_keeps_the_canonical_order(self) -> None:
+        config = build_network_config(load_document())
+        self.assertEqual(list(config.telemetry), [
+            "payload_imu", "vehicle_imu", "lrf_range", "pan_tilt_state", "gimbal_state",
+            "sensor_geometry", "scene_truth"])
+        self.assertEqual(list(telemetry_entries(load_document()["network"])), list(config.telemetry))
+
+    def test_only_carried_cameras_stream(self) -> None:
+        cameras = {name: SimpleNamespace(width_px=640, height_px=512, sampling_period_ms=40)
+                   for name in ("cam1", "cam3")}
+        config = build_network_config(load_document(), cameras)
+        self.assertEqual({name: s.camera_id for name, s in config.video.items()}, {"cam1": 1, "cam3": 3})
+        document = load_document()
+        document["network"]["outbound"]["video"]["cam2"]["enabled"] = False  # not carried
+        self.assertEqual(list(build_network_config(document, cameras).video), ["cam1", "cam3"])
+
+    def test_port_block_zero_keeps_todays_ports(self) -> None:
+        config = build_network_config(load_document())
+        (ports,) = port_table(config, (0,), 5800).values()
+        self.assertEqual({name: e.port for name, e in ports.telemetry.items()},
+                         {"payload_imu": 5710, "lrf_range": 5712, "pan_tilt_state": 5713,
+                          "gimbal_state": 5714})
+        self.assertEqual((ports.command_port, ports.operator_port), (5820, 5800))
+
+    def test_later_port_blocks_shift_only_tower_ports(self) -> None:
+        config = build_network_config(load_document())
+        table = port_table(config, (0, 1), 5800)
+        self.assertEqual(table[1].telemetry["gimbal_state"].port, 6714)
+        self.assertEqual((table[1].command_port, table[1].operator_port), (6820, 6800))
+        self.assertEqual(config.video["cam1"].endpoint.port, 5600)  # cameras never shift
+
+    def test_port_collisions_across_blocks_are_refused(self) -> None:
+        document = load_document()
+        document["network"]["port_block_step"] = 5           # block 1 payload_imu = 5715 = geometry
+        config = build_network_config(document)
+        with self.assertRaisesRegex(NetworkConfigError, "port 5715 is assigned to both"):
+            port_table(config, (0, 1), 5800)
+        config = build_network_config(load_document())
+        with self.assertRaisesRegex(NetworkConfigError, "port 5600 is assigned to both"):
+            port_table(config, (0,), 5600)                   # OP1 on a video port
+        with self.assertRaisesRegex(NetworkConfigError, "port 5820 is assigned to both"):
+            port_table(config, (0,), 5820)                   # OP1 on the tracker channel
+        with self.assertRaisesRegex(NetworkConfigError, "outside the usable range"):
+            port_table(config, (0, 60), 5800)
 
     def test_static_payload_type_must_be_refused(self) -> None:
         document = load_document()

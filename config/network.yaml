@@ -29,6 +29,12 @@ network:
       cam2: 0x0E051002
       cam3: 0x0E051003
 
+  # Tower k (its port_block in config/towers.yaml) uses each per-tower port plus
+  # k * port_block_step: the tower telemetry above, the tracker command channel
+  # below and the OP1 port in config/operator.json. Block 0 keeps these ports.
+  # Camera ports never shift: a camera keeps its ports on whichever tower carries it.
+  port_block_step: 1000
+
   outbound:
     host: "127.0.0.1"                 # loopback default; set to the tracker host
     video:
@@ -40,15 +46,17 @@ network:
       cam2: { enabled: true, port: 5603 }
       cam3: { enabled: true, port: 5605 }
     telemetry:
-      payload_imu:    { enabled: true, port: 5710 }
-      vehicle_imu:    { enabled: true, port: 5711 }
-      lrf_range:      { enabled: true, port: 5712 }
-      pan_tilt_state: { enabled: true, port: 5713 }
-      gimbal_state:   { enabled: true, port: 5714 }
-      sensor_geometry: { enabled: true, port: 5715, period_s: 1.0 }  # static frame tree, repeated for late clients
-      # Debug only: scene truth for the oracle tracker, sent by the scene Supervisor
-      # (never the tower). Turned on per run by run_example.py --truth-stream; keep false.
-      scene_truth:    { enabled: false, port: 5716 }
+      vehicle:                        # one per vehicle, shared by every tower
+        vehicle_imu:    { enabled: true, port: 5711 }
+        sensor_geometry: { enabled: true, port: 5715, period_s: 1.0 }  # static frame tree (every tower), repeated for late clients
+        # Debug only: scene truth for the oracle tracker, sent by the scene Supervisor
+        # (never the tower). Turned on per run by run_example.py --truth-stream; keep false.
+        scene_truth:    { enabled: false, port: 5716 }
+      tower:                          # one set per tower; these are port block 0's ports
+        payload_imu:    { enabled: true, port: 5710 }
+        lrf_range:      { enabled: true, port: 5712 }
+        pan_tilt_state: { enabled: true, port: 5713 }
+        gimbal_state:   { enabled: true, port: 5714 }
 
   inbound:
     command_channel:

@@ -1,7 +1,9 @@
-'''EO integration controller base: every stream on the network, commands off it.
+'''EO integration controller base: the vehicle level of every run.
 
 Not a standalone controller. TowerController (eo_tower_controller) subclasses it
-and replaces tracker-command handling, so trackers never command motor rates.
+and builds one `TowerRuntime` per tower (`_make_tower`); this class owns what the
+vehicle has once: timing, the step loop, pipeline and emitter, wheels, the
+vehicle IMU, sensor geometry and the run-level logs.
 '''
 
 from __future__ import annotations
@@ -20,8 +22,7 @@ from eo_runtime.paths import project_root
 PROJECT_ROOT: Final = project_root()
 
 from eo_acquisition import device_table as dt  # noqa: E402
-from eo_acquisition.adapters import AdapterError, CameraFovAdapter, MotorRateAdapter  # noqa: E402
-from eo_acquisition.config_loader import ConfigError, load_acquisition_config  # noqa: E402
+from eo_acquisition.config_loader import ConfigError, load_acquisition_config, load_layout  # noqa: E402
 from eo_acquisition.timing_profiles import (  # noqa: E402
     TimingProfileError,
     load_timing_profile,
@@ -29,17 +30,15 @@ from eo_acquisition.timing_profiles import (  # noqa: E402
 )
 from eo_acquisition.diagnostics import EVENT_STARTUP  # noqa: E402
 from eo_acquisition.discovery import DeviceError, discover_devices  # noqa: E402
-from eo_acquisition.producers import build_native_producers  # noqa: E402
-from eo_gimbal_control.commands import kind_of  # noqa: E402
+from eo_acquisition.producers import AcquisitionSet, build_native_producers  # noqa: E402
 from eo_gimbal_control.config import load_control_config  # noqa: E402
-from eo_gimbal_control.safety import GimbalCommandController  # noqa: E402
 from eo_network import (  # noqa: E402
-    NetworkCommandSource,
     NetworkConfigError,
     build_network_outputs,
     load_network_config,
     verify_enum_coverage,
 )
+from eo_network.config import port_table  # noqa: E402
 from eo_network.backends import BackendError, build_backend  # noqa: E402
 from eo_network.senders import SENSOR_GEOMETRY_STREAM, SensorGeometrySample  # noqa: E402
 from eo_runtime.geometry import load_tower_geometry  # noqa: E402
@@ -73,15 +72,8 @@ def _results_dir() -> Path:
 
 RESULTS_DIR: Final = _results_dir()
 DEFAULT_DURATION_S: Final = 60.0
-GIMBAL_STATE_STREAM: Final = "gimbal_state"
 WHEEL_NAMES: Final = (
     "front left wheel", "front right wheel", "back left wheel", "back right wheel",
-)
-#: Sensor streams produced by `eo_acquisition`. `gimbal_state` is produced by the
-
-SENSOR_STREAMS: Final = (
-    dt.STREAM_CAM1, dt.STREAM_CAM2, dt.STREAM_CAM3,
-    dt.STREAM_PAYLOAD_IMU, dt.STREAM_VEHICLE_IMU, dt.STREAM_PAN_TILT, dt.STREAM_LRF,
 )
 STEP_FIELDS: Final = (
     "sim_time_s", "controller_work_ms", "wall_interval_ms",
@@ -114,20 +106,32 @@ class SensorNetworkController(Robot):
         super().__init__()
         self.time_step_ms = int(self.getBasicTimeStep())
         self.duration_s = _duration_from_env_or_world(self)
-        self.drive = os.environ.get("EO_NETWORK_DRIVE", "0").strip() == "1"
 
         # -- configuration, all validated before a socket is opened ----------
         try:
             selected_profile = timing_profile_name_from_argv(sys.argv[1:])
             self.timing_profile = load_timing_profile(PROJECT_ROOT, selected_profile)
-            self.acquisition = load_acquisition_config(PROJECT_ROOT, self.timing_profile.name)
+            self.layout = load_layout(PROJECT_ROOT)
+            # One acquisition and policy configuration per tower; the first tower's
+            # also answers vehicle-wide questions (step, vehicle IMU, timing grid).
+            self.tower_acquisitions = {
+                spec.name: load_acquisition_config(PROJECT_ROOT, self.timing_profile.name, spec.name)
+                for spec in self.layout.towers}
+            self.acquisition = self.tower_acquisitions[self.layout.towers[0].name]
             self.pipeline_config = load_pipeline_config(PROJECT_ROOT)
             self.emitter_config = load_emitter_config(
                 PROJECT_ROOT, self.time_step_ms * 1_000_000,
                 latency_steps=self.timing_profile.emitter_latency_steps,
                 min_spacing_ms=self.timing_profile.emitter_min_spacing_ms)
-            self.control = load_control_config(PROJECT_ROOT, self.acquisition)
-            self.network = load_network_config(PROJECT_ROOT, self.acquisition.cameras)
+            self.tower_controls = {
+                name: load_control_config(PROJECT_ROOT, acquisition, name)
+                for name, acquisition in self.tower_acquisitions.items()}
+            self.cameras = {name: camera for acquisition in self.tower_acquisitions.values()
+                            for name, camera in acquisition.cameras.items()}
+            self.network = load_network_config(PROJECT_ROOT, self.cameras)
+            # operator_base_port: port block 0's OP1 port, set by the subclass first.
+            self.ports = port_table(self.network, tuple(spec.port_block for spec in self.layout.towers),
+                                    self.operator_base_port)
             # The tower structure the launcher wrote into the world, from the same files.
             self.geometry = load_tower_geometry(PROJECT_ROOT)
         except (ConfigError, TimingProfileError, NetworkConfigError, EmitterConfigError, ValueError) as error:
@@ -154,15 +158,14 @@ class SensorNetworkController(Robot):
         steps = self.network.sensor_geometry_period_s * 1000.0 / self.time_step_ms
         if abs(steps - round(steps)) > 1e-9:
             raise RuntimeError(
-                "network.outbound.telemetry.sensor_geometry.period_s must be a whole number "
+                "network.outbound.telemetry.vehicle.sensor_geometry.period_s must be a whole number "
                 f"of {self.time_step_ms} ms simulation steps.")
         self.geometry_period_steps = round(steps)
         # The RTP clock must divide the timing grid exactly or timestamps drift
         # sub-tick over a long run. Checked here, at startup, not assumed.
         self.network.clock.assert_exact_grid(self.time_step_ms, "simulation step")
-        for name in dt.CAMERA_NAMES:
-            self.network.clock.assert_exact_grid(
-                self.acquisition.cameras[name].sampling_period_ms, f"{name} sampling period")
+        for name, camera in self.cameras.items():
+            self.network.clock.assert_exact_grid(camera.sampling_period_ms, f"{name} sampling period")
 
         verify_enum_coverage()
 
@@ -188,21 +191,34 @@ class SensorNetworkController(Robot):
             f"command protocol {command_name!r}: "
             f"{describe_protocol(self.command_protocol)}")
 
+        # Vehicle devices first, then each tower's slice of the device table.
         try:
-            self.registry = discover_devices(self, self.acquisition, self.diagnostics)
+            self.vehicle_registry = discover_devices(
+                self, self.acquisition, self.diagnostics, entries=dt.VEHICLE_DEVICES)
+            self.registries = {
+                spec.name: discover_devices(
+                    self, self.tower_acquisitions[spec.name], self.diagnostics,
+                    entries=dt.tower_devices(self.tower_acquisitions[spec.name].cameras,
+                                             spec.device_prefix),
+                    prefix=spec.device_prefix)
+                for spec in self.layout.towers}
         except DeviceError as error:
             raise RuntimeError(f"EO device discovery failed: {error}") from error
 
-        self.producers = build_raw_acquisition(
-            self.registry, self.acquisition, self.diagnostics,
-            build_native_producers(self.registry, self.acquisition, self.diagnostics))
-        self.rate_adapter = MotorRateAdapter(
-            self.registry.get(dt.PAN_MOTOR), self.registry.get(dt.TILT_MOTOR),
-            self.acquisition, self.diagnostics)
-        self.fov_adapter = CameraFovAdapter(
-            {name: self.registry.camera(name) for name in dt.CAMERA_NAMES},
-            self.acquisition, self.diagnostics)
-        self.gimbal = GimbalCommandController(self.control, self.acquisition, self.diagnostics)
+        # One acquisition set polled once per step: the vehicle IMU, then each tower's streams.
+        producers = list(build_native_producers(
+            self.vehicle_registry, self.acquisition, self.diagnostics).producers)
+        for spec in self.layout.towers:
+            registry, acquisition = self.registries[spec.name], self.tower_acquisitions[spec.name]
+            producers += build_raw_acquisition(
+                registry, acquisition, self.diagnostics,
+                build_native_producers(registry, acquisition, self.diagnostics)).producers
+        self.producers = AcquisitionSet(producers)
+
+        self.wheels = [self._motor(name) for name in WHEEL_NAMES]
+        for wheel in self.wheels:
+            wheel.setPosition(float("inf"))
+            wheel.setVelocity(0.0)
 
         # -- the network, opened last so a config error costs no sockets -----
         backend_name = os.environ.get("EO_NETWORK_BACKEND", "").strip() or self.network.backend
@@ -215,19 +231,17 @@ class SensorNetworkController(Robot):
         })
         try:
             self.backend = build_backend(backend_name, settings)
+            # Layout order; the first tower's operator drives the wheels.
+            self.towers = tuple(
+                self._make_tower(spec, self.registries[spec.name], self.ports[spec.port_block],
+                                 self.wheels if index == 0 else ())
+                for index, spec in enumerate(self.layout.towers))
+            initial_fov = {name: fov for tower in self.towers
+                           for name, fov in tower.initial_fov_rad().items()}
             self.outputs = build_network_outputs(
                 self.backend, self.network,
-                {name: self.fov_adapter.active_fov_rad(name) for name in dt.CAMERA_NAMES},
+                {name: initial_fov[name] for name in self.network.video},
                 self.diagnostics, self.telemetry_protocol)
-            self.command_source = self._make_command_source(
-                self.backend.open_datagram_receiver(
-                    self.network.command_channel.bind_host,
-                    self.network.command_channel.port,
-                    self.network.command_channel.receive_timeout_ms),
-                self.diagnostics,
-                queue_capacity=self.network.command_channel.queue_capacity,
-                validate_crc=self.network.command_channel.validate_crc,
-                command_protocol=self.command_protocol)
         except BackendError as error:
             raise RuntimeError(f"EO network startup failed: {error}") from error
 
@@ -242,28 +256,30 @@ class SensorNetworkController(Robot):
                 consumer = PacedConsumer(consumer, self.emitter_config.sender_min_spacing_ns)
             self.pipeline.register_consumer(stream, consumer)
         self.emitter_release_times_ns: list[int] = []
-
-        self.wheels = [self._motor(name) for name in WHEEL_NAMES]
-        for wheel in self.wheels:
-            wheel.setPosition(float("inf"))
-            wheel.setVelocity(0.0)
+        identity = self._status_identity()
+        for tower in self.towers:
+            tower.attach(outputs=self.outputs, pipeline=self.pipeline,
+                         stats_interval_s=self.network.stats_interval_s, status_identity=identity)
 
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-        #: eo_debug.tower.TrackingDebugRecorder when --debug-tracking records (tower only).
-        self.tracking_debug = None
         from eo_runtime.csv_log import CsvLog
         self.step_file = CsvLog(RESULTS_DIR / "controller_steps.csv", STEP_FIELDS, PROJECT_ROOT)
         self.step_writer = self.step_file
-        self.commands_polled = 0
-        self.commands_accepted = 0
-        self.commands_rejected = 0
         self.closed = False
         self.diagnostics.record(
             0.0, "controller", EVENT_STARTUP,
             f"{self.duration_s:g} s run, timing profile {self.timing_profile.name!r}, "
             f"{self.time_step_ms} ms step, backend "
             f"{backend_name!r}, commands on "
-            f"{self.network.command_channel.bind_host}:{self.network.command_channel.port}")
+            f"{self.network.command_channel.bind_host}:{self.towers[0].ports.command_port}")
+
+    def _make_tower(self, spec: Any, registry: Any, ports: Any, wheels: Any) -> Any:
+        'Build one tower\'s eo_runtime.controllers.tower_runtime.TowerRuntime.'
+        raise NotImplementedError
+
+    def _status_identity(self) -> dict:
+        'World, build, profile and run directory for the operator status.'
+        return {}
 
     def _network_consumers(self, consumers: dict[str, Any]) -> dict[str, Any]:
         'Extension seam for scenario-owned consumer instrumentation.'
@@ -275,12 +291,6 @@ class SensorNetworkController(Robot):
             raise RuntimeError(f"EO requires wheel motor {name!r}.")
         return device
 
-    def _make_command_source(self, *args, **kwargs):
-        return NetworkCommandSource(*args, **kwargs)
-
-    def _observe_samples(self, samples) -> None:
-        pass
-
     def _release_batch(self, step_index: int, batch: list[tuple[str, Any]],
                        release_ns: int) -> None:
         """Release one step to the pipeline on the emitter thread."""
@@ -288,90 +298,40 @@ class SensorNetworkController(Robot):
         for stream, sample in batch:
             self.pipeline.publish(stream, sample)
 
-    def _apply_vehicle(self, now: float) -> None:
-        'Default scripted wheel drive; EO owns operator drive instead.'
-        for wheel in self.wheels:
-            wheel.setVelocity(1.5 if self.drive and now < self.duration_s else 0.0)
-
-    def _before_gimbal_update(self, now: float, joint: Any) -> None:
-        """Optional scenario control policy using this step's measured joints."""
-
-    # -- per-step work -------------------------------------------------------
-    def _apply_commands(self, now: float) -> None:
-        """Drain the inbound deque and offer each command to the safety layer.
-
-        The safety layer decides. This loop only counts, so a misbehaving sender
-        is visible in the evidence rather than only in the gimbal's motion.
-        """
-        commands = self.command_source.poll(now)
-        self.commands_polled += len(commands)
-        for command in commands:
-            rejection = self.gimbal.submit(command, now)
-            if rejection is None:
-                self.commands_accepted += 1
-            else:
-                self.commands_rejected += 1
-                self.diagnostics.record(now, "command_channel", "command_refused",
-                                        f"{kind_of(command)}: {rejection}",
-                                        seq=getattr(command, "seq", None))
-
-    def _apply_fov(self) -> None:
-        """Push accepted FOV selections to the devices, then to the metadata."""
-        for selection in self.gimbal.take_pending_fov_selections():
-            try:
-                self.fov_adapter.apply(selection)
-            except AdapterError as error:
-                raise RuntimeError(
-                    f"EO: the safety layer accepted an FOV selection the device "
-                    f"adapter refused: {error}"
-                ) from error
-            applied = self.fov_adapter.active_fov_rad(selection.camera_name)
-            self.gimbal.note_fov_applied(selection.camera_name, applied)
-            # The camera metadata stream must report the FOV actually on the
-            # device, not the one that was requested. GUI checkpoint 3 compares
-            # this number against the zoom visible in the imagery.
-            self.outputs.fov.set(selection.camera_name, applied)
-
     def run(self) -> None:
         enable_high_resolution_timer()  # 1 ms Windows timer for paced workers; no-op elsewhere
         print(f"[network] {self.duration_s:g} s, backend {self.backend.name!r}, "
               f"{len(self.network.video)} video + {len(set(self.network.telemetry) - {'scene_truth'})} telemetry "
               f"streams, commands on {self.network.command_channel.bind_host}:"
-              f"{self.network.command_channel.port}")
+              f"{self.towers[0].ports.command_port}")
         self._write_sdp()
         self.pipeline.start()
-        self.command_source.start()
+        for tower in self.towers:
+            tower.start()
         print(f"[network] paced emitter: {self.emitter is not None}", flush=True)
         last_wall_ns: int | None = None
         step_index = 0
+        towers = self.towers
         try:
             while self.step(self.time_step_ms) != -1:
                 arrival_ns = host_monotonic_ns()
                 if self.emitter is not None and step_index == 0:
                     self.emitter.start(arrival_ns, epoch_step_index=step_index)
                 now = self.getTime()
-                self._apply_vehicle(now)
 
                 # Samples stay on the simulation thread only until this step's
                 # bounded, nonblocking hand-off to the paced output emitter.
                 samples = self.producers.poll(now)
-                self._observe_samples(samples)
                 batch = list(samples.items())
 
-                self._apply_commands(now)
-                self._apply_fov()
-
-                # 3. The safety layer drives the motors through Webots physics.
-                joint = samples.get(dt.STREAM_PAN_TILT)
-                if joint is not None:
-                    self._before_gimbal_update(now, joint)
-                    setpoint = self.gimbal.update(now, joint.pan_rad, joint.tilt_rad)
-                    self.rate_adapter.apply(setpoint)
-                    # Gimbal state shares this step's scheduled release.
-                    report = self.gimbal.report()
-                    batch.append((GIMBAL_STATE_STREAM, report))
-                    if self.tracking_debug is not None:
-                        self.tracking_debug.step(step_index, now, joint, setpoint, report)
+                # Each tower: inputs, operator and track control, then the safety
+                # layer drives its motors through Webots physics.
+                polled = accepted = rejected = 0
+                for tower in towers:
+                    tower.step(now, step_index, samples, batch)
+                    polled += tower.commands_polled
+                    accepted += tower.commands_accepted
+                    rejected += tower.commands_rejected
                 if step_index % self.geometry_period_steps == 0:
                     # Static, so only repeated for clients that start late. An
                     # integer step grid keeps the cadence exact (no float drift).
@@ -390,9 +350,9 @@ class SensorNetworkController(Robot):
                     "controller_work_ms": f"{work_ms:.6f}",
                     "wall_interval_ms": ("" if last_wall_ns is None else
                                          f"{(arrival_ns - last_wall_ns) / 1e6:.6f}"),
-                    "commands_polled": self.commands_polled,
-                    "commands_accepted": self.commands_accepted,
-                    "commands_rejected": self.commands_rejected,
+                    "commands_polled": polled,
+                    "commands_accepted": accepted,
+                    "commands_rejected": rejected,
                 })
                 last_wall_ns = arrival_ns
                 if now >= self.duration_s:
@@ -433,6 +393,11 @@ class SensorNetworkController(Robot):
         if self.closed:
             return
         self.closed = True
+        towers = getattr(self, "towers", ())
+        for tower in towers:
+            tower.stop_motion()
+        for tower in towers:
+            tower.close_operator(RESULTS_DIR, self.getTime())
         # Order matters here, and it is easy to get wrong.
         #
         # 1. Stop accepting commands.
@@ -444,8 +409,8 @@ class SensorNetworkController(Robot):
         # 4. Only then close the backend. Closing it first would make every
         #    in-flight send fail and report errors that are an artefact of
         #    teardown rather than of the run.
-        commands_joined = self.command_source.stop(
-            self.pipeline_config.shutdown_join_timeout_s)
+        commands_joined = all([tower.command_source.stop(self.pipeline_config.shutdown_join_timeout_s)
+                               for tower in towers])
         emitter_joined = True
         emitter_error: BaseException | None = None
         if self.emitter is not None:
@@ -457,10 +422,10 @@ class SensorNetworkController(Robot):
         clean = self.pipeline.shutdown()
         self.outputs.close()
         self.step_file.close()
-        tracking_debug = getattr(self, "tracking_debug", None)
-        if tracking_debug is not None:
-            # After the pipeline: the camera senders no longer append metadata rows.
-            tracking_debug.close()
+        for tower in towers:
+            if tower.tracking_debug is not None:
+                # After the pipeline: the camera senders no longer append metadata rows.
+                tower.tracking_debug.close()
 
         self.pipeline.write_stats_csv(RESULTS_DIR / "queue_stats.csv")
         self.diagnostics.write_csv(RESULTS_DIR / "diagnostics.csv")
@@ -473,10 +438,10 @@ class SensorNetworkController(Robot):
             f"rtp_clock_rate_hz: {self.network.clock.clock_rate_hz}",
             f"rtp_epoch_policy: {self.network.epoch_policy}",
             f"rtp_payload_type: {self.network.payload_type}",
-            f"commands_polled: {self.commands_polled}",
-            f"commands_accepted_by_safety_layer: {self.commands_accepted}",
-            f"commands_refused_by_safety_layer: {self.commands_rejected}",
-            f"inbound_channel: {self.command_source.stats.summary()}",
+            f"commands_polled: {sum(tower.commands_polled for tower in towers)}",
+            f"commands_accepted_by_safety_layer: {sum(tower.commands_accepted for tower in towers)}",
+            f"commands_refused_by_safety_layer: {sum(tower.commands_rejected for tower in towers)}",
+            *(f"inbound_channel: {tower.command_source.stats.summary()}" for tower in towers),
             f"command_thread_joined_cleanly: {commands_joined}",
             f"pipeline_shutdown_clean: {clean}",
             f"paced_emitter_enabled: {self.emitter is not None}",
@@ -487,7 +452,7 @@ class SensorNetworkController(Robot):
             *transport_stats,
             "pipeline:",
             *(f"  {line}" for line in self.pipeline.report_lines()),
-            *self.gimbal.summary_lines(),
+            *(line for tower in towers for line in tower.gimbal.summary_lines()),
             *self.diagnostics.summary_lines(),
         ]
         (RESULTS_DIR / "network_summary.txt").write_text(

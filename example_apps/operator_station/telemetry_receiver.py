@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 import yaml
 
+from eo_network.config import telemetry_entries
 from eo_network.protocol import (
     ProtocolError, TelemetryRecord, load_telemetry_protocol, telemetry_decoder,
 )
@@ -46,7 +47,7 @@ def load_telemetry_endpoint(root: Path, channel: str) -> TelemetryEndpoint:
     """One channel's endpoint and enable flag from config/network.yaml."""
     network = yaml.safe_load((root / "config/network.yaml").read_text(encoding="utf-8"))["network"]
     outbound = network["outbound"]
-    entry = outbound["telemetry"][channel]
+    entry = telemetry_entries(network)[channel]
     return TelemetryEndpoint(channel, str(outbound["host"]), int(entry["port"]), bool(entry.get("enabled", True)))
 
 

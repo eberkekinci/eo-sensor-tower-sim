@@ -26,6 +26,15 @@ REQUIRED_TELEMETRY_STREAMS: Final = (
     dt.STREAM_PAYLOAD_IMU, dt.STREAM_VEHICLE_IMU, dt.STREAM_LRF,
     dt.STREAM_PAN_TILT, "gimbal_state", "sensor_geometry",
 )
+#: `network.outbound.telemetry.vehicle`: one per vehicle, shared by every tower. A
+#: custom protocol's extra channels (`extra_channels()`) are vehicle entries too.
+VEHICLE_TELEMETRY_STREAMS: Final = (dt.STREAM_VEHICLE_IMU, "sensor_geometry", SCENE_TRUTH_CHANNEL)
+#: `network.outbound.telemetry.tower`: one set per tower, shifted by its port block.
+TOWER_TELEMETRY_STREAMS: Final = (dt.STREAM_PAYLOAD_IMU, dt.STREAM_LRF, dt.STREAM_PAN_TILT,
+                                  "gimbal_state")
+#: The order streams are listed (and their senders built) in, whatever the file's order.
+TELEMETRY_ORDER: Final = (*REQUIRED_TELEMETRY_STREAMS, SCENE_TRUTH_CHANNEL)
+_TELEMETRY_SECTIONS: Final = ("vehicle", "tower")
 
 #: Ports below this are privileged on POSIX and are never a deliberate choice here.
 MIN_USER_PORT: Final = 1024
@@ -77,6 +86,16 @@ class CommandChannelSettings:
 
 
 @dataclass(frozen=True)
+class TowerPorts:
+    """One tower's ports: its telemetry, tracker command channel and OP1 port."""
+
+    block: int
+    telemetry: dict[str, Endpoint]
+    command_port: int
+    operator_port: int
+
+
+@dataclass(frozen=True)
 class NetworkConfig:
     'Everything EO needs, validated.'
 
@@ -102,12 +121,66 @@ class NetworkConfig:
     #: Simulation seconds between sensor_geometry messages; the data is static,
     #: so the repeat only lets late or restarted clients pick it up.
     sensor_geometry_period_s: float = 1.0
+    #: Port offset between consecutive tower port blocks (`network.port_block_step`).
+    port_block_step: int = 1000
+
+    def tower_ports(self, block: int, operator_port: int) -> TowerPorts:
+        """The ports of the tower in port block `block` (0 keeps the file's ports).
+
+        `operator_port` is port block 0's OP1 port from config/operator.json.
+        """
+        shift = block * self.port_block_step
+
+        def shifted(port: int, where: str) -> int:
+            return _port(port + shift, f"{where} in port block {block}")
+        telemetry = {name: Endpoint(endpoint.host, shifted(endpoint.port,
+                                                          f"network.outbound.telemetry.tower.{name}"))
+                     for name, endpoint in self.telemetry.items() if name in TOWER_TELEMETRY_STREAMS}
+        return TowerPorts(block, telemetry,
+                          shifted(self.command_channel.port, "network.inbound.command_channel.port"),
+                          shifted(operator_port, "config/operator.json port"))
 
     def video_for_camera_id(self, camera_id: int) -> VideoStreamSettings | None:
         for settings in self.video.values():
             if settings.camera_id == camera_id:
                 return settings
         return None
+
+
+def telemetry_entries(network: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    """Every `network.outbound.telemetry` entry by stream name, with port block 0's
+    ports, in `TELEMETRY_ORDER`. `network` is the document's `network` mapping.
+
+    For clients that read config/network.yaml directly: the file groups the
+    streams into `vehicle` and `tower` sections.
+    """
+    section = _require(_require(network, "outbound", "network"), "telemetry", "network.outbound")
+    if not isinstance(section, Mapping) or set(section) != set(_TELEMETRY_SECTIONS):
+        raise NetworkConfigError(
+            "network.outbound.telemetry must have exactly the sections 'vehicle' (one per vehicle) "
+            f"and 'tower' (one set per tower), got {sorted(section) if isinstance(section, Mapping) else section!r}.")
+    entries: dict[str, Mapping[str, Any]] = {}
+    for group in _TELEMETRY_SECTIONS:
+        streams = section[group]
+        if not isinstance(streams, Mapping):
+            raise NetworkConfigError(f"network.outbound.telemetry.{group}: must be a mapping.")
+        for name, entry in streams.items():
+            if (name in TOWER_TELEMETRY_STREAMS) != (group == "tower"):
+                raise NetworkConfigError(
+                    f"network.outbound.telemetry.{group}.{name}: not a {group} stream; tower "
+                    f"streams are {list(TOWER_TELEMETRY_STREAMS)}, every other entry is a vehicle stream.")
+            if not isinstance(entry, Mapping):
+                raise NetworkConfigError(f"network.outbound.telemetry.{group}.{name}: must be a mapping.")
+            entries[name] = entry
+    # The standard streams in TELEMETRY_ORDER, then any extra channels in file order.
+    order = {name: index for index, name in enumerate(TELEMETRY_ORDER)}
+    return dict(sorted(entries.items(), key=lambda item: order.get(item[0], len(order))))
+
+
+def telemetry_where(name: str) -> str:
+    """The config/network.yaml key of one telemetry stream's entry."""
+    group = "tower" if name in TOWER_TELEMETRY_STREAMS else "vehicle"
+    return f"network.outbound.telemetry.{group}.{name}"
 
 
 def _require(mapping: Mapping[str, Any], key: str, where: str) -> Any:
@@ -199,15 +272,19 @@ def build_network_config(document: Mapping[str, Any],
     host = str(_require(outbound, "host", "network.outbound"))
     video_section = _require(outbound, "video", "network.outbound")
     metadata_section = _require(outbound, "video_metadata", "network.outbound")
-    telemetry_section = _require(outbound, "telemetry", "network.outbound")
+    telemetry_section = telemetry_entries(root)
     ssrc_section = _require(rtp, "ssrc", "network.rtp")
+    block_step = _positive_int(root.get("port_block_step", 1000), "network.port_block_step")
 
-    missing = [name for name in REQUIRED_VIDEO_STREAMS if name not in video_section]
+    # Every camera a tower carries streams (all three when no camera set is given).
+    carried = REQUIRED_VIDEO_STREAMS if cameras is None else tuple(
+        name for name in REQUIRED_VIDEO_STREAMS if name in cameras)
+    missing = [name for name in carried if name not in video_section]
     if missing:
         raise NetworkConfigError(
-            f"network.outbound.video is missing required camera stream(s) "
-            f"{', '.join(missing)}. All three cameras stream simultaneously "
-            f"(docs/reference/requirements.md §2); a camera cannot be omitted here."
+            f"network.outbound.video is missing camera stream(s) "
+            f"{', '.join(missing)}. Every camera a tower carries streams "
+            f"(docs/reference/requirements.md §2); a carried camera cannot be omitted here."
         )
 
     video: dict[str, VideoStreamSettings] = {}
@@ -222,13 +299,14 @@ def build_network_config(document: Mapping[str, Any],
         used_ports[port] = owner
         return port
 
-    for camera_id, name in enumerate(REQUIRED_VIDEO_STREAMS, start=1):
+    for name in carried:
+        camera_id = REQUIRED_VIDEO_STREAMS.index(name) + 1
         entry = video_section[name]
         where = f"network.outbound.video.{name}"
         if not _bool(entry.get("enabled", True), f"{where}.enabled"):
             raise NetworkConfigError(
-                f"{where}.enabled must remain true. All three cameras stream "
-                f"simultaneously (docs/reference/requirements.md)."
+                f"{where}.enabled must remain true. Every carried camera streams "
+                f"(docs/reference/requirements.md)."
             )
         port = claim(_port(_require(entry, "port", where), where), where)
         metadata_where = f"network.outbound.video_metadata.{name}"
@@ -284,7 +362,8 @@ def build_network_config(document: Mapping[str, Any],
             "streams indistinguishable to a receiver that sees both."
         )
 
-    missing = [name for name in REQUIRED_TELEMETRY_STREAMS if name not in telemetry_section]
+    missing = [telemetry_where(name) for name in REQUIRED_TELEMETRY_STREAMS
+               if name not in telemetry_section]
     if missing:
         raise NetworkConfigError(
             f"network.outbound.telemetry is missing required stream(s) "
@@ -294,19 +373,15 @@ def build_network_config(document: Mapping[str, Any],
     telemetry: dict[str, Endpoint] = {}
     telemetry_enabled: set[str] = set()
     for name, entry in telemetry_section.items():
-        if not isinstance(entry, Mapping):
-            raise NetworkConfigError(
-                f"network.outbound.telemetry.{name}: must be a mapping."
-            )
-        where = f"network.outbound.telemetry.{name}"
+        where = telemetry_where(name)
         port = claim(_port(_require(entry, "port", where), where), where)
         telemetry[name] = Endpoint(host, port)
         if _bool(entry.get("enabled", True), f"{where}.enabled"):
             telemetry_enabled.add(name)
 
-    where = "network.outbound.telemetry.sensor_geometry.period_s"
+    where = "network.outbound.telemetry.vehicle.sensor_geometry.period_s"
     geometry_period_s = _require(telemetry_section["sensor_geometry"], "period_s",
-                                 "network.outbound.telemetry.sensor_geometry")
+                                 "network.outbound.telemetry.vehicle.sensor_geometry")
     if (isinstance(geometry_period_s, bool) or not isinstance(geometry_period_s, (int, float))
             or not math.isfinite(geometry_period_s) or not 0.1 <= geometry_period_s <= 60.0):
         raise NetworkConfigError(f"{where}: must be a number of seconds in 0.1..60.")
@@ -341,7 +416,41 @@ def build_network_config(document: Mapping[str, Any],
         diagnostics_echo=bool(diagnostics.get("echo", False)),
         stats_interval_s=float(diagnostics.get("stats_interval_s", 1.0)),
         sensor_geometry_period_s=float(geometry_period_s),
+        port_block_step=block_step,
     )
+
+
+def port_table(network: NetworkConfig, blocks: tuple[int, ...],
+               operator_port: int) -> dict[int, TowerPorts]:
+    """Every tower's ports by port block, refusing any port used twice.
+
+    Checked across the carried cameras' video and metadata ports, the vehicle
+    telemetry and, per tower, its telemetry, tracker command channel and OP1
+    port (`operator_port` is block 0's, from config/operator.json).
+    """
+    owners: dict[int, str] = {}
+
+    def claim(port: int, owner: str) -> None:
+        if port in owners:
+            raise NetworkConfigError(
+                f"port {port} is assigned to both {owners[port]} and {owner}. Every stream and "
+                f"input needs its own port; change the port or network.port_block_step.")
+        owners[port] = owner
+    for name, settings in network.video.items():
+        claim(settings.endpoint.port, f"network.outbound.video.{name}")
+        claim(settings.metadata_endpoint.port, f"network.outbound.video_metadata.{name}")
+    for name, endpoint in network.telemetry.items():
+        if name not in TOWER_TELEMETRY_STREAMS:
+            claim(endpoint.port, telemetry_where(name))
+    table = {}
+    for block in blocks:
+        ports = network.tower_ports(block, operator_port)
+        for name, endpoint in ports.telemetry.items():
+            claim(endpoint.port, f"{telemetry_where(name)} (port block {block})")
+        claim(ports.command_port, f"network.inbound.command_channel.port (port block {block})")
+        claim(ports.operator_port, f"config/operator.json port (port block {block})")
+        table[block] = ports
+    return table
 
 
 def load_network_config(project_root: Path,

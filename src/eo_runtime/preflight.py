@@ -95,7 +95,7 @@ def check_scene_truth(network, truth_stream: bool) -> dict | None:
     transmit scene_truth records.
     """
     from eo_network.config import SCENE_TRUTH_CHANNEL
-    key = f"network.outbound.telemetry.{SCENE_TRUTH_CHANNEL}"
+    key = f"network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}"
     if not truth_stream:
         if SCENE_TRUTH_CHANNEL in network.telemetry_enabled:
             raise ValueError(f"{key}.enabled is true, but the debug truth stream starts only with "
@@ -134,10 +134,10 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
     controller; `truth_stream` is run_example.py --truth-stream."""
     from eo_cli.configure import read_local
     from eo_cli.run_example import load_traffic_settings, check_sumo_runtime
-    from eo_acquisition.config_loader import load_acquisition_config
+    from eo_acquisition.config_loader import load_acquisition_config, load_layout
     from eo_acquisition.timing_profiles import load_timing_profile
     from eo_gimbal_control.config import load_control_config
-    from eo_network.config import load_network_config
+    from eo_network.config import load_network_config, port_table
     from eo_operator.config import load_operator_config, validate_pan_world
     from eo_tracking.config import load_tracking_config, with_controller
     from eo_pipeline.config import load_pipeline_config
@@ -160,6 +160,8 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
     load_control_config(root, acquisition)
     network = load_network_config(root, acquisition.cameras)
     operator = load_operator_config(root)
+    # Every tower's telemetry, tracker and OP1 ports, refusing any port used twice.
+    ports = port_table(network, tuple(spec.port_block for spec in load_layout(root).towers), operator.port)
     tracking = with_controller(load_tracking_config(root), controller, controller_settings)
     # Build the selected track controller once so bad settings or a bad class
     # fail here, before Webots starts.
@@ -187,9 +189,9 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
         require_native(Path(network.backend_settings["library_path"]))
     elif network.video:
         raise ValueError(f"Video requires the native udp_rtp backend. {host.build_hint()}")
-    endpoints = [(operator.bind_host, operator.port)]
+    endpoints = [(operator.bind_host, tower.operator_port) for tower in ports.values()]
     if network.enabled:
-        endpoints.append((network.command_channel.bind_host, network.command_channel.port))
+        endpoints += [(network.command_channel.bind_host, tower.command_port) for tower in ports.values()]
     require_free_endpoints(endpoints)
     scene_truth = check_scene_truth(network, truth_stream)
     traffic = load_traffic_settings(scenario, world, acquisition.basic_time_step_ms) if declares_city_scene(scenario, world) else None
@@ -245,9 +247,9 @@ def check_oracle(root: Path, camera_id: int, timing_profile: str = "baseline_25f
         raise ValueError(f"camera {camera_id} has no enabled metadata stream in config/network.yaml")
     truth = network.telemetry.get(SCENE_TRUTH_CHANNEL)
     if truth is None:
-        raise ValueError(f"config/network.yaml has no network.outbound.telemetry.{SCENE_TRUTH_CHANNEL}")
+        raise ValueError(f"config/network.yaml has no network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}")
     if "sensor_geometry" not in network.telemetry_enabled:
-        raise ValueError("the oracle needs the sensor_geometry stream (network.outbound.telemetry.sensor_geometry)")
+        raise ValueError("the oracle needs the sensor_geometry stream (network.outbound.telemetry.vehicle.sensor_geometry)")
     receive = {"metadata": (video.metadata_endpoint.host, video.metadata_endpoint.port),
                "sensor_geometry": (network.telemetry["sensor_geometry"].host,
                                    network.telemetry["sensor_geometry"].port),

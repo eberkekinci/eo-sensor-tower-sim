@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 
 from eo_runtime.host import default_bridge_library_path
+from eo_network.config import telemetry_entries
 
 
 class TrackerConfigError(ValueError):
@@ -146,7 +147,7 @@ def load_config(
     if tracker_type not in ("csrt", "kcf"):
         raise TrackerConfigError("tracker.tracking.algorithm must be csrt or kcf.")
     gyro = value["payload_gyro"]
-    payload_endpoint = network["network"]["outbound"]["telemetry"]["payload_imu"]
+    payload_endpoint = telemetry_entries(network["network"])["payload_imu"]
     gyro_host = str(_require(gyro, "host", "tracker.payload_gyro"))
     gyro_port = int(_require(gyro, "port", "tracker.payload_gyro"))
     if gyro_host != host or gyro_port != int(payload_endpoint["port"]):

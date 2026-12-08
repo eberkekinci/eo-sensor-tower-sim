@@ -27,6 +27,14 @@ own its endpoints. UDP sends have no acknowledgement of motor application.
 | in | tracker input | 5820 | EOM2 measurements; EOT1 FOV requests only |
 | request/reply | manual | 5800 | OP1 requests and JSON status, loopback only |
 
+These are port block 0's ports, which the first tower uses. Each tower has its own
+payload_imu, lrf_range, pan_tilt_state, gimbal_state, tracker input and OP1 ports:
+tower k (its `port_block` in `config/towers.yaml`) adds k × `network.port_block_step`
+(1000) to each. vehicle_imu, sensor_geometry and scene_truth are one per vehicle. A
+camera keeps its video and metadata ports on whichever tower carries it; a camera
+on no tower has no stream. Every port must be distinct; preflight and the tower
+controller refuse a collision.
+
 Samples start at 8 ms (125 Hz) or 40 ms (25 Hz). Acquisition/metadata streams
 start at sequence 0; gimbal_state starts at 1. sensor_geometry starts at
 sequence 1 on the first step (8 ms) and repeats every `period_s` on the step grid. Each output stream
@@ -159,7 +167,7 @@ Simulator truth for the [oracle tracker](../../example_apps/oracle_tracker/READM
 The scene Supervisor sends it, never the tower, and the tower never receives or
 reads it. It is off unless the simulator is launched with
 `run_example.py --truth-stream` (which implies `--debug-tracking`). The
-`network.outbound.telemetry.scene_truth` entry gives only the port: `enabled`
+`network.outbound.telemetry.vehicle.scene_truth` entry gives only the port: `enabled`
 must stay false, and preflight refuses `enabled: true` without the flag. With the
 flag, preflight refuses a destination port on loopback that another process
 holds, and a telemetry protocol that transmits nothing for this record.
@@ -243,7 +251,8 @@ Camera 3 is configurable 5°–10°, default 8°. Metadata is geometry, not a ta
 | 76 | int64 | last_accepted_seq; -1 means absent |
 | 84, 88 | uint32 | accepted_commands, rejected_commands |
 
-Absent optional doubles occupy zero bytes interpreted as numeric 0.0; consult
+An active_fov slot whose camera is not on this tower carries NaN (the wire keeps
+both slots). Absent optional doubles occupy zero bytes interpreted as numeric 0.0; consult
 the mask to distinguish absence from a measured zero. Python decoder returns
 None for absent values. Limit codes: 0 ok, 1 approach_min, 2 at_min,
 3 approach_max, 4 at_max. Safety: 0 startup_zero, 1 active, 2 timeout_decay,

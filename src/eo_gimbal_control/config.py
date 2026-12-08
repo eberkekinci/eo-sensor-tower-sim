@@ -15,6 +15,7 @@ from eo_acquisition.config_loader import (
     finite_float,
     load_documents,
     load_layout,
+    select_tower,
     positive_int,
     require_key,
 )
@@ -252,14 +253,15 @@ def check_consistency(control: GimbalControlConfig, acquisition: AcquisitionConf
 
 
 def load_control_config(project_root: Path,
-                        acquisition: AcquisitionConfig | None = None) -> GimbalControlConfig:
-    'Read and validate the EO policy configuration from `config/`.'
-    tower = load_layout(project_root).only_tower()
-    _sensors, gimbal, _simulation = load_documents(project_root)
+                        acquisition: AcquisitionConfig | None = None,
+                        tower: str | None = None) -> GimbalControlConfig:
+    'Read and validate one tower\'s EO policy configuration (the only tower by default).'
+    spec = select_tower(load_layout(project_root), tower)
+    _sensors, gimbal, _simulation = load_documents(project_root, spec.name)
     try:
         control = build_control_config(gimbal)
         if acquisition is not None:
             check_consistency(control, acquisition)
     except ConfigError as error:
-        raise ConfigError(translate_legacy_paths(str(error), tower)) from error
+        raise ConfigError(translate_legacy_paths(str(error), spec)) from error
     return control

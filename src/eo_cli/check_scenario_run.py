@@ -11,6 +11,7 @@ import re
 import yaml
 
 from eo_runtime.paths import project_root
+from eo_network.config import telemetry_entries
 from eo_runtime.build_policy import compatible_run, load_build_policy
 from eo_scenarios.targets import load_fleet
 
@@ -54,8 +55,8 @@ def check_run(root: Path, example: str, run: Path) -> dict:
     expected_streams = {"cam1", "cam2", "cam3", "lrf_range",
                         "payload_imu", "vehicle_imu", "pan_tilt_state", "gimbal_state",
                         "sensor_geometry"}
-    geometry_period_s = float(yaml.safe_load((root / "config/network.yaml").read_text(encoding="utf-8"))[
-        "network"]["outbound"]["telemetry"]["sensor_geometry"]["period_s"])
+    geometry_period_s = float(telemetry_entries(yaml.safe_load(
+        (root / "config/network.yaml").read_text(encoding="utf-8"))["network"])["sensor_geometry"]["period_s"])
     steps = round(duration * 125)           # baseline 8 ms steps
     # Geometry is published on the first step, then every period, on the step grid.
     counts = {**dict.fromkeys(("cam1", "cam2", "cam3", "lrf_range"), round(duration * 25)),

@@ -35,6 +35,11 @@ class DeviceRegistry:
 
     devices: dict[str, Any]
     config: AcquisitionConfig
+    #: The tower's device-name prefix ("" in port block 0); `devices` keys omit it.
+    prefix: str = ""
+
+    def has(self, name: str) -> bool:
+        return name in self.devices
 
     def get(self, name: str) -> Any:
         entry = dt.entry_for(name)          # raises for a non-frozen name
@@ -44,8 +49,8 @@ class DeviceRegistry:
             raise DeviceError(f"{name!r} was never discovered on this Robot.") from None
 
     def camera(self, name: str) -> Any:
-        if name not in dt.CAMERA_NAMES:
-            raise DeviceError(f"{name!r} is not one of the frozen cameras {list(dt.CAMERA_NAMES)}.")
+        if name not in self.config.cameras:
+            raise DeviceError(f"{name!r} is not a camera on this tower; it carries {list(self.config.cameras)}.")
         return self.get(name)
 
 
@@ -61,13 +66,22 @@ def _resolve_node_type(entry: dt.DeviceEntry) -> int:
 
 def discover_devices(robot: Robot, config: AcquisitionConfig,
                      diagnostics: DiagnosticLog,
-                     extra_required: tuple[str, ...] = ()) -> DeviceRegistry:
-    """Discover, type-check, and enable every frozen device.
+                     extra_required: tuple[str, ...] = (),
+                     entries: tuple[dt.DeviceEntry, ...] | None = None,
+                     prefix: str = "") -> DeviceRegistry:
+    """Discover, type-check, and enable frozen devices.
+
+    `entries` defaults to the whole table for the configured cameras
+    (`dt.devices_for`); a tower passes `dt.tower_devices(...)` and the vehicle
+    `dt.VEHICLE_DEVICES`. Entry names carry the tower's `prefix`; the registry
+    is keyed by the unprefixed frozen name.
 
     `extra_required` exists so a test can demand a name the world does not
     provide and observe the real startup failure path; it is never used by the
     normal acquisition path.
     """
+    if entries is None:
+        entries = dt.devices_for(config.cameras)
     present = [robot.getDeviceByIndex(index).getName() for index in range(robot.getNumberOfDevices())]
     devices: dict[str, Any] = {}
 
@@ -78,7 +92,7 @@ def discover_devices(robot: Robot, config: AcquisitionConfig,
                 f"{sorted(present)}."
             )
 
-    for entry in dt.DEVICES:
+    for entry in entries:
         occurrences = present.count(entry.name)
         if occurrences != 1:
             raise DeviceError(
@@ -99,9 +113,9 @@ def discover_devices(robot: Robot, config: AcquisitionConfig,
                 f"{expected_type} ({entry.node_type}). Renaming or retyping a frozen device "
                 f"requires updating docs/reference/requirements.md §4 first."
             )
-        devices[entry.name] = device
+        devices[entry.name[len(prefix):]] = device
 
-    registry = DeviceRegistry(devices=devices, config=config)
+    registry = DeviceRegistry(devices=devices, config=config, prefix=prefix)
     _enable_sampling(registry, diagnostics)
     _verify_cameras(registry, diagnostics)
     return registry
@@ -110,7 +124,8 @@ def discover_devices(robot: Robot, config: AcquisitionConfig,
 def _enable_sampling(registry: DeviceRegistry, diagnostics: DiagnosticLog) -> None:
     """Enable each sampled device at its configured period and verify it took effect."""
     config = registry.config
-    for entry in dt.DEVICES:
+    for name in registry.devices:
+        entry = dt.DEVICES_BY_NAME[name]
         if entry.stream is None:
             continue
         period_ms = config.sampling_period_ms(entry.stream)
@@ -119,17 +134,19 @@ def _enable_sampling(registry: DeviceRegistry, diagnostics: DiagnosticLog) -> No
         actual_ms = device.getSamplingPeriod()
         if actual_ms != period_ms:
             raise DeviceError(
-                f"{entry.name!r} reports a {actual_ms} ms sampling period after enable("
-                f"{period_ms}); {entry.config_file}:{entry.config_path} requires {period_ms} ms."
+                f"{registry.prefix + entry.name!r} reports a {actual_ms} ms sampling period after "
+                f"enable({period_ms}); {entry.config_file}:{entry.config_path} requires {period_ms} ms."
             )
         diagnostics.record(0.0, entry.stream, EVENT_DEVICE_ENABLED,
-                           f"{entry.name} enabled at {period_ms} ms "
+                           f"{registry.prefix + entry.name} enabled at {period_ms} ms "
                            f"({config.steps_per_sample(entry.stream)} steps/sample)")
 
 
 def _verify_cameras(registry: DeviceRegistry, diagnostics: DiagnosticLog) -> None:
     """Check resolution against configuration and apply each camera's initial FOV."""
-    for name in dt.CAMERA_NAMES:
+    for name in registry.config.cameras:
+        if name not in registry.devices:
+            continue                        # the vehicle registry carries no cameras
         camera_config = registry.config.cameras[name]
         camera = registry.camera(name)
         width, height = camera.getWidth(), camera.getHeight()

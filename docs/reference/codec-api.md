@@ -33,11 +33,11 @@ and SI units match the [protocol reference](protocols.md). Missing optional stat
 values are None; preserve absence deliberately. `Datagram(payload:bytes,channel=None)`
 uses the record stream's endpoint unless channel is named. Optional
 `extra_channels()->iterable[str]` declares extra entries which must also exist
-under network.outbound.telemetry; unknown channels fail. `describe()` is optional.
+under network.outbound.telemetry.vehicle; unknown channels fail. `describe()` is optional.
 
 The telemetry protocol is also the client half. `decode(datagram, channel)`
 turns one datagram received on a configured channel (an entry under
-network.outbound.telemetry, or a camera name for metadata) back into a
+network.outbound.telemetry.vehicle or .tower, or a camera name for metadata) back into a
 TelemetryRecord, returns None to ignore it, or raises `ProtocolError`. Clients
 such as the operator station load the protocol named in network.protocol (or
 EO_NETWORK_PROTOCOL) and use its decode, so changing a message's layout changes

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Final
+from dataclasses import dataclass, replace
+from typing import Final, Iterable
 
 
 # --- Stream identifiers -------------------------------------------------
@@ -89,6 +89,24 @@ DEVICES: Final = (
 )
 
 DEVICES_BY_NAME: Final = {entry.name: entry for entry in DEVICES}
+#: Devices on the vehicle itself, shared by every tower: the vehicle IMU.
+VEHICLE_DEVICES: Final = tuple(entry for entry in DEVICES if entry.frame == "vehicle")
+
+
+def devices_for(cameras: Iterable[str]) -> tuple[DeviceEntry, ...]:
+    """The whole table for one tower carrying `cameras`, plus the vehicle devices.
+
+    Today's order; with all three cameras it is exactly `DEVICES`.
+    """
+    carried = set(cameras)
+    return tuple(entry for entry in DEVICES if entry.node_type != "Camera" or entry.name in carried)
+
+
+def tower_devices(cameras: Iterable[str], prefix: str = "") -> tuple[DeviceEntry, ...]:
+    """One tower's devices: the cameras it carries, payload IMU, LRF, position
+    sensors and motors. Device names carry the tower's `prefix` ("" in port block 0)."""
+    return tuple(replace(entry, name=prefix + entry.name) for entry in devices_for(cameras)
+                 if entry.frame != "vehicle")
 
 
 def entry_for(name: str) -> DeviceEntry:

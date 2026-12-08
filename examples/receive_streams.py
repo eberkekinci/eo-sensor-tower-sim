@@ -11,6 +11,7 @@ import yaml
 
 from client_common import ROOT, DECODERS, FrameJoin, UdpInputs, wire
 from eo_network.rtp_clock import RtpClock
+from eo_network.config import telemetry_entries
 from eo_network.protocols.example_timestamped import decode_lrf
 from tracker.config import load_config
 from tracker.video_receiver import VideoReceiverWorker
@@ -33,7 +34,7 @@ def main():
     network = yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))["network"]
     host = network["outbound"]["host"]
     # scene_truth is the oracle tracker's debug stream: leave its port to it.
-    endpoints = {name: (host, value["port"]) for name, value in network["outbound"]["telemetry"].items()
+    endpoints = {name: (host, value["port"]) for name, value in telemetry_entries(network).items()
                  if name != "scene_truth"}
     endpoints.update({name + "_metadata": (host, value["port"]) for name, value in network["outbound"]["video_metadata"].items()})
     counts, matched, errors = Counter(), Counter(), Counter()
@@ -42,7 +43,7 @@ def main():
     inputs = None
     join = FrameJoin(cfg.cameras, cfg.payload_type)
     clock = RtpClock(network["rtp"]["clock_rate_hz"], network["rtp"]["epoch_offset_ticks"])
-    geometry_period_ns = round(float(network["outbound"]["telemetry"]["sensor_geometry"]["period_s"]) * 1e9)
+    geometry_period_ns = round(float(telemetry_entries(network)["sensor_geometry"]["period_s"]) * 1e9)
     # Publication period per stream; geometry repeats a static frame tree.
     periods = {name: geometry_period_ns if name == "sensor_geometry" else
                40_000_000 if name.endswith("_metadata") or name == "lrf_range" else 8_000_000
