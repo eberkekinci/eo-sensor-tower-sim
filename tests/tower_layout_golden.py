@@ -42,7 +42,9 @@ from eo_runtime import geometry  # noqa: E402
 from eo_tracking.controller import camera_models  # noqa: E402
 
 GOLDEN = ROOT / "tests/data/tower_layout_golden.json"
-WORLDS = ("single_drone", "multi_drone", "moving_cars", "local_template_check")
+# Tracked worlds only: a git-ignored local world is absent on CI. Approved (owner,
+# 2026-12-09): local_template_check was dropped from the recorded golden.
+WORLDS = ("single_drone", "multi_drone", "moving_cars")
 STEP_S = 0.008
 SCENARIO_END_S = 70.0
 

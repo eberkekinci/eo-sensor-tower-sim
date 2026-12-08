@@ -828,30 +828,6 @@
   }
  ],
  "launch_worlds": {
-  "local_template_check": [
-   "translation 0 0 0.28",
-   "rotation 0 0 1 0",
-   "panAnchor 0 0 0.305",
-   "panAxis 0 0 1",
-   "tiltAnchor 0 0 0.05",
-   "tiltAxis 0 1 0",
-   "sensorHeadTranslation 0.1 0 0",
-   "cam1MountTranslation 0.105 0 0.03",
-   "cam1MountRotation 0 0 1 0",
-   "cam2MountTranslation 0.105 0.04 0",
-   "cam2MountRotation 0 0 1 0",
-   "cam3MountTranslation 0.105 -0.04 0",
-   "cam3MountRotation 0 0 1 0",
-   "payloadImuMountTranslation 0 0 0.04",
-   "payloadImuMountRotation 0 0 1 0",
-   "lrfMountTranslation 0.105 0 -0.03",
-   "lrfMountRotation 0 0 1 0",
-   "vehicleImuMountTranslation 0 0 0.06",
-   "vehicleImuMountRotation 0 0 1 0",
-   "panMinStopRad 0",
-   "panMaxStopRad 0",
-   "cameraAntiAliasing TRUE"
-  ],
   "moving_cars": [
    "translation 0 0 0.28",
    "rotation 0 0 1 0",
