@@ -138,6 +138,8 @@ PROTO EoSensorTower [
           }
         ]
         endPoint Solid {
+          # Block 0 keeps Webots' default name; a copied tower's bodies need their own.
+          name "%<= fields.devicePrefix.value === '' ? 'solid' : fields.devicePrefix.value + 'pan_body' >%"
           translation IS panAnchor
           children [
             DEF PAN_BODY_VISUAL Pose {
@@ -175,6 +177,7 @@ PROTO EoSensorTower [
                 }
               ]
               endPoint Solid {
+                name "%<= fields.devicePrefix.value === '' ? 'solid' : fields.devicePrefix.value + 'tilt_assembly' >%"
                 translation IS tiltAnchor
                 children [
                   Pose {

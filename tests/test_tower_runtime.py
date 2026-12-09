@@ -206,7 +206,7 @@ class TowerRuntimeTests(unittest.TestCase):
         network = load_network_config(root, acquisition.cameras)
         log = DiagnosticLog("test", echo=False)
         ports = replace(port_table(network, (0,), 5800)[0], operator_port=0)  # ephemeral OP1 socket
-        spec = types.SimpleNamespace(name="tower_a")
+        spec = types.SimpleNamespace(name="tower_a", device_prefix="")
         runtime = TowerRuntime(
             spec=spec, acquisition=acquisition, control=control, registry=Registry(acquisition),
             ports=ports, network=network, backend=Backend(), diagnostics=log,

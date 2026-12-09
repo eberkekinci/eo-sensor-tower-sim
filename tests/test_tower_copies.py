@@ -1,0 +1,423 @@
+"""Tower copies: a second tower on the vehicle with its own devices, frames, ports and streams.
+
+The layout under test is the dual-tower example (tests/data/dual_tower_layout.yaml):
+tower_a carries cam1 and cam2 in port block 0, tower_b carries cam3 in block 1.
+"""
+from __future__ import annotations
+
+import math
+import re
+import shutil
+import sys
+import tempfile
+import types
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+from eo_runtime.paths import set_project_root  # noqa: E402
+set_project_root(ROOT)
+
+from eo_acquisition import device_table as dt  # noqa: E402
+from eo_acquisition.config_loader import (  # noqa: E402
+    ConfigError, carried_cameras, load_acquisition_config, load_layout, load_tower_acquisitions)
+from eo_acquisition.diagnostics import DiagnosticLog  # noqa: E402
+from eo_acquisition.producers import build_native_producers, with_stream_prefix  # noqa: E402
+from eo_acquisition.samples import ImuSample, PanTiltState, Provenance, SampleMeta  # noqa: E402
+from eo_gimbal_control.config import load_control_config  # noqa: E402
+from eo_network.config import TOWER_TELEMETRY_STREAMS, load_network_config, port_table  # noqa: E402
+from eo_network.protocol import load_command_protocol  # noqa: E402
+from eo_network.protocols.eot1 import Eot1TelemetryProtocol  # noqa: E402
+from eo_network.senders import build_network_outputs  # noqa: E402
+from eo_operator.config import load_operator_config  # noqa: E402
+from eo_operator.protocol import OperatorRequest  # noqa: E402
+from eo_pipeline.config import for_towers, load_pipeline_config  # noqa: E402
+from eo_runtime import geometry, placement  # noqa: E402
+from eo_runtime.controllers.tower_runtime import TowerRuntime  # noqa: E402
+from eo_tracking.config import load_tracking_config  # noqa: E402
+
+from test_network import RecordingDatagramSender, RecordingVideoSender  # noqa: E402
+from test_tower_runtime import Backend, Registry  # noqa: E402
+
+DUAL_LAYOUT = ROOT / "tests/data/dual_tower_layout.yaml"
+
+
+def dual_root(test: unittest.TestCase) -> Path:
+    """A disposable copy of config/ whose towers are the dual-tower example's."""
+    directory = Path(tempfile.mkdtemp())
+    test.addCleanup(shutil.rmtree, directory)
+    shutil.copytree(ROOT / "config", directory / "config")
+    path = directory / "config/towers.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["towers"] = yaml.safe_load(DUAL_LAYOUT.read_text(encoding="utf-8"))["towers"]
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    return directory
+
+
+def launch_world(test: unittest.TestCase, root: Path, text: str | None = None) -> str:
+    """worlds/single_drone.wbt (or `text`) after the launcher wrote `root`'s layout into it."""
+    directory = Path(tempfile.mkdtemp())
+    test.addCleanup(shutil.rmtree, directory)
+    world = directory / "single_drone.wbt"
+    world.write_text(text or (ROOT / "worlds/single_drone.wbt").read_text(encoding="utf-8"), encoding="utf-8")
+    geometry.apply_vehicle_layout(world, root)
+    return world.read_text(encoding="utf-8")
+
+
+class LayoutAndConfigTests(unittest.TestCase):
+    def test_each_tower_has_its_cameras_prefix_and_block(self):
+        root = dual_root(self)
+        layout = load_layout(root)
+        self.assertEqual([(t.name, t.cameras, t.port_block, t.device_prefix) for t in layout.towers],
+                         [("tower_a", ("cam1", "cam2"), 0, ""), ("tower_b", ("cam3",), 1, "tower_b/")])
+        acquisitions = load_tower_acquisitions(root)
+        self.assertEqual({name: list(a.cameras) for name, a in acquisitions.items()},
+                         {"tower_a": ["cam1", "cam2"], "tower_b": ["cam3"]})
+        self.assertEqual(list(carried_cameras(acquisitions)), ["cam1", "cam2", "cam3"])
+        for name, acquisition in acquisitions.items():
+            load_control_config(root, acquisition, name)
+        with self.assertRaisesRegex(ConfigError, "exactly one tower, found 2"):
+            load_acquisition_config(root)
+
+    def test_port_block_one_shifts_every_tower_port(self):
+        root = dual_root(self)
+        network = load_network_config(root, carried_cameras(load_tower_acquisitions(root)))
+        ports = port_table(network, (0, 1), load_operator_config(root).port)
+        self.assertEqual({name: e.port for name, e in ports[0].telemetry.items()},
+                         {"payload_imu": 5710, "lrf_range": 5712, "pan_tilt_state": 5713, "gimbal_state": 5714})
+        self.assertEqual({name: e.port for name, e in ports[1].telemetry.items()},
+                         {"payload_imu": 6710, "lrf_range": 6712, "pan_tilt_state": 6713, "gimbal_state": 6714})
+        self.assertEqual((ports[1].command_port, ports[1].operator_port), (6820, 6800))
+        # Cameras never shift: cam3 keeps its ports on tower_b.
+        self.assertEqual((network.video["cam3"].endpoint.port, network.video["cam3"].metadata_endpoint.port),
+                         (5604, 5605))
+
+
+class GeometryAndWorldTests(unittest.TestCase):
+    def test_frames_carry_the_tower_prefix(self):
+        frames = {f.name: f for f in geometry.load_tower_geometry(dual_root(self)).frames}
+        self.assertEqual(frames["tower_b/tower_base"].parent, "vehicle")
+        self.assertEqual(frames["tower_b/tower_base"].translation_m, (0.0, -0.24, 0.28))
+        self.assertEqual(frames["tower_base"].translation_m, (0.0, 0.24, 0.28))
+        self.assertEqual(frames["tower_b/cam3"].parent, "tower_b/sensor_head")
+        self.assertEqual(frames["cam1"].parent, "sensor_head")
+        self.assertNotIn("cam3", frames)
+        self.assertNotIn("tower_b/cam1", frames)
+        self.assertEqual(sum(name == "vehicle_imu" for name in frames), 1)
+
+    def test_the_launcher_adds_a_copy_of_the_worlds_tower(self):
+        root = dual_root(self)
+        text = launch_world(self, root)
+        towers = geometry._world_towers(text, Path("dual.wbt"))
+        self.assertEqual(list(towers), ["tower_a", "tower_b"])
+        self.assertEqual(len(re.findall(r"\bDEF EO_SENSOR_TOWER EoSensorTower\b", text)), 1)
+        self.assertEqual(len(re.findall(r"\bDEF EO_SENSOR_TOWER_TOWER_B EoSensorTower\b", text)), 1)
+        configured = geometry.tower_proto_fields(root)
+        for name, (start, end) in towers.items():
+            fields = geometry._node_fields(text, start, end)
+            with self.subTest(tower=name):
+                for field, value in configured[name].items():
+                    self.assertEqual(fields[field], value, field)
+                # The world-set fields of the shipped node are copied.
+                self.assertEqual(fields["panMinStopRad"], "0")
+                self.assertEqual(fields["cameraAntiAliasing"], "TRUE")
+        tower_b = geometry._node_fields(text, *towers["tower_b"])
+        self.assertEqual((tower_b["towerName"], tower_b["devicePrefix"]), ('"tower_b"', '"tower_b/"'))
+        self.assertEqual((tower_b["cam1Present"], tower_b["cam2Present"], tower_b["cam3Present"]),
+                         ("FALSE", "FALSE", "TRUE"))
+
+    def test_the_default_layout_adds_no_tower(self):
+        self.assertNotIn("EO_SENSOR_TOWER_", launch_world(self, ROOT))
+
+    def test_a_world_without_the_first_tower_or_with_an_unknown_tower_is_refused(self):
+        root = dual_root(self)
+        shipped = (ROOT / "worlds/single_drone.wbt").read_text(encoding="utf-8")
+        with self.assertRaisesRegex(geometry.GeometryConfigError, "first tower is 'tower_a'"):
+            launch_world(self, root, shipped.replace('towerName "tower_a"', 'towerName "tower_b"'))
+        extra = shipped.replace("DEF EO_SENSOR_TOWER EoSensorTower {",
+                                'EoSensorTower { towerName "tower_c" }\n    DEF EO_SENSOR_TOWER EoSensorTower {')
+        with self.assertRaisesRegex(geometry.GeometryConfigError, r"EoSensorTower \['tower_c'\] is not in"):
+            launch_world(self, root, extra)
+
+    def test_scene_geometry_check_covers_every_tower(self):
+        root = dual_root(self)
+        configured = geometry.tower_proto_fields(root)
+
+        def reader(fields, kinds):
+            return lambda name, kind: geometry._parse(kinds[name], fields[name])
+        imu = reader(geometry.vehicle_imu_proto_fields(root), geometry.VEHICLE_IMU_FIELD_KINDS)
+        towers = {name: reader(fields, geometry.TOWER_FIELD_KINDS) for name, fields in configured.items()}
+        self.assertEqual(geometry.geometry_mismatches(root, towers, imu), [])
+        moved = dict(configured["tower_b"], translation="0 -0.2 0.28")
+        towers["tower_b"] = reader(moved, geometry.TOWER_FIELD_KINDS)
+        self.assertEqual(len(geometry.geometry_mismatches(root, towers, imu)), 1)
+        del towers["tower_b"]
+        self.assertIn("tower 'tower_b' of config/towers.yaml is not in the scene",
+                      geometry.geometry_mismatches(root, towers, imu))
+
+    def test_tower_defs(self):
+        self.assertEqual(geometry.tower_def(0, "tower_a"), "EO_SENSOR_TOWER")
+        self.assertEqual(geometry.tower_def(1, "tower_b"), "EO_SENSOR_TOWER_TOWER_B")
+
+
+class StreamTests(unittest.TestCase):
+    def test_tower_stream_keys(self):
+        self.assertEqual(dt.tower_stream(dt.STREAM_PAYLOAD_IMU, ""), "payload_imu")
+        self.assertEqual(dt.tower_stream(dt.STREAM_PAYLOAD_IMU, "tower_b/"), "tower_b/payload_imu")
+        self.assertEqual(dt.tower_stream("cam3", "tower_b/"), "cam3")
+
+    def test_a_copied_towers_producers_are_prefixed(self):
+        acquisition = load_tower_acquisitions(dual_root(self))["tower_b"]
+        log = DiagnosticLog("test", echo=False)
+        class TowerSlice(Registry):
+            def has(self, name): return name in self.devices
+        producers = with_stream_prefix(build_native_producers(TowerSlice(acquisition), acquisition, log),
+                                       "tower_b/")
+        self.assertEqual([p.stream for p in producers.producers],
+                         ["cam3", "tower_b/payload_imu", "tower_b/lrf_range", "tower_b/pan_tilt_state"])
+
+    def test_queues_for_copied_towers(self):
+        config = for_towers(load_pipeline_config(ROOT), ["tower_b/"], TOWER_TELEMETRY_STREAMS)
+        for stream in TOWER_TELEMETRY_STREAMS:
+            self.assertEqual(config.queues[f"tower_b/{stream}"], config.queues[stream])
+
+    def test_copied_tower_senders_use_shifted_ports_and_plain_wire_names(self):
+        root = dual_root(self)
+        network = load_network_config(root, carried_cameras(load_tower_acquisitions(root)))
+        ports = port_table(network, (0, 1), 5800)
+        opened = {}
+
+        class FakeBackend:
+            def open_video_sender(self, config):
+                return RecordingVideoSender()
+
+            def open_datagram_sender(self, host, port):
+                opened[port] = RecordingDatagramSender()
+                return opened[port]
+        outputs = build_network_outputs(FakeBackend(), network, {name: 1.0 for name in network.video},
+                                        DiagnosticLog("test", echo=False), Eot1TelemetryProtocol(),
+                                        tower_telemetry={"tower_b/": ports[1].telemetry})
+        for stream in TOWER_TELEMETRY_STREAMS:
+            self.assertIn(stream, outputs.telemetry_senders)
+            self.assertIn(f"tower_b/{stream}", outputs.telemetry_senders)
+        sample = ImuSample(SampleMeta("tower_b/payload_imu", 3, 0.008, Provenance.NATIVE),
+                           (0.0, 0.0, 0.1), (0.0, 0.0, 0.2), (0.0, 0.0, 9.81))
+        outputs.telemetry_senders["tower_b/payload_imu"].consume(sample)
+        outputs.telemetry_senders["tower_b/gimbal_state"]  # opened on 6714
+        (payload,) = opened[6710].datagrams
+        self.assertEqual(opened[5710].datagrams, [])
+        record = Eot1TelemetryProtocol().decode(payload, "payload_imu")
+        self.assertEqual((record.stream, record.seq), ("payload_imu", 3))
+        self.assertIn(6714, opened)
+
+
+class CopiedTowerRuntimeTests(unittest.TestCase):
+    def runtime(self, root, name):
+        acquisition = load_tower_acquisitions(root)[name]
+        control = load_control_config(root, acquisition, name)
+        network = load_network_config(root, carried_cameras(load_tower_acquisitions(root)))
+        spec = next(spec for spec in load_layout(root).towers if spec.name == name)
+        ports = replace(port_table(network, (0, 1), 5800)[spec.port_block], operator_port=0)
+        runtime = TowerRuntime(
+            spec=spec, acquisition=acquisition, control=control, registry=Registry(acquisition),
+            ports=ports, network=network, backend=Backend(), diagnostics=DiagnosticLog("test", echo=False),
+            operator_config=load_operator_config(ROOT), operator_codec=None,
+            tracking_config=load_tracking_config(ROOT), measurement_codec="eom2",
+            command_protocol=load_command_protocol("eot1"), step_s=0.008)
+        self.addCleanup(runtime.operator_source.close)
+        outputs = types.SimpleNamespace(
+            fov=types.SimpleNamespace(snapshot=runtime.initial_fov_rad, set=lambda *a: None),
+            video_senders={}, telemetry_senders={})
+        runtime.attach(outputs=outputs, pipeline=types.SimpleNamespace(queue_stats=dict, worker_stats=dict),
+                       stats_interval_s=1.0, status_identity={})
+        return runtime
+
+    def test_a_copied_tower_steps_on_its_own_streams(self):
+        root = dual_root(self)
+        runtime = self.runtime(root, "tower_b")
+        self.assertEqual((runtime.payload_stream, runtime.joint_stream, runtime.gimbal_state_stream),
+                         ("tower_b/payload_imu", "tower_b/pan_tilt_state", "tower_b/gimbal_state"))
+        self.assertEqual(runtime.label, " (tower_b)")
+        meta = SampleMeta("tower_b/pan_tilt_state", 1, 0.008, Provenance.NATIVE)
+        batch = []
+        # Port block 0's joint state belongs to tower_a: tower_b ignores it.
+        runtime.step(0.008, 0, {dt.STREAM_PAN_TILT: PanTiltState(meta, 0.0, 0.0)}, batch)
+        self.assertEqual(batch, [])
+        runtime.step(0.008, 0, {"tower_b/pan_tilt_state": PanTiltState(meta, 0.0, 0.0)}, batch)
+        self.assertEqual([stream for stream, _ in batch], ["tower_b/gimbal_state"])
+
+    def test_copied_tower_results_go_to_its_subdirectory(self):
+        root = dual_root(self)
+        first, copied = self.runtime(root, "tower_a"), self.runtime(root, "tower_b")
+        run = Path("outputs/x/operator")
+        self.assertEqual(first.results_dir(run), run)
+        self.assertEqual(copied.results_dir(run), run / "tower_b")
+        with tempfile.TemporaryDirectory() as tmp:
+            copied.close_operator(copied.results_dir(Path(tmp)), 0.0)
+            self.assertTrue((Path(tmp) / "tower_b/operator_summary.json").is_file())
+            self.assertTrue((Path(tmp) / "tower_b/tracking_pid.json").is_file())
+
+    def test_drive_is_refused_on_a_tower_that_does_not_drive_the_wheels(self):
+        runtime = self.runtime(dual_root(self), "tower_b")
+        runtime.operator.drive_refusal = "tower_b does not drive the wheels; send DRIVE to tower_a's OP1 port 5800"
+        operator = runtime.operator
+        operator.step(0.008, (0.0, 0.0), [OperatorRequest(1, "DRIVE", ("throttle", "1", "fine"))], [])
+        self.assertEqual(operator.stats["rejected"], 1)
+        self.assertIn("does not drive the wheels", operator.message)
+        self.assertEqual(operator.drive["throttle"], (0.0, 0.0))
+
+
+def moved(test: unittest.TestCase, **mounts) -> Path:
+    """The dual layout with towers moved: tower name -> translation_m."""
+    root = dual_root(test)
+    path = root / "config/towers.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for name, translation in mounts.items():
+        document["towers"][name]["mount"]["translation_m"] = translation
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    return root
+
+
+class PlacementTests(unittest.TestCase):
+    def test_the_dual_example_and_the_single_tower_pass(self):
+        self.assertEqual(placement.placement_problems(dual_root(self)), [])
+        self.assertEqual(placement.placement_problems(ROOT), [])
+
+    def test_heads_that_can_meet_are_refused(self):
+        root = moved(self, tower_a=[0.0, 0.13, 0.28], tower_b=[0.0, -0.13, 0.28])
+        problems = placement.placement_problems(root)
+        self.assertTrue(any("tilt assembly and tower_b's tilt assembly overlap by 0.210 m" in p
+                            for p in problems), problems)
+        with self.assertRaisesRegex(ValueError, "can run into each other"):
+            placement.check_placement(root)
+
+    def test_different_heights_clear_the_heads(self):
+        # tower_b raised so its base (z >= 0.93 m) clears the top of tower_a's head envelope (0.87 m).
+        root = moved(self, tower_a=[0.0, 0.13, 0.28], tower_b=[0.0, -0.13, 0.95])
+        self.assertEqual(placement.placement_problems(root), [])
+
+    def test_a_camera_looking_across_another_tower_at_home_is_refused(self):
+        root = moved(self, tower_a=[0.25, 0.0, 0.28], tower_b=[-0.25, 0.0, 0.28])
+        problems = placement.placement_problems(root)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("cam3 on tower 'tower_b' sees tower 'tower_a'", problems[0])
+
+    def test_box_and_cylinder_clearances(self):
+        box = placement.Part("base", 0.0, 0.0, 0.0, 1.0, half_x=0.1, half_y=0.05)
+        turned = placement.Part("base", 0.0, 0.0, 0.0, 1.0, half_x=0.1, half_y=0.05, yaw=math.pi / 2)
+        circle = placement.Part("head", 0.3, 0.0, 0.0, 1.0, radius=0.1)
+        self.assertAlmostEqual(box.gap(circle), 0.1)
+        self.assertAlmostEqual(turned.gap(circle), 0.15)
+        self.assertAlmostEqual(circle.gap(box), 0.1)
+        other = placement.Part("base", 0.25, 0.0, 0.0, 1.0, half_x=0.1, half_y=0.05)
+        self.assertAlmostEqual(box.gap(other), 0.05)
+        self.assertLess(box.gap(replace(other, x=0.15)), 0)
+        self.assertFalse(box.meets_in_z(replace(other, z_min=1.0, z_max=2.0)))
+
+
+class ClientTests(unittest.TestCase):
+    TRACKER = ROOT / "example_apps/tracker/config/tracker.yaml"
+
+    def tracker_yaml(self, selected: int) -> Path:
+        document = yaml.safe_load(self.TRACKER.read_text(encoding="utf-8"))
+        document["tracker"]["ui"]["initial_selected_camera"] = selected
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory)
+        path = directory / "tracker.yaml"
+        path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        return path
+
+    def test_a_client_follows_the_selected_towers_cameras_and_ports(self):
+        sys.path.insert(0, str(ROOT / "example_apps"))
+        from tracker.config import TrackerConfigError, load_config
+        root = dual_root(self)
+        first = load_config(self.TRACKER, root)
+        self.assertEqual((first.tower, first.port_shift, first.command_port, first.payload_imu_port),
+                         ("tower_a", 0, 5820, 5710))
+        self.assertEqual([camera.name for camera in first.cameras], ["cam1", "cam2"])
+        second = load_config(self.tracker_yaml(3), root, tower="tower_b")
+        self.assertEqual((second.tower, second.port_shift, second.command_port, second.payload_imu_port),
+                         ("tower_b", 1000, 6820, 6710))
+        self.assertEqual([camera.name for camera in second.cameras], ["cam3"])
+        self.assertEqual(second.metadata_ports, {3: 5605})
+        with self.assertRaisesRegex(TrackerConfigError, "is 1, but tower_b carries cameras \\[3\\]"):
+            load_config(self.TRACKER, root, tower="tower_b")
+        with self.assertRaisesRegex(TrackerConfigError, "no tower 'tower_z'"):
+            load_config(self.TRACKER, root, tower="tower_z")
+
+    def test_the_stations_lrf_endpoint_follows_the_tower(self):
+        sys.path.insert(0, str(ROOT / "example_apps"))
+        from operator_station.telemetry_receiver import load_telemetry_endpoint
+        self.assertEqual(load_telemetry_endpoint(ROOT, "lrf_range", 1000).port, 6712)
+        self.assertEqual(load_telemetry_endpoint(ROOT, "sensor_geometry", 1000).port, 5715)
+
+    def test_the_station_draws_the_laser_from_its_towers_frames(self):
+        import test_operator_station as tos
+        moved = tos.moved_lrf(0.2)               # tower_b's LRF sits elsewhere than tower_a's
+        names = {frame.name for frame in moved.frames}
+        copied = tuple(replace(frame, name="tower_b/" + frame.name,
+                               parent="tower_b/" + frame.parent if frame.parent in names else frame.parent)
+                       for frame in moved.frames)
+        both = replace(tos.GEOMETRY, frames=tos.GEOMETRY.frames + copied)
+
+        def mark(config, geometry):
+            session, _, _ = tos.make_session()
+            station = tos.Station(tos.RecordingConsole(), session, config, algorithm="csrt",
+                                  gyro_enabled=True, record=lambda row: None, note=lambda *_: None,
+                                  lrf=tos.lrf(10.0), lrf_max_range_m=2000.0, lrf_stale_s=0.2,
+                                  geometry=tos.geometry_receiver(geometry), clock=tos.Clock())
+            session.fov_rad[station.selected] = math.radians(70)
+            station.status = {"pan_deg": 12.0, "tilt_deg": -4.0}
+            return station.laser_mark()
+
+        expected, _ = mark(tos.CONFIG, moved)
+        got, note = mark(replace(tos.CONFIG, frame_prefix="tower_b/"), both)
+        self.assertEqual(note, "")
+        self.assertEqual((round(got.u, 6), round(got.v, 6)), (round(expected.u, 6), round(expected.v, 6)))
+        self.assertNotEqual(round(got.u, 3), round(mark(tos.CONFIG, both)[0].u, 3))
+        self.assertEqual(mark(replace(tos.CONFIG, frame_prefix="tower_c/"), both),
+                         (None, "geometry has no tower_c/cam1 or tower_c/lrf_range frame"))
+
+    def test_a_second_station_runs_without_the_shared_geometry_port(self):
+        import test_operator_station as tos
+        from operator_station.app import SHARED_PORT_IN_USE
+        from operator_station.telemetry_receiver import TelemetryEndpoint, TelemetryReceiver
+        first = TelemetryReceiver(TelemetryEndpoint("sensor_geometry", "127.0.0.1", 0, True),
+                                  lambda data, kind: None, tos.proto.KIND_SENSOR_GEOMETRY)
+        self.addCleanup(first.close)
+        port = first._socket.getsockname()[1]
+        with self.assertRaises(OSError) as raised:
+            TelemetryReceiver(TelemetryEndpoint("sensor_geometry", "127.0.0.1", port, True),
+                              lambda data, kind: None, tos.proto.KIND_SENSOR_GEOMETRY)
+        self.assertIn(raised.exception.errno, SHARED_PORT_IN_USE)
+        session, _, _ = tos.make_session()
+        station = tos.Station(tos.RecordingConsole(), session, tos.CONFIG, algorithm="csrt",
+                              gyro_enabled=True, record=lambda row: None, note=lambda *_: None,
+                              lrf=tos.lrf(10.0), geometry=None,
+                              geometry_unavailable=f"port {port} in use by another client")
+        self.assertEqual(station.laser_mark(),
+                         (None, f"laser mark off: port {port} in use by another client"))
+        self.assertIn(f"geometry off (port {port} in use by another client)", station.rows()[2])
+
+
+class OracleTests(unittest.TestCase):
+    def test_the_oracle_refuses_a_camera_on_a_copied_tower(self):
+        from eo_runtime.preflight import check_oracle
+        with self.assertRaisesRegex(ValueError, "camera 3 is on tower 'tower_b'; the oracle follows the "
+                                                "first tower \\(tower_a\\).*cam1, cam2"):
+            check_oracle(dual_root(self), 3)
+
+
+class HowToTests(unittest.TestCase):
+    def test_the_how_to_shows_the_tested_dual_layout(self):
+        text = (ROOT / "docs/how-to/use-two-towers.md").read_text(encoding="utf-8")
+        blocks = [yaml.safe_load(block) for block in re.findall(r"```yaml\n(.*?)```", text, re.S)]
+        expected = yaml.safe_load(DUAL_LAYOUT.read_text(encoding="utf-8"))
+        self.assertIn(expected, blocks)
+
+
+if __name__ == "__main__":
+    unittest.main()

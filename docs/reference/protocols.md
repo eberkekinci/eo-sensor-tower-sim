@@ -34,7 +34,11 @@ tower k (its `port_block` in `config/towers.yaml`) adds k × `network.port_block
 (1000) to each. vehicle_imu, sensor_geometry and scene_truth are one per vehicle. A
 camera keeps its video and metadata ports on whichever tower carries it; a camera
 on no tower has no stream. Every port must be distinct; preflight and the tower
-controller refuse a collision.
+controller refuse a collision. A copied tower sends the same messages as port
+block 0 (same stream names and message types); the port identifies the tower.
+Its frames in sensor_geometry carry the `<tower>/` prefix (`tower_b/sensor_head`).
+OP1 DRIVE is accepted only by the first tower's port; another tower refuses it
+and names that port.
 
 Samples start at 8 ms (125 Hz) or 40 ms (25 Hz). Acquisition/metadata streams
 start at sequence 0; gimbal_state starts at 1. sensor_geometry starts at

@@ -186,11 +186,10 @@ class TruthStreamSender:
 def open_truth_stream(root: Any, layout: RowLayout, records: Sequence[dict[str, Any]],
                       timing_profile: str) -> TruthStreamSender:
     """Startup only: the configured endpoint and telemetry protocol, then the worker."""
-    from eo_acquisition.config_loader import load_acquisition_config
+    from eo_acquisition.config_loader import carried_cameras, load_tower_acquisitions
     from eo_network import protocol as proto
     from eo_network.config import SCENE_TRUTH_CHANNEL, load_network_config
-    acquisition = load_acquisition_config(root, timing_profile)
-    network = load_network_config(root, acquisition.cameras)
+    network = load_network_config(root, carried_cameras(load_tower_acquisitions(root, timing_profile)))
     endpoint = network.telemetry.get(SCENE_TRUTH_CHANNEL)
     if endpoint is None:
         raise RuntimeError(f"--truth-stream needs network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL} "

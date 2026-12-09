@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import json
 import socket
 import time
@@ -49,6 +50,8 @@ from .symbology import StationWindow, render, to_bgr
 ROOT = project_root()
 # Terminal-key wait per loop when no frame arrived; frames come every 40 ms.
 KEY_WAIT_S = 0.004
+# "Address already in use": POSIX errno, and WSAEADDRINUSE on Windows.
+SHARED_PORT_IN_USE = frozenset({errno.EADDRINUSE, 10048})
 
 
 def _parse(argv: list[str] | None) -> argparse.Namespace:
@@ -63,6 +66,8 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--headless-seconds", type=float, default=0,
                         help="Unattended run: no window or key input; acquire the centred box, "
                              "run N wall seconds, then STOP and exit")
+    parser.add_argument("--tower", default=None,
+                        help="Tower of config/towers.yaml to operate (default: the first tower)")
     return parser.parse_args(argv)
 
 
@@ -79,8 +84,10 @@ def tracker_factory(config: TrackerConfig):
 
 def main(argv: list[str] | None = None) -> int:
     args = _parse(argv)
-    config = load_config(args.config, ROOT, args.timing_profile)
+    config = load_config(args.config, ROOT, args.timing_profile, args.tower)
     operator = load_operator_config(ROOT)
+    # The tower's OP1 port: port block 0's from config/operator.json, shifted by its block.
+    operator_port = operator.port + config.port_shift
     headless = args.headless_seconds > 0
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -100,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         reader = None if headless else stack.enter_context(KeyReader())
         enable_ansi_console()  # VT escapes on legacy Windows consoles; no-op elsewhere
         display = TerminalDisplay(
-            f"{operator.bind_host}:{operator.port}", refresh_hz=operator.display_refresh_hz,
+            f"{operator.bind_host}:{operator_port}", refresh_hz=operator.display_refresh_hz,
             non_tty_interval_s=operator.non_tty_status_interval_s,
             is_tty=False if headless else None, title="EO operator station",
             information=station_information, compact=station_compact,
@@ -123,14 +130,28 @@ def main(argv: list[str] | None = None) -> int:
         stack.callback(imu.close)
         # LRF and geometry are decoded with the simulator's configured codec.
         protocol_spec, decode = load_client_decoder(ROOT)
-        lrf_config = load_acquisition_config(ROOT).lrf
+        lrf_config = load_acquisition_config(ROOT, config.timing_profile, config.tower).lrf
         receivers: dict[str, TelemetryReceiver | None] = {}
+        geometry_unavailable = None
         for channel, kind in (("lrf_range", KIND_LRF), ("sensor_geometry", KIND_SENSOR_GEOMETRY)):
-            endpoint = load_telemetry_endpoint(ROOT, channel)
-            receivers[channel] = TelemetryReceiver(endpoint, decode, kind) if endpoint.enabled else None
-            if receivers[channel] is not None:
-                stack.callback(receivers[channel].close)
+            endpoint = load_telemetry_endpoint(ROOT, channel, config.port_shift)
+            receivers[channel] = None
+            if not endpoint.enabled:
+                continue
+            try:
+                receivers[channel] = TelemetryReceiver(endpoint, decode, kind)
+            except OSError as error:
+                # sensor_geometry is a vehicle stream with one port for every tower: a
+                # second station on this host cannot bind it and runs without the laser mark.
+                if channel != "sensor_geometry" or error.errno not in SHARED_PORT_IN_USE:
+                    raise
+                geometry_unavailable = f"port {endpoint.port} in use by another client"
+                print(f"Operator station: sensor_geometry {geometry_unavailable}; "
+                      "running without the laser mark.", flush=True)
+                continue
+            stack.callback(receivers[channel].close)
         lrf, geometry = receivers["lrf_range"], receivers["sensor_geometry"]
+        summary["sensor_geometry_unavailable"] = geometry_unavailable
         summary["telemetry_protocol"] = protocol_spec
         sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         stack.callback(sender.close)
@@ -145,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
                 return False
             return True
 
-        console = Console(operator.bind_host, operator.port, codec=load_operator_codec(operator.codec))
+        console = Console(operator.bind_host, operator_port, codec=load_operator_codec(operator.codec))
         stack.callback(console.socket.close)
         session = MeasurementSession(
             producer, send, tracker_factory(config), width_px=config.width_px,
@@ -156,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
                           lrf_max_range_m=lrf_config.max_range_m,
                           # Five sample periods without a reading marks the range stale.
                           lrf_stale_s=5 * lrf_config.sampling_period_ms / 1000,
-                          geometry=geometry)
+                          geometry=geometry, geometry_unavailable=geometry_unavailable)
 
         def final_stop() -> None:
             # Invalidate the track and request all-stop, as both separate apps do on exit.

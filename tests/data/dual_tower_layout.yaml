@@ -1,0 +1,22 @@
+# The dual-tower example layout (docs/how-to/use-two-towers.md): paste it over
+# the `towers:` section of config/towers.yaml. tests/test_tower_copies.py checks
+# that the how-to shows exactly this block.
+towers:
+  tower_a:
+    type: standard
+    mount:
+      parent: vehicle
+      translation_m: [0.0, 0.24, 0.28]    # left of the centre line; axes 0.48 m apart so the heads never meet
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam1, cam2]
+    port_block: 0                         # the shipped ports and unprefixed names
+    overrides: {}
+  tower_b:
+    type: standard
+    mount:
+      parent: vehicle
+      translation_m: [0.0, -0.24, 0.28]   # right of the centre line; both face forward
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam3]
+    port_block: 1                         # every tower port + 1000; devices and frames "tower_b/..."
+    overrides: {}

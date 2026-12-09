@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 import yaml
 
-from eo_network.config import telemetry_entries
+from eo_network.config import TOWER_TELEMETRY_STREAMS, telemetry_entries
 from eo_network.protocol import (
     ProtocolError, TelemetryRecord, load_telemetry_protocol, telemetry_decoder,
 )
@@ -43,12 +43,16 @@ class Received:
     received_s: float           # local monotonic receive time, for freshness only
 
 
-def load_telemetry_endpoint(root: Path, channel: str) -> TelemetryEndpoint:
-    """One channel's endpoint and enable flag from config/network.yaml."""
+def load_telemetry_endpoint(root: Path, channel: str, port_shift: int = 0) -> TelemetryEndpoint:
+    """One channel's endpoint and enable flag from config/network.yaml. A tower
+    stream's port is shifted by `port_shift` (the watched tower's port block);
+    vehicle streams have one port."""
     network = yaml.safe_load((root / "config/network.yaml").read_text(encoding="utf-8"))["network"]
     outbound = network["outbound"]
     entry = telemetry_entries(network)[channel]
-    return TelemetryEndpoint(channel, str(outbound["host"]), int(entry["port"]), bool(entry.get("enabled", True)))
+    shift = port_shift if channel in TOWER_TELEMETRY_STREAMS else 0
+    return TelemetryEndpoint(channel, str(outbound["host"]), int(entry["port"]) + shift,
+                             bool(entry.get("enabled", True)))
 
 
 def load_client_decoder(root: Path) -> tuple[str, Decoder]:
@@ -63,7 +67,11 @@ class TelemetryReceiver:
                  clock: Callable[[], float] = time.monotonic, socket_factory=socket.socket) -> None:
         self.channel, self._decode, self._kind, self._clock = endpoint.channel, decode, kind, clock
         self._socket = socket_factory(socket.AF_INET, socket.SOCK_DGRAM)
-        self._socket.bind((endpoint.host, endpoint.port))
+        try:
+            self._socket.bind((endpoint.host, endpoint.port))
+        except OSError:
+            self._socket.close()
+            raise
         self._socket.settimeout(0.1)
         self._lock = threading.Lock()
         self._stop = threading.Event()

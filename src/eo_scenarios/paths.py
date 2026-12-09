@@ -26,8 +26,10 @@ def validate_world_bindings(world: Path, name: str, member_defs: tuple[str, ...]
     loading Webots. Comments cannot satisfy the required declarations.
     """
     reserved = {"PIONEER_3AT", "EO_SENSOR_TOWER", "EO_VEHICLE_IMU", "SUPERVISOR"}
-    if reserved.intersection(member_defs):
-        raise ValueError(f"{world}: target DEFs cannot reuse reserved rig/Supervisor DEFs.")
+    # EO_SENSOR_TOWER_<NAME>: the launcher adds a node per copied tower (eo_runtime.geometry.tower_def).
+    if reserved.intersection(member_defs) or any(d.startswith("EO_SENSOR_TOWER_") for d in member_defs):
+        raise ValueError(f"{world}: target DEFs cannot reuse reserved rig/Supervisor DEFs "
+                         f"(including EO_SENSOR_TOWER_<NAME>).")
     text = re.sub(r"(?m)#.*$", "", world.read_text(encoding="utf-8"))
     for argument, expected in (("example", name), ("scenario", name)):
         values = re.findall(r'"--' + argument + r'=([^"\s]+)"', text)

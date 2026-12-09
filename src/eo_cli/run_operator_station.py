@@ -29,6 +29,9 @@ def main() -> int:
     parser.add_argument("--headless-seconds", type=float, default=0,
                         help="Unattended run with no window or key input: acquire the centred box, "
                              "run N wall seconds, then STOP and exit.")
+    parser.add_argument("--tower", default=None,
+                        help="Tower of config/towers.yaml to operate (default: the first tower); "
+                             "its OP1, tracker and tower telemetry ports follow its port block.")
     args = parser.parse_args()
     if not math.isfinite(args.headless_seconds) or args.headless_seconds < 0:
         parser.error("--headless-seconds must be finite and nonnegative")
@@ -39,7 +42,7 @@ def main() -> int:
     config = args.config.resolve()
     try:
         from eo_runtime.preflight import check_station
-        check_station(root, config, args.timing_profile, headless=headless)
+        check_station(root, config, args.timing_profile, headless=headless, tower=args.tower)
     except (ValueError, OSError, RuntimeError, KeyError, TypeError, yaml.YAMLError) as error:
         parser.exit(2, f"Operator station preflight failed: {error}\n")
     # Delayed so base setup and --help do not require OpenCV.
@@ -60,10 +63,13 @@ def main() -> int:
         from eo_operator.config import load_operator_config
         from eo_tracking.measurement import TRACKER_VERSION
         operator = load_operator_config(root)
+        from tracker.config import load_config
+        tracker_config = load_config(config, root, args.timing_profile, args.tower)
         (output / "run.json").write_text(json.dumps({
             "application": "operator_station", "timing_profile": args.timing_profile,
             "measurement_interface": TRACKER_VERSION, "operator_codec": operator.codec,
-            "operator_endpoint": f"{operator.bind_host}:{operator.port}",
+            "tower": tracker_config.tower,
+            "operator_endpoint": f"{operator.bind_host}:{operator.port + tracker_config.port_shift}",
             "tracker": args.tracker, "headless_seconds": args.headless_seconds,
             "opencv_version": module.cv2.__version__, "config": str(config),
             "project_root": str(root)}, indent=2) + "\n", encoding="utf-8")
@@ -74,6 +80,8 @@ def main() -> int:
         argv += ["--tracker", args.tracker]
     if headless:
         argv += ["--headless-seconds", str(args.headless_seconds)]
+    if args.tower:
+        argv += ["--tower", args.tower]
     mode = f"headless {args.headless_seconds:g} s" if headless else "interactive"
     print(f"Operator station: {mode}; {args.timing_profile}; outputs: {output}", flush=True)
     status = module.main(argv)

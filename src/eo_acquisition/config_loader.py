@@ -602,3 +602,17 @@ def load_acquisition_config(
         return build_config(*_apply_timing_profile(*documents, selected))
     except ConfigError as error:
         raise ConfigError(translate_legacy_paths(str(error), spec)) from error
+
+
+def load_tower_acquisitions(project_root: Path,
+                            timing_profile_name: str | None = None) -> dict[str, AcquisitionConfig]:
+    """Every tower's acquisition configuration by tower name, in layout order. The
+    first tower's also answers vehicle-wide questions (step, vehicle IMU, timing grid)."""
+    return {spec.name: load_acquisition_config(project_root, timing_profile_name, spec.name)
+            for spec in load_layout(project_root).towers}
+
+
+def carried_cameras(acquisitions: Mapping[str, AcquisitionConfig]) -> dict[str, CameraConfig]:
+    """Every carried camera by name, across the towers' acquisition configurations."""
+    return {name: camera for acquisition in acquisitions.values()
+            for name, camera in acquisition.cameras.items()}

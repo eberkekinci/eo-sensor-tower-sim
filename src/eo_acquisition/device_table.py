@@ -109,6 +109,13 @@ def tower_devices(cameras: Iterable[str], prefix: str = "") -> tuple[DeviceEntry
                  if entry.frame != "vehicle")
 
 
+def tower_stream(stream: str, prefix: str) -> str:
+    """A tower's internal stream key. Cameras keep their names (a camera sits on one
+    tower); every other tower stream carries the tower's prefix ("" in port block 0).
+    The wire keeps the plain names: the port block identifies the tower."""
+    return stream if stream in CAMERA_NAMES else prefix + stream
+
+
 def entry_for(name: str) -> DeviceEntry:
     """Look one frozen device up, failing with the list of legal names."""
     try:

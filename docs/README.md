@@ -28,6 +28,7 @@ the source directory using its `.venv`.
 - [Copy the supported city](how-to/copy-a-city.md).
 - [Change/restore configuration](how-to/change-configuration.md), [key-by-key ownership](reference/configuration.md).
 - [Change which cameras a tower carries](how-to/change-tower-cameras.md): one to three cameras, colour and zoom presets.
+- [Run two towers on the vehicle](how-to/use-two-towers.md): a second tower, its ports, the placement check and a client per tower.
 - [Contribute code/docs or a named world](../CONTRIBUTING.md).
 - [Review/export source](contributing/source-packaging.md), [release validation and independent walkthrough](contributing/release-validation.md).
 - [Development version and Unreleased changes](../CHANGELOG.md).

@@ -21,7 +21,7 @@ class ReleasePackageTests(unittest.TestCase):
             "docs/contributing/validation.md", "docs/concepts/time-and-paced-output.md", "docs/reference/asset-provenance.md",
             "docs/how-to/troubleshoot.md", "docs/reference/known-limits.md", "docs/reference/licensing.md",
             "tools/release/package_release.py", "templates/new_world/world.wbt.in",
-            "worlds/single_drone.wbt", "worlds/multi_drone.wbt", "worlds/moving_cars.wbt",
+            "worlds/single_drone.wbt", "worlds/multi_drone.wbt", "worlds/moving_cars.wbt", "worlds/dual_drone.wbt",
         )
         self.assertEqual([name for name in required if not (ROOT / name).is_file()], [])
 

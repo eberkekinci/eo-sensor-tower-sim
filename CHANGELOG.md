@@ -6,6 +6,26 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- **Configurable towers, milestone 2 (in progress): tower copies.** A layout
+  can carry up to three towers, each a full copy of its type with its own
+  devices (`tower_b/pan_motor`, ...), frames (`tower_b/sensor_head`, ...), safety
+  layer, operator and track controller, and its own port block (block k shifts
+  the tower's OP1, tracker and tower telemetry ports by k × 1000; cameras and
+  vehicle streams keep theirs). The launcher adds the extra tower nodes to the
+  run's world, so worlds are unchanged. Preflight refuses towers whose swept
+  volumes can meet and cameras that look across another tower at home. Only the
+  first tower's operator drives the wheels; OP1 `DRIVE` on another tower is
+  refused. A copied tower writes its results under `operator/<tower>/`,
+  `controller_steps.csv` gains per-tower command columns and `ground_truth.csv`
+  gains `<tower>_sensor_head_*` columns. `--debug-tracking` records every tower.
+  The operator station and example tracker take `--tower`; the station draws
+  the laser mark from its tower's frames, and a second station runs without it
+  because `sensor_geometry` has one port. New example
+  `dual_drone` (two targets) and how-to
+  [run two towers on the vehicle](docs/how-to/use-two-towers.md). The debug
+  analysis, oracle, stream monitor and validation tools still follow the first
+  tower. The default single-tower layout is unchanged.
+
 - **Configurable towers, milestone 1:** the tower is now a configurable type in
   `config/towers.yaml`, and the vehicle layout lists the towers it carries (one in
   this release). A tower carries one to three of the catalog cameras (`cam1`,

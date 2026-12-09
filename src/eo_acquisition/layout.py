@@ -6,8 +6,9 @@ its port block and overrides of its type). `config/sensors.yaml` holds the
 camera catalog and the vehicle IMU. `build_layout` validates both documents
 into one `VehicleLayout` (docs/reference/requirements.md, "Towers and cameras").
 
-This release supports one tower per layout mounted on the vehicle; the loader
-refuses more towers and stacked mounts with a clear message.
+A layout carries one to three towers mounted on the vehicle (three cameras in
+total bound the tower count). Stacked mounts (a tower on another tower's frame)
+are refused with a clear message.
 """
 from __future__ import annotations
 
@@ -24,7 +25,8 @@ CAMERA_IDS: Final = (1, 2, 3)
 #: Gimbal state reports the active FOV of these cameras in fixed fields.
 COMMANDABLE_CAMERA_IDS: Final = (1, 2)
 VEHICLE_PARENT: Final = "vehicle"
-MAX_TOWERS: Final = 1
+#: Every tower carries at least one of the three cameras.
+MAX_TOWERS: Final = 3
 _NAME: Final = re.compile(r"[a-z][a-z0-9_]*\Z")
 _TOWER_KEYS: Final = frozenset({"type", "mount", "cameras", "port_block", "overrides"})
 _REQUIRED_TOWER_KEYS: Final = _TOWER_KEYS - {"overrides"}
@@ -263,8 +265,8 @@ def build_layout(towers_doc: Mapping[str, Any], sensors_doc: Mapping[str, Any]) 
     if not entries:
         raise _fail(TOWERS_FILE, "towers", "must list at least one tower.")
     if len(entries) > MAX_TOWERS:
-        raise _fail(TOWERS_FILE, "towers", f"lists {len(entries)} towers; this release supports "
-                    f"{MAX_TOWERS}. More than one tower per vehicle arrives in a later release.")
+        raise _fail(TOWERS_FILE, "towers", f"lists {len(entries)} towers; at most {MAX_TOWERS} are "
+                    f"supported (every tower carries at least one of the {MAX_CAMERAS} cameras).")
 
     towers: list[TowerSpec] = []
     carried: dict[str, str] = {}

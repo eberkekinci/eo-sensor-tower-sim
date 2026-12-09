@@ -67,10 +67,20 @@ class LayoutTest(unittest.TestCase):
                 self.tower["cameras"] = cameras
                 self.refused(fragment)
 
-    def test_more_than_one_tower_is_refused(self):
+    def test_copied_towers_get_prefixes_and_blocks(self):
         self.towers["towers"]["tower_b"] = dict(copy.deepcopy(self.tower), cameras=["cam3"], port_block=1)
         self.tower["cameras"] = ["cam1", "cam2"]
-        self.refused("supports 1")
+        layout = build_layout(self.towers, self.sensors)
+        self.assertEqual([(t.name, t.port_block, t.device_prefix, t.frame_prefix) for t in layout.towers],
+                         [("tower_a", 0, "", ""), ("tower_b", 1, "tower_b/", "tower_b/")])
+        self.assertEqual(layout.placed_cameras(), ("cam1", "cam2", "cam3"))
+        with self.assertRaisesRegex(LayoutError, "exactly one tower, found 2"):
+            layout.only_tower()
+
+    def test_more_than_three_towers_are_refused(self):
+        for name, block in (("tower_b", 1), ("tower_c", 2), ("tower_d", 3)):
+            self.towers["towers"][name] = dict(copy.deepcopy(self.tower), cameras=["cam3"], port_block=block)
+        self.refused("lists 4 towers; at most 3")
 
     def test_stacked_mount_is_refused(self):
         self.tower["mount"]["parent"] = "tower_a/pan"

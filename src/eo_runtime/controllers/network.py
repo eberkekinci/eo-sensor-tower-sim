@@ -22,7 +22,8 @@ from eo_runtime.paths import project_root
 PROJECT_ROOT: Final = project_root()
 
 from eo_acquisition import device_table as dt  # noqa: E402
-from eo_acquisition.config_loader import ConfigError, load_acquisition_config, load_layout  # noqa: E402
+from eo_acquisition.config_loader import (  # noqa: E402
+    ConfigError, carried_cameras, load_layout, load_tower_acquisitions)
 from eo_acquisition.timing_profiles import (  # noqa: E402
     TimingProfileError,
     load_timing_profile,
@@ -30,7 +31,7 @@ from eo_acquisition.timing_profiles import (  # noqa: E402
 )
 from eo_acquisition.diagnostics import EVENT_STARTUP  # noqa: E402
 from eo_acquisition.discovery import DeviceError, discover_devices  # noqa: E402
-from eo_acquisition.producers import AcquisitionSet, build_native_producers  # noqa: E402
+from eo_acquisition.producers import AcquisitionSet, build_native_producers, with_stream_prefix  # noqa: E402
 from eo_gimbal_control.config import load_control_config  # noqa: E402
 from eo_network import (  # noqa: E402
     NetworkConfigError,
@@ -38,7 +39,7 @@ from eo_network import (  # noqa: E402
     load_network_config,
     verify_enum_coverage,
 )
-from eo_network.config import port_table  # noqa: E402
+from eo_network.config import TOWER_TELEMETRY_STREAMS, port_table  # noqa: E402
 from eo_network.backends import BackendError, build_backend  # noqa: E402
 from eo_network.senders import SENSOR_GEOMETRY_STREAM, SensorGeometrySample  # noqa: E402
 from eo_runtime.geometry import load_tower_geometry  # noqa: E402
@@ -56,7 +57,7 @@ from eo_pipeline import (  # noqa: E402
     build_raw_acquisition,
     load_pipeline_config,
 )
-from eo_pipeline.config import for_cameras  # noqa: E402
+from eo_pipeline.config import for_cameras, for_towers  # noqa: E402
 
 def _results_dir() -> Path:
     'Where this run writes its evidence.'
@@ -80,6 +81,8 @@ STEP_FIELDS: Final = (
     "sim_time_s", "controller_work_ms", "wall_interval_ms",
     "commands_polled", "commands_accepted", "commands_rejected",
 )
+#: Per copied tower, as "<tower>_<field>" after STEP_FIELDS.
+TOWER_STEP_FIELDS: Final = ("commands_polled", "commands_accepted", "commands_rejected")
 
 
 def _duration_from_env_or_world(robot: Robot) -> float:
@@ -115,9 +118,7 @@ class SensorNetworkController(Robot):
             self.layout = load_layout(PROJECT_ROOT)
             # One acquisition and policy configuration per tower; the first tower's
             # also answers vehicle-wide questions (step, vehicle IMU, timing grid).
-            self.tower_acquisitions = {
-                spec.name: load_acquisition_config(PROJECT_ROOT, self.timing_profile.name, spec.name)
-                for spec in self.layout.towers}
+            self.tower_acquisitions = load_tower_acquisitions(PROJECT_ROOT, self.timing_profile.name)
             self.acquisition = self.tower_acquisitions[self.layout.towers[0].name]
             self.pipeline_config = load_pipeline_config(PROJECT_ROOT)
             self.emitter_config = load_emitter_config(
@@ -127,10 +128,11 @@ class SensorNetworkController(Robot):
             self.tower_controls = {
                 name: load_control_config(PROJECT_ROOT, acquisition, name)
                 for name, acquisition in self.tower_acquisitions.items()}
-            self.cameras = {name: camera for acquisition in self.tower_acquisitions.values()
-                            for name, camera in acquisition.cameras.items()}
+            self.cameras = carried_cameras(self.tower_acquisitions)
             self.network = load_network_config(PROJECT_ROOT, self.cameras)
-            self.pipeline_config = for_cameras(self.pipeline_config, self.cameras)
+            self.pipeline_config = for_towers(
+                for_cameras(self.pipeline_config, self.cameras),
+                [spec.device_prefix for spec in self.layout.towers[1:]], TOWER_TELEMETRY_STREAMS)
             # operator_base_port: port block 0's OP1 port, set by the subclass first.
             self.ports = port_table(self.network, tuple(spec.port_block for spec in self.layout.towers),
                                     self.operator_base_port)
@@ -207,14 +209,16 @@ class SensorNetworkController(Robot):
         except DeviceError as error:
             raise RuntimeError(f"EO device discovery failed: {error}") from error
 
-        # One acquisition set polled once per step: the vehicle IMU, then each tower's streams.
+        # One acquisition set polled once per step: the vehicle IMU, then each tower's
+        # streams; a copied tower's are keyed "<tower>/<stream>" (dt.tower_stream).
         producers = list(build_native_producers(
             self.vehicle_registry, self.acquisition, self.diagnostics).producers)
         for spec in self.layout.towers:
             registry, acquisition = self.registries[spec.name], self.tower_acquisitions[spec.name]
-            producers += build_raw_acquisition(
+            producers += with_stream_prefix(build_raw_acquisition(
                 registry, acquisition, self.diagnostics,
-                build_native_producers(registry, acquisition, self.diagnostics)).producers
+                build_native_producers(registry, acquisition, self.diagnostics)),
+                spec.device_prefix).producers
         self.producers = AcquisitionSet(producers)
 
         self.wheels = [self._motor(name) for name in WHEEL_NAMES]
@@ -238,12 +242,19 @@ class SensorNetworkController(Robot):
                 self._make_tower(spec, self.registries[spec.name], self.ports[spec.port_block],
                                  self.wheels if index == 0 else ())
                 for index, spec in enumerate(self.layout.towers))
+            driver = self.towers[0]
+            for tower in self.towers[1:]:
+                tower.operator.drive_refusal = (
+                    f"{tower.spec.name} does not drive the wheels; send DRIVE to {driver.spec.name}'s "
+                    f"OP1 port {driver.ports.operator_port}")
             initial_fov = {name: fov for tower in self.towers
                            for name, fov in tower.initial_fov_rad().items()}
             self.outputs = build_network_outputs(
                 self.backend, self.network,
                 {name: initial_fov[name] for name in self.network.video},
-                self.diagnostics, self.telemetry_protocol)
+                self.diagnostics, self.telemetry_protocol,
+                tower_telemetry={spec.device_prefix: self.ports[spec.port_block].telemetry
+                                 for spec in self.layout.towers[1:]})
         except BackendError as error:
             raise RuntimeError(f"EO network startup failed: {error}") from error
 
@@ -265,7 +276,10 @@ class SensorNetworkController(Robot):
 
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
         from eo_runtime.csv_log import CsvLog
-        self.step_file = CsvLog(RESULTS_DIR / "controller_steps.csv", STEP_FIELDS, PROJECT_ROOT)
+        # The summed counts, then each copied tower's own (none in a single-tower run).
+        self.step_fields = STEP_FIELDS + tuple(
+            f"{tower.spec.name}_{field}" for tower in self.towers[1:] for field in TOWER_STEP_FIELDS)
+        self.step_file = CsvLog(RESULTS_DIR / "controller_steps.csv", self.step_fields, PROJECT_ROOT)
         self.step_writer = self.step_file
         self.closed = False
         self.diagnostics.record(
@@ -329,11 +343,17 @@ class SensorNetworkController(Robot):
                 # Each tower: inputs, operator and track control, then the safety
                 # layer drives its motors through Webots physics.
                 polled = accepted = rejected = 0
-                for tower in towers:
+                copied: dict[str, int] = {}
+                for index, tower in enumerate(towers):
                     tower.step(now, step_index, samples, batch)
                     polled += tower.commands_polled
                     accepted += tower.commands_accepted
                     rejected += tower.commands_rejected
+                    if index:
+                        name = tower.spec.name
+                        copied[f"{name}_commands_polled"] = tower.commands_polled
+                        copied[f"{name}_commands_accepted"] = tower.commands_accepted
+                        copied[f"{name}_commands_rejected"] = tower.commands_rejected
                 if step_index % self.geometry_period_steps == 0:
                     # Static, so only repeated for clients that start late. An
                     # integer step grid keeps the cadence exact (no float drift).
@@ -355,6 +375,7 @@ class SensorNetworkController(Robot):
                     "commands_polled": polled,
                     "commands_accepted": accepted,
                     "commands_rejected": rejected,
+                    **copied,
                 })
                 last_wall_ns = arrival_ns
                 if now >= self.duration_s:
@@ -399,7 +420,7 @@ class SensorNetworkController(Robot):
         for tower in towers:
             tower.stop_motion()
         for tower in towers:
-            tower.close_operator(RESULTS_DIR, self.getTime())
+            tower.close_operator(tower.results_dir(RESULTS_DIR), self.getTime())
         # Order matters here, and it is easy to get wrong.
         #
         # 1. Stop accepting commands.
@@ -443,7 +464,7 @@ class SensorNetworkController(Robot):
             f"commands_polled: {sum(tower.commands_polled for tower in towers)}",
             f"commands_accepted_by_safety_layer: {sum(tower.commands_accepted for tower in towers)}",
             f"commands_refused_by_safety_layer: {sum(tower.commands_rejected for tower in towers)}",
-            *(f"inbound_channel: {tower.command_source.stats.summary()}" for tower in towers),
+            *(f"inbound_channel{tower.label}: {tower.command_source.stats.summary()}" for tower in towers),
             f"command_thread_joined_cleanly: {commands_joined}",
             f"pipeline_shutdown_clean: {clean}",
             f"paced_emitter_enabled: {self.emitter is not None}",
@@ -454,7 +475,8 @@ class SensorNetworkController(Robot):
             *transport_stats,
             "pipeline:",
             *(f"  {line}" for line in self.pipeline.report_lines()),
-            *(line for tower in towers for line in tower.gimbal.summary_lines()),
+            *(f"{tower.spec.name}: {line}" if tower.label else line
+              for tower in towers for line in tower.gimbal.summary_lines()),
             *self.diagnostics.summary_lines(),
         ]
         (RESULTS_DIR / "network_summary.txt").write_text(

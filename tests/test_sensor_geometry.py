@@ -242,7 +242,7 @@ class WorldTests(unittest.TestCase):
         shipped = (ROOT / "worlds/single_drone.wbt").read_text(encoding="utf-8")
         renamed = shipped.replace('towerName "tower_a"', 'towerName "tower_b"')
         with self.assertRaisesRegex(geo.GeometryConfigError,
-                                    r"names \['tower_a'\] but the world has no.*EoSensorTower \['tower_b'\]"):
+                                    r"first tower is 'tower_a' but the world has no.*EoSensorTower \['tower_b'\]"):
             geo.check_world_geometry(self.world(text=renamed), ROOT)
         unnamed = shipped.replace('      towerName "tower_a"\n', "")
         geo.check_world_geometry(self.world(text=unnamed), ROOT)          # omitted: tower_a

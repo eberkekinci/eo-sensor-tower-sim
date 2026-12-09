@@ -107,8 +107,13 @@ their active FOV in fixed fields; a field whose camera is absent reports NaN.
 Port block 0 keeps the shipped ports and unprefixed device and frame names
 (`pan_motor`, `sensor_head`, `cam1`). The default layout is one tower,
 `tower_a`, of type `standard`, carrying all three cameras; it is the reference
-for every published timing result. This release supports one tower per layout,
-and the loader refuses more.
+for every published timing result. A layout carries one to three towers (each
+carries at least one camera), all mounted on the vehicle; the first uses port
+block 0, and a tower in block k prefixes its device and frame names with
+`<tower>/` and shifts its own ports by k × 1000. Only the first tower's operator
+drives the wheels. Preflight refuses towers whose swept volumes can meet and
+cameras that look across another tower at home. Stacked towers (a tower on
+another tower's frame) are refused.
 
 ## Frames and motion
 

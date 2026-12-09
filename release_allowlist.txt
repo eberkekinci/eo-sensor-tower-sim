@@ -32,6 +32,7 @@ tools/
 # Simulation assets and the shipped worlds.
 protos/EoSensorTower.proto
 protos/EoVehicleImu.proto
+worlds/dual_drone.wbt
 worlds/moving_cars.wbt
 worlds/multi_drone.wbt
 worlds/single_drone.wbt
@@ -65,6 +66,7 @@ docs/tutorials/receive-streams.md
 # How-to guides.
 docs/how-to/change-configuration.md
 docs/how-to/change-tower-cameras.md
+docs/how-to/use-two-towers.md
 docs/how-to/check-world-assets.md
 docs/how-to/copy-a-city.md
 docs/how-to/custom-codecs.md

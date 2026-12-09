@@ -424,8 +424,19 @@ def _vehicle_imu_block(text: str, world: Path) -> tuple[int, int]:
     return blocks[0]
 
 
+def tower_def(index: int, name: str) -> str:
+    """The DEF of a tower's node: `EO_SENSOR_TOWER` for the first tower (the world's
+    own node), `EO_SENSOR_TOWER_<NAME>` for the towers the launcher adds."""
+    return "EO_SENSOR_TOWER" if index == 0 else f"EO_SENSOR_TOWER_{name.upper()}"
+
+
 def check_world_geometry(world: Path, root: Path) -> None:
-    """Refuse a world whose towers differ from the layout or that sets managed fields itself."""
+    """Refuse a world whose towers differ from the layout or that sets managed fields itself.
+
+    The world holds the layout's first tower (`DEF EO_SENSOR_TOWER`); the launcher
+    adds the others as copies of it (`apply_vehicle_layout`). A world may hold
+    them itself, but never a tower the layout does not name.
+    """
     text = world.read_text(encoding="utf-8")
     towers = _world_towers(text, world)
     owned = sorted(world_tower_fields(text, world) & set(TOWER_FIELD_KINDS))
@@ -438,23 +449,42 @@ def check_world_geometry(world: Path, root: Path) -> None:
             f"config/towers.yaml and config/sensors.yaml. Remove those fields from the world and "
             f"change the configuration instead.")
     wanted = [tower.name for tower in _layout(root).towers]
-    missing = [name for name in wanted if name not in towers]
     extra = sorted(set(towers) - set(wanted))
-    if missing or extra:
-        parts = ([f"config/towers.yaml names {missing} but the world has no EoSensorTower with that "
-                  f"towerName"] if missing else [])
-        parts += [f"the world's EoSensorTower {extra} is not in config/towers.yaml"] if extra else []
+    parts = ([f"config/towers.yaml's first tower is {wanted[0]!r} but the world has no EoSensorTower "
+              f"with that towerName"] if wanted[0] not in towers else [])
+    parts += [f"the world's EoSensorTower {extra} is not in config/towers.yaml"] if extra else []
+    if parts:
         raise GeometryConfigError(f"{world}: " + "; ".join(parts) + ".")
+
+
+def _add_tower_copies(text: str, world: Path, root: Path) -> str:
+    """Add a copy of the world's first tower node for every layout tower it lacks.
+
+    A copy keeps the first node's world-set fields (stops, anti-aliasing, ...)
+    with its own towerName and DEF, next to the first node in the same slot.
+    """
+    layout = _layout(root)
+    towers = _world_towers(text, world)
+    start, end = towers[layout.towers[0].name]
+    body = re.sub(r'(?m)^[ \t]*towerName[ \t]+"[^"\n]*"[ \t]*\n?', "", text[start:end])
+    line = text[text.rfind("\n", 0, start) + 1:start]
+    pad = line[:len(line) - len(line.lstrip())]
+    copies = "".join(
+        f"\n{pad}DEF {tower_def(index, tower.name)} EoSensorTower {{\n{pad}  towerName \"{tower.name}\""
+        f"{body.rstrip()}\n{pad}}}"
+        for index, tower in enumerate(layout.towers) if tower.name not in towers)
+    return text[:end + 1] + copies + text[end + 1:]
 
 
 def apply_vehicle_layout(world: Path, root: Path) -> None:
     """Write the configured towers and vehicle IMU into the (temporary) launch world."""
     check_world_geometry(world, root)
-    text = world.read_text(encoding="utf-8")
-    inserts = [(start, tower_proto_fields(root)[name]) for name, (start, _) in _world_towers(text, world).items()]
+    text = _add_tower_copies(world.read_text(encoding="utf-8"), world, root)
+    fields = tower_proto_fields(root)
+    inserts = [(start, fields[name]) for name, (start, _) in _world_towers(text, world).items()]
     inserts.append((_vehicle_imu_block(text, world)[0], vehicle_imu_proto_fields(root)))
-    for start, fields in sorted(inserts, reverse=True):
-        lines = "".join(f"\n    {name} {value}" for name, value in fields.items())
+    for start, values in sorted(inserts, reverse=True):
+        lines = "".join(f"\n    {name} {value}" for name, value in values.items())
         text = text[:start] + lines + text[start:]
     world.write_text(text, encoding="utf-8")
 

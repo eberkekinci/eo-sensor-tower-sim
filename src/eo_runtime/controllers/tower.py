@@ -63,6 +63,11 @@ class TowerController(SensorNetworkController):
         print(f"[operator] OP1 manual on {cfg.bind_host}:{tower.ports.operator_port}; "
               f"measurement tracker on {tower.ports.command_port}; startup MANUAL; "
               f"{authority}; track controller {tower.operator.controller_name}", flush=True)
+        for tower in self.towers[1:]:
+            print(f"[operator] {tower.spec.name}: OP1 manual on {cfg.bind_host}:"
+                  f"{tower.ports.operator_port}; measurement tracker on {tower.ports.command_port}; "
+                  f"cameras {', '.join(tower.acquisition.cameras)}; port block {tower.spec.port_block}",
+                  flush=True)
 
     def _make_tower(self, spec, registry, ports, wheels) -> TowerRuntime:
         return TowerRuntime(
@@ -90,21 +95,23 @@ class TowerController(SensorNetworkController):
         }
 
     def _start_tracking_debug(self) -> None:
-        """--debug-tracking: attach the recorder to the first tower; off runs never reach this."""
+        """--debug-tracking: a recorder per tower, in its results directory; off runs never reach this."""
         from eo_debug import load_logging_bounds
         from eo_debug.tower import DIRECTORY, TrackingDebugRecorder, tower_identity
-        tower = self.towers[0]
         capacity, timeout = load_logging_bounds(ROOT)
-        identity = tower_identity(operator=tower.operator, geometry=self.geometry,
-                                  timing_profile=self.timing_profile.name,
-                                  step_s=self.time_step_ms / 1000.0,
-                                  example=self.example_name, results_dir=RESULTS_DIR)
-        tower.tracking_debug = TrackingDebugRecorder(
-            RESULTS_DIR / DIRECTORY, operator=tower.operator, fov_registry=self.outputs.fov,
-            identity=identity, capacity=capacity, join_timeout_s=timeout)
-        for sender in self.outputs.video_senders.values():
-            sender.trace = tower.tracking_debug.frame_metadata
-        print(f"[operator] tracking debug recording: {RESULTS_DIR / DIRECTORY}", flush=True)
+        for tower in self.towers:
+            results = tower.results_dir(RESULTS_DIR)
+            identity = tower_identity(operator=tower.operator, geometry=self.geometry,
+                                      timing_profile=self.timing_profile.name,
+                                      step_s=self.time_step_ms / 1000.0,
+                                      example=self.example_name, results_dir=results)
+            tower.tracking_debug = TrackingDebugRecorder(
+                results / DIRECTORY, operator=tower.operator, fov_registry=self.outputs.fov,
+                identity=identity, capacity=capacity, join_timeout_s=timeout)
+            # Each camera's frame metadata goes to the tower that carries it.
+            for name in tower.acquisition.cameras:
+                self.outputs.video_senders[name].trace = tower.tracking_debug.frame_metadata
+            print(f"[operator] tracking debug recording{tower.label}: {results / DIRECTORY}", flush=True)
 
 
 if __name__ == "__main__":

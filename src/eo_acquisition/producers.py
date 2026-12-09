@@ -246,6 +246,13 @@ class AcquisitionSet:
         return {producer.stream: producer.seq for producer in self.producers}
 
 
+def with_stream_prefix(acquisition: AcquisitionSet, prefix: str) -> AcquisitionSet:
+    """`acquisition` with its tower streams keyed `dt.tower_stream(stream, prefix)`."""
+    for producer in acquisition.producers:
+        producer.stream = dt.tower_stream(producer.stream, prefix)
+    return AcquisitionSet(acquisition.producers)
+
+
 def build_native_producers(registry: Any, config: AcquisitionConfig,
                            diagnostics: DiagnosticLog) -> AcquisitionSet:
     """Construct one producer per native stream whose devices the registry holds.

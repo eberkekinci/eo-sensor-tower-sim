@@ -21,7 +21,7 @@ from .backends import (
     VideoSender,
     VideoStreamConfig,
 )
-from .config import NetworkConfig, VideoStreamSettings, telemetry_where
+from .config import Endpoint, NetworkConfig, VideoStreamSettings, telemetry_where
 from .protocols.eot1 import (  # re-exported: the EOT1 enum tables live with EOT1 now
     LIMIT_STATE_CODES,
     SAFETY_STATE_CODES,
@@ -233,8 +233,10 @@ class TelemetrySender(ConsumerBase):
     def __init__(self, stream: str, kind: str, sender: DatagramSender, clock: RtpClock,
                  diagnostics: DiagnosticLog,
                  telemetry_protocol: proto.TelemetryProtocol | None = None,
-                 router: ChannelRouter | None = None) -> None:
+                 router: ChannelRouter | None = None, wire_stream: str | None = None) -> None:
         self.stream = stream
+        #: The stream name records carry (a copied tower's `stream` is "<tower>/<name>").
+        self.wire_stream = wire_stream or stream
         self.kind = kind
         self.sender = sender
         self.clock = clock
@@ -247,7 +249,7 @@ class TelemetrySender(ConsumerBase):
         meta = sample.meta
         nanoseconds = sim_time_ns(meta.sim_time_s)
         record = proto.TelemetryRecord(
-            kind=self.kind, stream=self.stream, seq=meta.seq,
+            kind=self.kind, stream=self.wire_stream, seq=meta.seq,
             sim_time_ns=nanoseconds, rtp_timestamp=self.clock.ticks_for_ns(nanoseconds),
             values=self._values(sample),
         )
@@ -418,9 +420,15 @@ class NetworkOutputs:
 def build_network_outputs(backend: TransportBackend, config: NetworkConfig,
                           initial_fov_rad: Mapping[str, float],
                           diagnostics: DiagnosticLog,
-                          telemetry_protocol: proto.TelemetryProtocol | None = None
+                          telemetry_protocol: proto.TelemetryProtocol | None = None,
+                          tower_telemetry: Mapping[str, Mapping[str, Endpoint]] | None = None,
                           ) -> NetworkOutputs:
-    """Open every outbound stream. Fails loudly if any one of them cannot open."""
+    """Open every outbound stream. Fails loudly if any one of them cannot open.
+
+    `tower_telemetry` maps each copied tower's stream prefix ("<tower>/") to its
+    shifted tower endpoints (`NetworkConfig.tower_ports`). Its senders are keyed
+    prefix + stream and send the same records as port block 0's on those ports.
+    """
     if telemetry_protocol is None:
         telemetry_protocol = proto.load_telemetry_protocol(config.protocol)
     fov = ActiveFovRegistry(initial_fov_rad)
@@ -505,6 +513,21 @@ def build_network_outputs(backend: TransportBackend, config: NetworkConfig,
     else:
         disabled_consumers[SENSOR_GEOMETRY_STREAM] = DisabledStreamConsumer(
             SENSOR_GEOMETRY_STREAM)
+
+    for prefix, endpoints in (tower_telemetry or {}).items():
+        for stream, endpoint in endpoints.items():
+            key = prefix + stream
+            if stream not in config.telemetry_enabled:
+                disabled_consumers[key] = DisabledStreamConsumer(key)
+                continue
+            sender = backend.open_datagram_sender(endpoint.host, endpoint.port)
+            telemetry_senders[key] = (
+                GimbalStateSender(sender, config.clock, diagnostics, telemetry_protocol, router)
+                if stream == GIMBAL_STATE_STREAM else
+                TelemetrySender(key, TELEMETRY_RECORD_KINDS[stream], sender, config.clock, diagnostics,
+                                telemetry_protocol, router, wire_stream=stream))
+            router.add(key, sender)
+            diagnostics.record(0.0, key, EVENT_STREAM_OPENED, f"{description} to {endpoint}")
 
     return NetworkOutputs(
         backend=backend, config=config, fov=fov,

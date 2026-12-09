@@ -147,10 +147,17 @@ not built (`cam<n>Present FALSE`). A catalog camera is named `cam<id>`; it keeps
 its id, SSRC and ports on whichever tower carries it, and a camera on no tower
 has no stream.
 
+A layout lists one to three towers. The first tower uses port block 0; the
+launcher adds a copy of the world's tower node for each later tower
+(`DEF EO_SENSOR_TOWER_<NAME>`), and preflight refuses towers that can run into
+each other or a camera that looks across another tower at home
+([run two towers](../how-to/use-two-towers.md)).
+
 At run time each tower has its own devices, safety layer, operator and track
 controller, tracker input and OP1 port; the vehicle IMU, sensor geometry and the
 step loop are one per vehicle (port table in the
-[protocol reference](protocols.md)).
+[protocol reference](protocols.md)). A copied tower writes its operator results
+under `operator/<tower>/`.
 
 ## Key-by-key audit
 
@@ -167,7 +174,7 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
 | `towers.tower_a.type` | string; `"standard"` | name of a tower type under tower_types | LAY | — |
-| `towers.tower_a.mount.parent` | string; `"vehicle"` | `vehicle` only in this release (stacked towers are refused) | LAY | — |
+| `towers.tower_a.mount.parent` | string; `"vehicle"` | `vehicle` only (stacked towers are refused) | LAY | — |
 | `towers.tower_a.mount.translation_m` | array; `[0.0,0.0,0.28]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `towers.tower_a.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | axis-angle [unit axis,radians]; finite, checked at preflight | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `towers.tower_a.cameras` | array; `["cam1","cam2","cam3"]` | one to three catalog camera names; a camera on at most one tower; three cameras per layout at most | LAY | camera slots present in the tower's EoSensorTower |
@@ -400,6 +407,33 @@ Scenarios live in grouped `config/scenarios/NAME.yaml` files ([create a
 world](../tutorials/create-a-world.md), [copy a city](../how-to/copy-a-city.md)).
 A legacy `config/NAME.yaml` is accepted only when the grouped file is absent;
 having both is an error.
+
+### config/scenarios/dual_drone.yaml
+
+| Key | Type; default | Units / valid domain | Application | Webots mirror |
+|---|---|---|---|---|
+| `air_targets.schema_version` | number; `1` | integer 1 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.duration_s` | number; `600.0` | seconds >0 fallback only; launcher --duration / world customData override | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.max_bank_deg` | number; `75.0` | degrees (0,90] | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.max_pitch_deg` | number; `75.0` | degrees (0,90] | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.attitude_min_airspeed_m_s` | number; `2.5` | m/s >0 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.attitude_diff_dt_s` | number; `0.001` | seconds >0 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].id` | string; `"wide_target"` | unique nonempty string; prefer snake_case truth prefix | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].def` | string; `"DRONE_WIDE_TARGET"` | unique nonempty string matching one top-level DEF | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].description` | string; `"A nearby lateral pass for the wide cameras (tower_a: cam1, cam2)."` | string display label | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.mode` | string; `"linear_pass"` | supported enum; see scenario tutorial | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.start_m` | array; `[24.0,-10.0,8.0]` | finite vec3 metres; distinct from end | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.end_m` | array; `[24.0,10.0,8.0]` | finite vec3 metres; distinct from start | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.speed_m_s` | number; `3.0` | m/s >0 average for eased legs | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.dwell_s` | number; `1.0` | seconds ≥0 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].id` | string; `"narrow_target"` | unique nonempty string; prefer snake_case truth prefix | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].def` | string; `"DRONE_NARROW_TARGET"` | unique nonempty string matching one top-level DEF | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].description` | string; `"A distant, slower pass the other way for the narrow camera (tower_b: cam3)."` | string display label | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.mode` | string; `"linear_pass"` | supported enum; see scenario tutorial | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.start_m` | array; `[70.0,6.0,12.0]` | finite vec3 metres; distinct from end | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.end_m` | array; `[70.0,-6.0,12.0]` | finite vec3 metres; distinct from start | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.speed_m_s` | number; `1.5` | m/s >0 average for eased legs | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.dwell_s` | number; `2.0` | seconds ≥0 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
 
 ### config/scenarios/moving_cars.yaml
 

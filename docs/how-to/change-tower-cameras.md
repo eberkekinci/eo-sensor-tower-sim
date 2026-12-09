@@ -109,8 +109,8 @@ tower doesn't carry them:
   timing profile is validated with three 640×512 renders, and the wire carries
   camera IDs 1–3.
 - Resolution is fixed at 640×512.
-- One tower per vehicle in this release. More towers, and towers stacked on
-  towers, are planned.
+- Up to three towers ([run two towers](use-two-towers.md)); towers stacked on
+  towers are planned.
 
 Restore the shipped files when you are done, for example with
 `git checkout -- config/towers.yaml config/sensors.yaml`.
