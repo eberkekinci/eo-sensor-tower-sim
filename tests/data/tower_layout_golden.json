@@ -925,9 +925,7 @@
  "network": {
   "__type__": "NetworkConfig",
   "backend": "udp_rtp",
-  "backend_settings": {
-   "library_path": "/home/eberkekinci/projects/eo-sensor-tower-sim/build/eo_net_bridge/libeo_net_bridge.so"
-  },
+  "backend_settings": {},
   "clock": {
    "__type__": "RtpClock",
    "clock_rate_hz": 90000,

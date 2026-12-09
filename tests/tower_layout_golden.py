@@ -71,6 +71,13 @@ def plain(value: Any) -> Any:
     return {"__repr__": type(value).__name__}
 
 
+def host_independent(network: dict[str, Any]) -> dict[str, Any]:
+    """The network section without the bridge library's resolved path, which names
+    the host's checkout and OS build. Approved (owner, 2026-12-09)."""
+    network["backend_settings"].pop("library_path", None)
+    return network
+
+
 def encoded(payload: bytes, decoded: Any) -> dict[str, Any]:
     return {"hex": payload.hex(), "decoded": plain(decoded)}
 
@@ -197,7 +204,7 @@ def snapshot() -> dict[str, Any]:
         "acquisition": {"default_profile": default_profile,
                         **{name: plain(load_acquisition_config(ROOT, name)) for name in sorted(profiles)}},
         "control": plain(load_control_config(ROOT, acquisition)),
-        "network": plain(network),
+        "network": host_independent(plain(network)),
         "pipeline": plain(load_pipeline_config(ROOT)),
         "eot1": {
             "camera_streams": list(eot1._CAMERA_STREAMS),
