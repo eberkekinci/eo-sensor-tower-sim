@@ -96,6 +96,22 @@ class FrameTree:
             raise ValueError("sensor_geometry has no frames")
         return cls(tree)
 
+    def for_tower(self, prefix: str) -> "FrameTree":
+        """One copied tower's frames with `prefix` removed (tower_b/cam3 -> cam3), so
+        every lookup by plain name (sensor_head, pan, cam3) reads that tower. The
+        first tower's prefix is "" and its tree is returned unchanged."""
+        if not prefix:
+            return self
+        frames = {}
+        for name, frame in self.frames.items():
+            if name.startswith(prefix):
+                parent = str(frame["parent"])
+                frames[name[len(prefix):]] = {**frame, "name": name[len(prefix):],
+                                              "parent": parent[len(prefix):] if parent.startswith(prefix) else parent}
+        if "sensor_head" not in frames:
+            raise ValueError(f"sensor_geometry has no {prefix}sensor_head frame")
+        return FrameTree(frames)
+
     def static(self, name: str) -> tuple[np.ndarray, np.ndarray]:
         frame = self.frames[name]
         return np.array(frame["translation_m"], float), quaternion_matrix(frame["rotation_xyzw"])
@@ -188,7 +204,10 @@ _presence = presence
 class Truth:
     """ground_truth.csv (plus truth_targets.json) as arrays indexed by truth row."""
 
-    def __init__(self, run_dir: Path, step_s: float, *, require_targets: bool = True) -> None:
+    def __init__(self, run_dir: Path, step_s: float, *, require_targets: bool = True,
+                 head: str = "sensor_head") -> None:
+        """`head`: the truth label of the analysed tower's sensor head (`sensor_head`
+        for the first tower, `<tower>_sensor_head` for the others)."""
         path = Path(run_dir) / "ground_truth.csv"
         with path.open(newline="", encoding="utf-8") as handle:
             header = next(csv.reader(handle))
@@ -204,8 +223,10 @@ class Truth:
                              "(a truth row is missing or duplicated)")
         self.count = rows.size
         self._data = data
-        self.head_position = self._vector("sensor_head")
-        self.head_rotation = self._matrix("sensor_head")
+        self.head_position = self._vector(head)
+        self.head_rotation = self._matrix(head)
+        if head != "sensor_head" and self.head_position is None:
+            raise ValueError(f"{path} has no {head}_* columns")
         self.vehicle_position = self._vector("vehicle")
         self.vehicle_rotation = self._matrix("vehicle")
         self.targets = self._targets(Path(run_dir), require_targets)

@@ -102,7 +102,8 @@ mismatch with `actual_fov_rad`.
 
 Controller class and settings, the shared tracking configuration, camera models,
 motor rate envelope and joint limits, timing profile, step, the published sensor
-geometry (version and frames), the truth timing rule id, the controller's
+geometry (version and frames), the tower (`tower`, its `frame_prefix` in that
+geometry and its sensor-head truth label `truth_head`), the truth timing rule id, the controller's
 diagnostic field names, each file's columns and, at shutdown, `recording`: per
 file the rows appended and written, drops, writer errors and the append cost
 (mean and maximum ns), plus `complete`. A recording with drops, a writer error or
@@ -216,8 +217,15 @@ about 90 s and writes `alignment.json` with `matches_recorded_rule`.
 ## Analysis
 
 ```shell
-python scripts/analyze_tracking.py RUN_DIR [--target ID] [--config PATH] [--force] [--no-html] [--compare RUN_B [--compare-target ID]]
+python scripts/analyze_tracking.py RUN_DIR [--target ID] [--config PATH] [--force] [--no-html] [--compare RUN_B [--compare-target ID]] [--tower NAME | --all-towers]
 ```
+
+With more than one tower, `--tower NAME` analyses that tower: its recording in
+`RUN_DIR/operator/NAME/tracking_debug/`, its own frames (`NAME/sensor_head`,
+`NAME/cam3`, ...) and its `NAME_sensor_head_*` truth columns, into
+`RUN_DIR/tracking_analysis_NAME/`. `--all-towers` analyses every recorded tower,
+each against the target it followed most. Without either, the first tower is
+analysed into `RUN_DIR/tracking_analysis/`, as before.
 
 `RUN_DIR` is the `--output` of a `--debug-tracking` run. The analysis runs fully
 offline (NumPy only) and writes `RUN_DIR/tracking_analysis/`, refusing to replace
@@ -456,7 +464,9 @@ everything else and adds the note "report.html not written: ...".
 Supervisor also send each step's truth row as EOT1 type 8 on
 `network.outbound.telemetry.vehicle.scene_truth` (port 5716) in the configured telemetry
 format. Layout, start rules and the custom-codec record are in the
-[protocol reference](protocols.md#scene-truth-debug-only). It is off by default;
+[protocol reference](protocols.md#scene-truth-debug-only). Each further tower gets a
+copy with its own sensor head on that port plus its port block × 1000 (one worker
+sends them all). It is off by default;
 a configuration with `enabled: true` is refused without the flag. The tower never
 opens or reads it (a test checks that no tower-side module names it).
 
@@ -478,7 +488,8 @@ Its cost is in [Performance evidence](#truth-stream-cost).
 
 `scripts/run_oracle_tracker.py` ([README](../../example_apps/oracle_tracker/README.md))
 is a debug tracker fed by the truth stream, the sensor_geometry stream and the
-selected camera's metadata. Per frame it computes, with this analysis's own
+selected camera's metadata. It works on the tower that carries `--camera`: that
+tower's truth copy, frames and tracker port. Per frame it computes, with this analysis's own
 `eo_debug.analysis.truth` code on a short window of streamed rows
 (`Truth.from_arrays`, so the timing rule is the same), the true bearing of the
 target's box centre at the frame's capture time and the true line-of-sight rate

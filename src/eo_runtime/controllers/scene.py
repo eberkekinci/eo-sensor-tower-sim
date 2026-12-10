@@ -29,7 +29,7 @@ from eo_acquisition.timing_profiles import (  # noqa: E402
     timing_profile_name_from_argv,
 )
 from eo_runtime.world_settings import world_run_settings  # noqa: E402
-from eo_debug.ground_truth import truth_values  # noqa: E402
+from eo_debug.ground_truth import sensor_head_label, truth_values  # noqa: E402
 from eo_runtime.wall_pacer import (  # noqa: E402
     NS_PER_MS,
     AbsoluteDeadlinePacer,
@@ -113,7 +113,7 @@ class SceneSupervisor(Supervisor):
         self.sensor_heads: list[tuple[str, object]] = []
         towers = self._tower_nodes()
         for index, (name, tower) in enumerate(towers.items()):
-            label = "sensor_head" if index == 0 else f"{name}_sensor_head"
+            label = sensor_head_label(name, index == 0)
             self.sensor_heads.append((label, tower.getFromProtoDef("SENSOR_HEAD")))
         if towers:
             self._verify_tower_geometry(towers)
@@ -274,8 +274,9 @@ class SceneSupervisor(Supervisor):
             self.truth_stream_sender = open_truth_stream(PROJECT_ROOT, layout, records,
                                                          self.timing_profile.name)
             self.truth_stream = self.truth_stream_sender.offer
-            print(f"[scene] debug truth stream to {self.truth_stream_sender.address[0]}:"
-                  f"{self.truth_stream_sender.address[1]} ({len(records)} targets)", flush=True)
+            ports = ", ".join(f"{address[0]}:{address[1]}" + ("" if head == "sensor_head" else f" ({head})")
+                              for head, address in self.truth_stream_sender.heads)
+            print(f"[scene] debug truth stream to {ports} ({len(records)} targets)", flush=True)
 
     def _write_truth_targets(self) -> list:
         """truth_targets.json: each truth target's collision-shape box (startup only)."""

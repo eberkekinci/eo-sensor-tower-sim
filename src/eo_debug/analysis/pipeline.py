@@ -18,7 +18,7 @@ from .associate import associate, join_measurements
 from .checks import Context, controller, loop, motors, outcome, simulator, tracker
 from .config import load_analysis_config
 from .findings import SCHEMA_VERSION, rank, verdict, write_findings
-from .load import RunRefused, load_run
+from .load import RunRefused, load_run, recorded_towers
 from .signals import write_signals
 from .truth import FrameTree, camera_mounts
 
@@ -90,10 +90,23 @@ def _recording_health(recording: dict[str, Any]) -> dict[str, Any]:
     return {"complete": stats.get("complete"), "dropped": sum(dropped.values()), "dropped_by_recorder": dropped}
 
 
-def _context(run_dir: Path, config: dict[str, Any], target: str | None) -> Context:
+def output_dir(run_dir: Path, tower: str | None = None) -> Path:
+    """RUN/tracking_analysis for the first tower, RUN/tracking_analysis_<tower> for another."""
+    if tower is not None:
+        towers = list(recorded_towers(run_dir))
+        if towers and tower != towers[0]:
+            return Path(run_dir) / f"{OUTPUT_DIR}_{tower}"
+    return Path(run_dir) / OUTPUT_DIR
+
+
+def _context(run_dir: Path, config: dict[str, Any], target: str | None,
+             tower: str | None = None) -> Context:
     """Load, associate and check one run in memory (nothing is written)."""
-    run = load_run(run_dir)
-    tree = FrameTree.from_run(run.recording)
+    run = load_run(run_dir, tower)
+    try:
+        tree = FrameTree.from_run(run.recording).for_tower(run.frame_prefix)
+    except ValueError as error:
+        raise RunRefused(str(error)) from error
     mounts = camera_mounts(tree)
     measurements = join_measurements(run)
     try:
@@ -108,16 +121,17 @@ def _context(run_dir: Path, config: dict[str, Any], target: str | None) -> Conte
 
 def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | None = None,
             force: bool = False, html: bool = True, compare: Path | None = None,
-            compare_target: str | None = None) -> dict[str, Any]:
+            compare_target: str | None = None, tower: str | None = None) -> dict[str, Any]:
     """`compare`: a second run (RUN_B), analysed in memory with the same configuration;
-    its comparison goes into A's findings.json and report.html (nothing is written into B)."""
+    its comparison goes into A's findings.json and report.html (nothing is written into B).
+    `tower`: the tower to analyse (default: the first); RUN_B is read for the same tower."""
     run_dir = Path(run_dir)
-    output = run_dir / OUTPUT_DIR
+    output = output_dir(run_dir, tower)
     if output.exists() and not force:
         raise AnalysisExists(f"{output} exists; pass --force to replace it")
     config_path = Path(config_path) if config_path is not None else default_config_path()
     config, config_sha = load_analysis_config(config_path)
-    ctx = _context(run_dir, config, target)
+    ctx = _context(run_dir, config, target, tower)
     run, association = ctx.run, ctx.association
     ctx_b = comparison = None
     if compare is not None:
@@ -125,7 +139,7 @@ def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | Non
         if compare.resolve() == run_dir.resolve():
             raise RunRefused("--compare names the same run")
         try:
-            ctx_b = _context(compare, config, compare_target)
+            ctx_b = _context(compare, config, compare_target, tower)
         except RunRefused as error:
             raise RunRefused(f"comparison run {compare}: {error}") from error
         from .compare import comparison as compare_runs
@@ -145,12 +159,13 @@ def analyse(run_dir: Path, *, target: str | None = None, config_path: Path | Non
             run.notes.append(f"report.html not written: {echarts_path()} (vendored Apache ECharts) is missing")
     # Written whole into a temporary directory, then moved into place: an
     # interrupted analysis never leaves a partial tracking_analysis behind.
-    final, output = output, run_dir / f".{OUTPUT_DIR}.tmp"
+    final, output = output, run_dir / f".{output.name}.tmp"
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True)
     rows = write_signals(output, ctx)
     identity = {"run_dir": str(run_dir.resolve()), "example": run.recording.get("example"),
+                "tower": run.tower, "tower_option": tower,
                 "controller": run.controller, "step_s": run.step_s,
                 "tracked_target": association.tracked, "target_forced": association.forced,
                 "loop_model": run.loop_model.source, "files": rows,
@@ -176,7 +191,7 @@ def summary_text(document: dict[str, Any]) -> str:
     """The console summary: verdict, key metrics, findings, skipped checks."""
     v = document["verdict"]
     run = document["run"]
-    lines = [f"Run: {run['run_dir']}",
+    lines = [f"Run: {run['run_dir']}" + (f" (tower {run['tower']})" if run.get("tower_option") else ""),
              f"Controller: {run['controller']} (loop model: {run['loop_model']}); "
              f"tracked target: {run['tracked_target'] or 'none'}"
              + (" (forced)" if run.get("target_forced") else ""),

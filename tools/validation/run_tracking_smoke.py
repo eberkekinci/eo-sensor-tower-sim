@@ -17,6 +17,9 @@ tracks scenery. This tool makes it track the drone:
    at that point, so its centred box holds the drone;
 5. analyses the run with the tracking analyser.
 
+With more than one tower it uses the tower that carries camera 3: that tower's
+OP1 port, station (`--tower`) and analysis (`--tower`).
+
 Usage:
   python tools/validation/run_tracking_smoke.py --output outputs/<new_dir>
   python tools/validation/run_tracking_smoke.py --output outputs/<new_dir> \\
@@ -54,9 +57,18 @@ ACQUIRE_LEAD_S = 0.2          # the station acquires about 0.25 s after it start
 STATION_SECONDS = 50.0
 
 
-def busy_ports() -> list[int]:
+def camera_tower(root: Path = ROOT) -> tuple:
+    """(tower spec, port shift) of the tower that carries camera 3."""
+    import yaml
+    from eo_acquisition.config_loader import load_layout
+    tower = next(t for t in load_layout(root).towers if CAMERA in t.cameras)
+    network = yaml.safe_load((root / "config/network.yaml").read_text(encoding="utf-8"))["network"]
+    return tower, tower.port_block * int(network.get("port_block_step", 1000))
+
+
+def busy_ports(shift: int = 0) -> list[int]:
     busy = []
-    for port in PORTS:
+    for port in (*PORTS, *(port + shift for port in (*range(5710, 5715), 5800, 5820) if shift)):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             sock.bind(("127.0.0.1", port))
@@ -67,7 +79,7 @@ def busy_ports() -> list[int]:
     return busy
 
 
-def aim_plan(root: Path = ROOT) -> dict:
+def aim_plan(root: Path = ROOT, frame_prefix: str = "") -> dict:
     """Nudges that point camera 3 at the target's +y turn point, and its next dwell.
 
     The turn point and dwell come from the scenario's closed-form fleet model; the
@@ -81,7 +93,7 @@ def aim_plan(root: Path = ROOT) -> dict:
     states = [member.state_at(t) for t in times]
     turn = max(states, key=lambda s: s.position_m[1]).position_m
     frames = {f.name: f for f in load_tower_geometry(root).frames}
-    origin, name = [0.0, 0.0, 0.0], CAMERA
+    origin, name = [0.0, 0.0, 0.0], frame_prefix + CAMERA
     while name != "vehicle":           # home pose: no joint rotation, static translations add up
         frame = frames[name]
         origin = [a + b for a, b in zip(origin, frame.translation_m)]
@@ -122,11 +134,12 @@ def main() -> int:
         raise SystemExit(str(error)) from None
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    busy = busy_ports()
+    tower, shift = camera_tower()
+    busy = busy_ports(shift)
     if busy:
         raise SystemExit(f"ports {busy} are in use: another simulator or client is running")
-    plan = aim_plan()
-    print(f"aim camera 3 at {plan['turn_point_m']}: {plan['pan_deg']:.1f} deg left, "
+    plan = aim_plan(frame_prefix=tower.frame_prefix)
+    print(f"aim camera 3 ({tower.name}) at {plan['turn_point_m']}: {plan['pan_deg']:.1f} deg left, "
           f"{plan['elevation_deg']:.1f} deg up; station at sim {plan['station_at_s']:.2f} s", flush=True)
     run_dir, station_dir = output / "run", output / "station"
     extra = []
@@ -152,7 +165,8 @@ def main() -> int:
             raise SystemExit("SIMULATOR DID NOT START")
         print("simulator started", flush=True)
         host = json.loads((ROOT / "config/operator.json").read_text(encoding="utf-8"))["bind_host"]
-        peer = OperatorPeer((host, 5800))
+        peer = OperatorPeer((host, json.loads((ROOT / "config/operator.json").read_text(
+            encoding="utf-8"))["port"] + shift))
         nudges = [(AIM_START_S + NUDGE_INTERVAL_S*i, axis, sign) for i, (axis, sign) in enumerate(plan["nudges"])]
         config = station_config(output)
         mode_sent, launched, next_ping, now = False, None, 0.0, None
@@ -173,7 +187,7 @@ def main() -> int:
             if station is None and mode_sent and now is not None and now >= plan["station_at_s"]:
                 station = subprocess.Popen(
                     [sys.executable, "scripts/run_operator_station.py", "--headless-seconds", f"{STATION_SECONDS:g}",
-                     "--output", str(station_dir), "--config", str(config)],
+                     "--output", str(station_dir), "--config", str(config), "--tower", tower.name],
                     cwd=ROOT, stdout=(output / "station.txt").open("w", encoding="utf-8"), stderr=subprocess.STDOUT)
                 launched = time.monotonic()
                 print(f"station started at sim {now:.2f} s", flush=True)
@@ -198,7 +212,7 @@ def main() -> int:
             sim.wait(30)
         launcher_log.close()
     from eo_debug.analysis.pipeline import analyse, summary_text
-    print(summary_text(analyse(run_dir)))
+    print(summary_text(analyse(run_dir, tower=tower.name)))
     return 0
 
 

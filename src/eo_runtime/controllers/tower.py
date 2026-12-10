@@ -104,7 +104,8 @@ class TowerController(SensorNetworkController):
             identity = tower_identity(operator=tower.operator, geometry=self.geometry,
                                       timing_profile=self.timing_profile.name,
                                       step_s=self.time_step_ms / 1000.0,
-                                      example=self.example_name, results_dir=results)
+                                      example=self.example_name, results_dir=results,
+                                      tower=tower.spec.name, frame_prefix=tower.spec.frame_prefix)
             tower.tracking_debug = TrackingDebugRecorder(
                 results / DIRECTORY, operator=tower.operator, fov_registry=self.outputs.fov,
                 identity=identity, capacity=capacity, join_timeout_s=timeout)

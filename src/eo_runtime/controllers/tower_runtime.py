@@ -71,7 +71,8 @@ class TowerRuntime:
             backend.open_datagram_receiver(channel.bind_host, ports.command_port,
                                            channel.receive_timeout_ms),
             diagnostics, queue_capacity=channel.queue_capacity, validate_crc=channel.validate_crc,
-            command_protocol=MeasurementProtocol(command_protocol, measurement_codec))
+            command_protocol=MeasurementProtocol(command_protocol, measurement_codec),
+            stream=spec.device_prefix + "command_channel")
         self.operator = operator if operator is not None else TrackingOperatorControl(
             self.operator_config, self.gimbal, acquisition, control, tracking_config=tracking_config)
         # A mode barrier must consume the complete bounded tracker batch,

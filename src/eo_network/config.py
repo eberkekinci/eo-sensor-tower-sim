@@ -95,6 +95,9 @@ class TowerPorts:
     telemetry: dict[str, Endpoint]
     command_port: int
     operator_port: int
+    #: The debug scene_truth copy carrying this tower's sensor head (the vehicle
+    #: scene_truth port shifted by the block); None without a scene_truth entry.
+    scene_truth: Endpoint | None = None
 
 
 @dataclass(frozen=True)
@@ -138,9 +141,12 @@ class NetworkConfig:
         telemetry = {name: Endpoint(endpoint.host, shifted(endpoint.port,
                                                           f"network.outbound.telemetry.tower.{name}"))
                      for name, endpoint in self.telemetry.items() if name in TOWER_TELEMETRY_STREAMS}
+        truth = self.telemetry.get(SCENE_TRUTH_CHANNEL)
         return TowerPorts(block, telemetry,
                           shifted(self.command_channel.port, "network.inbound.command_channel.port"),
-                          shifted(operator_port, "config/operator.json port"))
+                          shifted(operator_port, "config/operator.json port"),
+                          None if truth is None else Endpoint(truth.host, shifted(
+                              truth.port, f"network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}")))
 
     def video_for_camera_id(self, camera_id: int) -> VideoStreamSettings | None:
         for settings in self.video.values():
@@ -464,6 +470,8 @@ def port_table(network: NetworkConfig, blocks: tuple[int, ...],
             claim(endpoint.port, f"{telemetry_where(name)} (port block {block})")
         claim(ports.command_port, f"network.inbound.command_channel.port (port block {block})")
         claim(ports.operator_port, f"config/operator.json port (port block {block})")
+        if block and ports.scene_truth is not None:   # block 0's is the vehicle entry, claimed above
+            claim(ports.scene_truth.port, f"{telemetry_where(SCENE_TRUTH_CHANNEL)} (port block {block})")
         table[block] = ports
     return table
 

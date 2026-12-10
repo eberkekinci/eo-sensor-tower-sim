@@ -62,9 +62,9 @@ def main(argv: list[str] | None = None) -> int:
     tracker = checked["tracker"]
     oracle = Oracle(camera_id=args.camera, target_id=args.target, faults=faults, seed=args.seed,
                     step_s=checked["step_s"], encode=checked["codec"].encode,
-                    send=lambda data: sender.sendto(data, tracker))
+                    send=lambda data: sender.sendto(data, tracker), frame_prefix=checked["frame_prefix"])
     started = datetime.now(timezone.utc).isoformat()
-    print(f"[oracle] camera {args.camera}, faults {faults.describe() or 'none'}; measurements to "
+    print(f"[oracle] camera {args.camera} on {checked['tower']}, faults {faults.describe() or 'none'}; measurements to "
           f"{tracker[0]}:{tracker[1]} ({checked['codec_spec']}); waiting for simulator data", flush=True)
     code, reason = 0, ""
     try:
@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         for handle in (*sockets.values(), sender):
             handle.close()
-    identity = {"tool": "oracle_tracker", "camera_id": args.camera, "seed": args.seed,
+    identity = {"tool": "oracle_tracker", "camera_id": args.camera, "tower": checked["tower"], "seed": args.seed,
                 "seconds": args.seconds, "timing_profile": args.timing_profile,
                 "telemetry_protocol": checked["protocol"], "measurement_codec": checked["codec_spec"],
                 "started_utc": started, "ended_utc": datetime.now(timezone.utc).isoformat(), "end_reason": reason}

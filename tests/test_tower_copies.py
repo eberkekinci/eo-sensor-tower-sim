@@ -241,6 +241,8 @@ class CopiedTowerRuntimeTests(unittest.TestCase):
         self.assertEqual((runtime.payload_stream, runtime.joint_stream, runtime.gimbal_state_stream),
                          ("tower_b/payload_imu", "tower_b/pan_tilt_state", "tower_b/gimbal_state"))
         self.assertEqual(runtime.label, " (tower_b)")
+        self.assertEqual((self.runtime(root, "tower_a").command_source.stream, runtime.command_source.stream),
+                         ("command_channel", "tower_b/command_channel"))
         meta = SampleMeta("tower_b/pan_tilt_state", 1, 0.008, Provenance.NATIVE)
         batch = []
         # Port block 0's joint state belongs to tower_a: tower_b ignores it.
@@ -404,11 +406,161 @@ class ClientTests(unittest.TestCase):
 
 
 class OracleTests(unittest.TestCase):
-    def test_the_oracle_refuses_a_camera_on_a_copied_tower(self):
-        from eo_runtime.preflight import check_oracle
-        with self.assertRaisesRegex(ValueError, "camera 3 is on tower 'tower_b'; the oracle follows the "
-                                                "first tower \\(tower_a\\).*cam1, cam2"):
-            check_oracle(dual_root(self), 3)
+    def test_the_oracle_follows_the_tower_that_carries_its_camera(self):
+        from unittest.mock import patch
+        from eo_runtime import preflight
+        root = dual_root(self)
+        with patch.object(preflight, "require_free_endpoints"):
+            first, copied = preflight.check_oracle(root, 1), preflight.check_oracle(root, 3)
+        self.assertEqual((first["tower"], first["frame_prefix"], first["tracker"][1],
+                          first["receive"]["scene_truth"][1]), ("tower_a", "", 5820, 5716))
+        self.assertEqual((copied["tower"], copied["frame_prefix"], copied["tracker"][1],
+                          copied["receive"]["scene_truth"][1], copied["receive"]["metadata"][1]),
+                         ("tower_b", "tower_b/", 6820, 6716, 5605))
+
+    def test_each_tower_gets_a_truth_copy_with_its_own_head(self):
+        import socket
+        import numpy as np
+        from eo_debug.ground_truth import truth_values
+        from eo_debug.truth_stream import RowLayout, TruthStreamSender, target_descriptors
+        receivers = []
+        for _ in range(2):
+            receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.addCleanup(receiver.close)
+            receiver.bind(("127.0.0.1", 0))
+            receiver.settimeout(2.0)
+            receivers.append(receiver)
+        layout = RowLayout(["vehicle", "sensor_head", "tower_b_sensor_head"], 0, 0, 0, 0.008)
+        eye = tuple(np.eye(3).ravel())
+        row = truth_values(0.016, [((0, 0, 0.2), eye), ((0.1, 0.24, 0.63), eye), ((0.1, -0.24, 0.63), eye)],
+                           [], [], [], [])
+        sender = TruthStreamSender(layout, target_descriptors([]), Eot1TelemetryProtocol(), "127.0.0.1",
+                                   receivers[0].getsockname()[1],
+                                   copies=[("tower_b_sensor_head", ("127.0.0.1", receivers[1].getsockname()[1]))])
+        sender.offer(row, [])
+        heads = [Eot1TelemetryProtocol().decode(r.recv(2048), "scene_truth").values.sensor_head.translation_m
+                 for r in receivers]
+        stats = sender.close()
+        self.assertEqual(heads, [(0.1, 0.24, 0.63), (0.1, -0.24, 0.63)])
+        self.assertEqual((stats["rows_sent"], stats["datagrams_sent"]), (1, 2))
+        with self.assertRaisesRegex(ValueError, "no tower_c_sensor_head pose"):
+            TruthStreamSender(layout, target_descriptors([]), Eot1TelemetryProtocol(), "127.0.0.1", 9,
+                              copies=[("tower_c_sensor_head", ("127.0.0.1", 9))]).close()
+
+    def test_the_launcher_checks_every_truth_copy_port(self):
+        from unittest.mock import patch
+        from eo_runtime import preflight
+        network = load_network_config(ROOT)
+        copy = port_table(network, (0, 1), 5800)[1].scene_truth
+        with patch.object(preflight, "require_free_endpoints") as free:
+            checked = preflight.check_scene_truth(network, True, (copy,))
+        free.assert_called_once_with([("127.0.0.1", 5716), ("127.0.0.1", 6716)])
+        self.assertEqual(checked["copy_ports"], [6716])
+        with patch.object(preflight, "require_free_endpoints"):
+            self.assertNotIn("copy_ports", preflight.check_scene_truth(network, True))
+
+    def test_the_truth_copy_ports_are_claimed(self):
+        network = load_network_config(ROOT)
+        table = port_table(network, (0, 1), 5800)
+        self.assertEqual(table[1].scene_truth.port, 6716)
+        self.assertEqual(table[0].scene_truth.port, 5716)
+
+
+class AnalysisTests(unittest.TestCase):
+    """A two-tower recording built from two synthetic runs: tower_a from one with a
+    steady offset, tower_b from a clean one, so reading the wrong tower shows."""
+
+    def test_each_tower_is_analysed_from_its_own_recording_frames_and_truth(self):
+        import csv
+        import json
+        from synthetic_tracking_run import build_run, with_faults
+        from eo_debug.analysis import pipeline
+        from eo_debug.analysis.load import recorded_towers
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        offset = build_run(tmp / "offset", with_faults(duration_s=30.0, bias_px=(10.0, 0.0)))
+        clean = build_run(tmp / "clean", with_faults(duration_s=30.0))
+        dual = tmp / "dual"
+        shutil.copytree(offset, dual)
+        copied = dual / "operator" / "tower_b" / "tracking_debug"
+        shutil.copytree(clean / "operator" / "tracking_debug", copied)
+        shutil.copy(clean / "operator" / "operator_summary.json", copied.parent)
+        recording = json.loads((copied / "run.json").read_text(encoding="utf-8"))
+        frames = recording["sensor_geometry"]["frames"]
+        names = {frame["name"] for frame in frames}
+        recording["sensor_geometry"]["frames"] = frames + [
+            {**frame, "name": "tower_b/" + frame["name"],
+             "parent": "tower_b/" + frame["parent"] if frame["parent"] in names else frame["parent"]}
+            for frame in frames]
+        recording.update(tower="tower_b", frame_prefix="tower_b/", truth_head="tower_b_sensor_head")
+        (copied / "run.json").write_text(json.dumps(recording), encoding="utf-8")
+        with (offset / "ground_truth.csv").open(newline="", encoding="utf-8") as a, \
+                (clean / "ground_truth.csv").open(newline="", encoding="utf-8") as b:
+            rows_a, rows_b = list(csv.reader(a)), list(csv.reader(b))
+        head = [i for i, name in enumerate(rows_b[0]) if name.startswith("sensor_head_")]
+        with (dual / "ground_truth.csv").open("w", newline="", encoding="utf-8") as out:
+            writer = csv.writer(out)
+            writer.writerow(rows_a[0] + ["tower_b_" + rows_b[0][i] for i in head])
+            for ra, rb in zip(rows_a[1:], rows_b[1:]):
+                writer.writerow(ra + [rb[i] for i in head])
+
+        def ids(document):
+            return sorted(finding["id"] for finding in document["findings"])
+        self.assertEqual(list(recorded_towers(dual)), ["tower_a", "tower_b"])
+        first = pipeline.analyse(dual, html=False)
+        second = pipeline.analyse(dual, tower="tower_b", html=False)
+        self.assertIn("outcome.steady_offset", ids(first))
+        self.assertEqual(ids(first), ids(pipeline.analyse(offset, html=False)))
+        self.assertEqual(ids(second), ids(pipeline.analyse(clean, html=False)))
+        self.assertNotIn("outcome.steady_offset", ids(second))
+        self.assertEqual(second["run"]["tower"], "tower_b")
+        self.assertTrue((dual / "tracking_analysis_tower_b" / "findings.json").is_file())
+        self.assertTrue((dual / "tracking_analysis" / "findings.json").is_file())
+        with self.assertRaisesRegex(pipeline.RunRefused, "no tracking recording for tower 'tower_c'"):
+            pipeline.analyse(dual, tower="tower_c", html=False)
+
+    def test_a_copied_towers_rejections_are_its_own(self):
+        from eo_debug.analysis.load import _rejected
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory)
+        path = directory / "diagnostics.csv"
+        path.write_text("sim_time_s,stream,event,seq,detail\n"
+                        "0.0,command_channel,network_command_rejected,,bad_crc: x\n"
+                        "0.0,tower_b/command_channel,network_command_rejected,,bad_magic: y\n", encoding="utf-8")
+        self.assertEqual(dict(_rejected(path)[0]), {"bad_crc": 1})
+        self.assertEqual(dict(_rejected(path, "tower_b/command_channel")[0]), {"bad_magic": 1})
+
+
+class ToolTests(unittest.TestCase):
+    def test_the_monitor_listens_to_every_towers_streams(self):
+        from unittest.mock import patch
+        import eo_cli.eo_net_monitor as monitor
+        with patch.object(monitor, "PROJECT_ROOT", dual_root(self)):
+            endpoints, _ = monitor.load_endpoints()
+        self.assertEqual(endpoints["payload_imu"][1], 5710)
+        self.assertEqual(endpoints["tower_b/payload_imu"][1], 6710)
+        self.assertEqual(endpoints["tower_b/lrf_range"][1], 6712)
+        self.assertEqual(endpoints["cam3_metadata"][1], 5605)
+        self.assertNotIn("tower_b/vehicle_imu", endpoints)
+        self.assertEqual(monitor.nominal_period_ns("tower_b/lrf_range"), monitor.nominal_period_ns("lrf_range"))
+
+    def test_the_tracking_smoke_uses_the_tower_that_carries_camera_3(self):
+        from tools.validation import run_tracking_smoke as smoke
+        root = dual_root(self)
+        tower, shift = smoke.camera_tower(root)
+        self.assertEqual((tower.name, shift), ("tower_b", 1000))
+        single, copied = smoke.aim_plan(), smoke.aim_plan(root, tower.frame_prefix)
+        # tower_b's camera 3 sits 0.24 m further right, so the +y turn point is further left.
+        self.assertGreater(copied["pan_deg"], single["pan_deg"])
+        self.assertAlmostEqual(copied["elevation_deg"], single["elevation_deg"], delta=0.1)
+
+    def test_first_tower_tools_refuse_a_camera_on_another_tower(self):
+        from eo_acquisition.config_loader import ConfigError, require_cameras
+        root = dual_root(self)
+        require_cameras(root, ["cam1", "cam3"], "a script")
+        require_cameras(root, ["cam1"], "a script", first_tower=True)
+        with self.assertRaisesRegex(ConfigError, "the first tower \\(tower_a\\).*carries cam1, cam2"):
+            require_cameras(root, ["cam1", "cam3"], "check_truth_alignment.py", first_tower=True)
 
 
 class HowToTests(unittest.TestCase):

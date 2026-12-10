@@ -31,7 +31,9 @@ own its endpoints. UDP sends have no acknowledgement of motor application.
 These are port block 0's ports, which the first tower uses. Each tower has its own
 payload_imu, lrf_range, pan_tilt_state, gimbal_state, tracker input and OP1 ports:
 tower k (its `port_block` in `config/towers.yaml`) adds k × `network.port_block_step`
-(1000) to each. vehicle_imu, sensor_geometry and scene_truth are one per vehicle. A
+(1000) to each. vehicle_imu, sensor_geometry and scene_truth are one per vehicle;
+with `--truth-stream`, each further tower also gets a scene_truth copy on that port
+plus k × 1000, carrying its own sensor head ([scene truth](#scene-truth-debug-only)). A
 camera keeps its video and metadata ports on whichever tower carries it; a camera
 on no tower has no stream. Every port must be distinct; preflight and the tower
 controller refuse a collision. A copied tower sends the same messages as port
@@ -178,6 +180,11 @@ reads it. It is off unless the simulator is launched with
 must stay false, and preflight refuses `enabled: true` without the flag. With the
 flag, preflight refuses a destination port on loopback that another process
 holds, and a telemetry protocol that transmits nothing for this record.
+
+With more than one tower, each further tower's copy goes to the scene_truth port
+plus its port block × `network.port_block_step` (tower_b: 6716). A copy is the
+same message, with that tower's sensor head in the `sensor_head` field, so an
+oracle on any tower reads it unchanged.
 
 One message per simulation step (from step 0), header sequence = step index,
 header time = the step's simulation time. The values are that step's

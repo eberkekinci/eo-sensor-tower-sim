@@ -234,14 +234,23 @@ def _plain(value: Any) -> Any:
 
 
 def tower_identity(*, operator: Any, geometry: Any, timing_profile: str, step_s: float,
-                   example: str, results_dir: Path) -> dict[str, Any]:
-    """The run.json identity: what the analyser needs to interpret the recording."""
+                   example: str, results_dir: Path, tower: str = "tower_a",
+                   frame_prefix: str = "") -> dict[str, Any]:
+    """The run.json identity: what the analyser needs to interpret the recording.
+
+    `tower`, `frame_prefix` and `truth_head` say which tower this is: its frames in
+    `sensor_geometry` start with `frame_prefix`, and its sensor-head truth columns
+    with `truth_head` (recordings without them are the first tower's)."""
     from eo_debug import TRUTH_TIMING_RULE
+    from eo_debug.ground_truth import sensor_head_label
     from eo_tracking.controller import describe_loop_model
     setup = getattr(operator.controller, "setup", None)
     loop_model, loop_model_error = describe_loop_model(operator.controller)
     return {
         "example": example,
+        "tower": tower,
+        "frame_prefix": frame_prefix,
+        "truth_head": sensor_head_label(tower, not frame_prefix),
         "results_dir": str(results_dir),
         "timing_profile": timing_profile,
         "step_s": step_s,

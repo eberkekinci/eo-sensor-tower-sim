@@ -21,7 +21,7 @@ import yaml  # noqa: E402
 
 from eo_network import wire  # noqa: E402
 from eo_acquisition.config_loader import load_layout  # noqa: E402
-from eo_network.config import telemetry_entries  # noqa: E402
+from eo_network.config import TOWER_TELEMETRY_STREAMS, telemetry_entries  # noqa: E402
 from eo_network.rtp_clock import RTP_TIMESTAMP_MODULUS, RtpClock  # noqa: E402
 
 NS_PER_S = 1_000_000_000
@@ -38,7 +38,9 @@ DECODERS = {
 
 
 def nominal_period_ns(name: str, geometry_period_s: float = 1.0) -> int:
-    """Each stream's publication period in simulation time."""
+    """Each stream's publication period in simulation time (a copied tower's
+    `tower_b/lrf_range` has the period of `lrf_range`)."""
+    name = name.rsplit("/", 1)[-1]
     if name == "sensor_geometry":
         return round(geometry_period_s * NS_PER_S)
     return 40_000_000 if name.endswith("_metadata") or name == "lrf_range" else 8_000_000
@@ -141,8 +143,15 @@ def load_endpoints() -> tuple[dict[str, tuple[str, int]], RtpClock]:
         # scene_truth is the oracle tracker's debug stream: leave its port to it.
         if entry.get("enabled", True) and stream != "scene_truth":
             endpoints[stream] = (host, entry["port"])
+    # Every further tower's own streams, on its port block, as <tower>/<stream>.
+    layout = load_layout(PROJECT_ROOT)
+    step = int(network.get("port_block_step", 1000))
+    for tower in layout.towers[1:]:
+        for stream, entry in telemetry_entries(network).items():
+            if entry.get("enabled", True) and stream in TOWER_TELEMETRY_STREAMS:
+                endpoints[f"{tower.name}/{stream}"] = (host, entry["port"] + tower.port_block * step)
     # Only the cameras a tower carries stream (config/towers.yaml).
-    carried = set(load_layout(PROJECT_ROOT).placed_cameras())
+    carried = set(layout.placed_cameras())
     for stream, entry in network["outbound"]["video_metadata"].items():
         if entry.get("enabled", True) and stream in carried:
             endpoints[f"{stream}_metadata"] = (host, entry["port"])

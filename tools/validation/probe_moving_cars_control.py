@@ -212,7 +212,7 @@ def main() -> int:
     args = parser.parse_args()
     from eo_acquisition.config_loader import ConfigError, require_cameras
     try:
-        require_cameras(ROOT, ['cam1'], 'probe_moving_cars_control.py (it measures on cam1)')
+        require_cameras(ROOT, ['cam1'], 'probe_moving_cars_control.py (it measures on cam1)', first_tower=True)
     except ConfigError as error:
         raise SystemExit(str(error)) from None
     result = probe(args.output, args.timeout)

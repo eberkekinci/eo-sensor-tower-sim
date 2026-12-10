@@ -121,16 +121,23 @@ tower that carries the measured camera.
 `network_summary.txt`, the second tower's lines are marked `(tower_b)` or
 `tower_b:`.
 
+## Debug tools
+
+- `scripts/analyze_tracking.py RUN_DIR --tower tower_b` analyses `tower_b`'s
+  recording into `RUN_DIR/tracking_analysis_tower_b/`; `--all-towers` analyses
+  each recorded tower.
+- `scripts/run_oracle_tracker.py --camera 3` works on the tower that carries
+  camera 3. With `--truth-stream`, each tower gets its own truth copy (tower_b:
+  port 6716).
+- `scripts/eo_net_monitor.py` listens to every tower's streams.
+- `tools/validation/run_tracking_smoke.py` uses the tower that carries camera 3.
+
 ## Limits
 
-These follow the first tower only, for now:
-
-- the debug analysis (`scripts/analyze_tracking.py`): `tower_b`'s recording is
-  written but not yet analysed;
-- the oracle tracker and the `--truth-stream` sensor head: the oracle refuses
-  a camera on another tower;
-- `scripts/eo_net_monitor.py` and the validation tools, which listen to port
-  block 0's telemetry.
+- `check_truth_alignment.py`, `probe_moving_cars_control.py` and
+  `validate_tracking_debugger.py` measure on the first tower and refuse a layout
+  whose first tower lacks the cameras they need.
+- `score_run_baseline.py --traces` compares the first tower's recording.
 
 Stacked towers (a tower mounted on another tower) are not supported yet.
 

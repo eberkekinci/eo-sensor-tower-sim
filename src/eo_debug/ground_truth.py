@@ -15,6 +15,12 @@ Pose = tuple[Sequence[float], Sequence[float]]  # (position xyz, 3x3 orientation
 _AXES = ("x", "y", "z")
 
 
+def sensor_head_label(tower: str, first: bool) -> str:
+    """A tower's sensor-head truth label: `sensor_head` for the first tower (so a
+    one-tower run's columns are unchanged), `<tower>_sensor_head` for the others."""
+    return "sensor_head" if first else f"{tower}_sensor_head"
+
+
 def truth_layout(pose_labels: Sequence[str], member_ids: Sequence[str],
                  traffic_indices: Sequence[int],
                  pedestrian_indices: Sequence[int],

@@ -408,14 +408,19 @@ def load_layout(project_root: Path) -> VehicleLayout:
         raise ConfigError(str(error)) from error
 
 
-def require_cameras(project_root: Path, names: Iterable[str], user: str) -> None:
-    """Refuse clearly when `user` (a script or scenario) needs cameras no tower carries."""
-    carried = load_layout(project_root).placed_cameras()
+def require_cameras(project_root: Path, names: Iterable[str], user: str,
+                    first_tower: bool = False) -> None:
+    """Refuse clearly when `user` (a script or scenario) needs cameras no tower carries.
+    `first_tower`: the cameras must be on the first tower (tools that measure there)."""
+    layout = load_layout(project_root)
+    carried = layout.towers[0].cameras if first_tower else layout.placed_cameras()
     missing = [name for name in names if name not in carried]
     if missing:
+        where = (f"the first tower ({layout.towers[0].name}) in {TOWERS_FILE} carries" if first_tower
+                 else f"the towers in {TOWERS_FILE} carry")
         raise ConfigError(
-            f"{user} needs {', '.join(missing)}, but the towers in {TOWERS_FILE} carry "
-            f"{', '.join(carried)}. Add the camera to a tower or use a script that fits this layout.")
+            f"{user} needs {', '.join(missing)}, but {where} {', '.join(carried)}. Add the camera "
+            f"to {'that' if first_tower else 'a'} tower or use a script that fits this layout.")
 
 
 def select_tower(layout: VehicleLayout, tower: str | None) -> TowerSpec:

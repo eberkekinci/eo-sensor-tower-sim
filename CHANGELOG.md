@@ -23,8 +23,13 @@ SHA-256 to identify the exact snapshot you ran.
   because `sensor_geometry` has one port. New example
   `dual_drone` (two targets) and how-to
   [run two towers on the vehicle](docs/how-to/use-two-towers.md). The debug
-  analysis, oracle, stream monitor and validation tools still follow the first
-  tower. The default single-tower layout is unchanged.
+  analysis takes `--tower` or `--all-towers` (`tracking_analysis_<tower>/`); the
+  oracle works on the tower that carries its camera, with a scene-truth copy per
+  tower (port + block × 1000); the stream monitor listens to every tower; a
+  copied tower's rejected tracker datagrams log as `tower_b/command_channel`.
+  `check_truth_alignment.py`, `probe_moving_cars_control.py` and
+  `validate_tracking_debugger.py` still measure on the first tower. The default
+  single-tower layout is unchanged.
 
 - **Configurable towers, milestone 1:** the tower is now a configurable type in
   `config/towers.yaml`, and the vehicle layout lists the towers it carries (one in

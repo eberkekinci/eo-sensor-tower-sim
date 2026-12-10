@@ -1204,6 +1204,11 @@
    "block": 0,
    "command_port": 5820,
    "operator_port": 5800,
+   "scene_truth": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 5716
+   },
    "telemetry": {
     "gimbal_state": {
      "__type__": "Endpoint",
@@ -1232,6 +1237,11 @@
    "block": 1,
    "command_port": 6820,
    "operator_port": 6800,
+   "scene_truth": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 6716
+   },
    "telemetry": {
     "gimbal_state": {
      "__type__": "Endpoint",

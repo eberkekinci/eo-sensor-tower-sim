@@ -85,14 +85,15 @@ def check_controller_python() -> None:
                          "recreate .venv or correct Webots Preferences > General > Python command.")
 
 
-def check_scene_truth(network, truth_stream: bool) -> dict | None:
+def check_scene_truth(network, truth_stream: bool, copies: tuple = ()) -> dict | None:
     """The debug truth stream's start rules (docs/reference/protocols.md#scene-truth).
 
     `run_example.py --truth-stream` is its only switch: an enabled entry without the
     flag is refused, so a configuration can never turn truth on silently. With the
     flag, the entry must exist, a loopback destination port must be free (no stale
     consumer from another simulator), and the configured telemetry protocol must
-    transmit scene_truth records.
+    transmit scene_truth records. `copies`: each further tower's truth copy endpoint,
+    checked like the main one.
     """
     from eo_network.config import SCENE_TRUTH_CHANNEL
     key = f"network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}"
@@ -111,7 +112,7 @@ def check_scene_truth(network, truth_stream: bool) -> dict | None:
     except ValueError:
         loopback = False
     if loopback:
-        require_free_endpoints([(endpoint.host, endpoint.port)])
+        require_free_endpoints([(endpoint.host, endpoint.port), *((c.host, c.port) for c in copies)])
     from eo_network import protocol as proto
     instance = proto.load_telemetry_protocol(network.protocol)
     record = proto.TelemetryRecord(proto.KIND_SCENE_TRUTH, SCENE_TRUTH_CHANNEL, 0, 0, 0,
@@ -124,7 +125,10 @@ def check_scene_truth(network, truth_stream: bool) -> dict | None:
     if not datagrams:
         raise ValueError(f"--truth-stream: telemetry protocol {network.protocol!r} transmits no "
                          "scene_truth records, so the stream would be empty.")
-    return {"host": endpoint.host, "port": endpoint.port, "protocol": network.protocol}
+    checked = {"host": endpoint.host, "port": endpoint.port, "protocol": network.protocol}
+    if copies:
+        checked["copy_ports"] = [copy.port for copy in copies]
+    return checked
 
 
 def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", *,
@@ -202,7 +206,8 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
     if network.enabled:
         endpoints += [(network.command_channel.bind_host, tower.command_port) for tower in ports.values()]
     require_free_endpoints(endpoints)
-    scene_truth = check_scene_truth(network, truth_stream)
+    scene_truth = check_scene_truth(network, truth_stream, tuple(
+        tower.scene_truth for block, tower in sorted(ports.items()) if block and tower.scene_truth is not None))
     traffic = load_traffic_settings(scenario, world, acquisition.basic_time_step_ms) if declares_city_scene(scenario, world) else None
     pedestrians = load_pedestrians(scenario) if traffic is not None else None
     sumo = check_sumo_runtime(Path(local["webots_home"]), traffic["traci_port"]) if traffic else None
@@ -243,6 +248,8 @@ def check_oracle(root: Path, camera_id: int, timing_profile: str = "baseline_25f
 
     It receives the selected camera's metadata, sensor_geometry and the debug
     scene_truth stream, and sends EOM2 measurements to the tower's tracker port.
+    The tower is the one that carries the camera: its truth copy (the scene_truth
+    port shifted by its port block), its tracker port and its frame prefix.
     """
     from eo_acquisition.config_loader import carried_cameras, load_layout, load_tower_acquisitions
     from eo_network import protocol as proto
@@ -257,18 +264,14 @@ def check_oracle(root: Path, camera_id: int, timing_profile: str = "baseline_25f
     if video is None:
         carried = ", ".join(f"{settings.camera_id} ({name})" for name, settings in network.video.items())
         raise ValueError(f"camera {camera_id} is not on the tower; config/towers.yaml carries {carried}")
-    # The tower that carries the camera owns the tracker port the oracle sends to.
+    # The tower that carries the camera owns the tracker port and the truth copy.
     carrier = next(tower for tower in layout.towers if video.stream in tower.cameras)
-    if carrier is not layout.towers[0]:
-        raise ValueError(
-            f"camera {camera_id} is on tower {carrier.name!r}; the oracle follows the first tower "
-            f"({layout.towers[0].name}), whose sensor head the truth stream carries. Choose one of "
-            f"its cameras: {', '.join(layout.towers[0].cameras)}.")
     acquisition = acquisitions[carrier.name]
-    tracker_port = network.tower_ports(carrier.port_block, load_operator_config(root).port).command_port
+    ports = network.tower_ports(carrier.port_block, load_operator_config(root).port)
+    tracker_port = ports.command_port
     if not video.metadata_enabled:
         raise ValueError(f"camera {camera_id} has no enabled metadata stream in config/network.yaml")
-    truth = network.telemetry.get(SCENE_TRUTH_CHANNEL)
+    truth = ports.scene_truth
     if truth is None:
         raise ValueError(f"config/network.yaml has no network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}")
     if "sensor_geometry" not in network.telemetry_enabled:
@@ -284,6 +287,7 @@ def check_oracle(root: Path, camera_id: int, timing_profile: str = "baseline_25f
     return {"receive": receive, "metadata_channel": video.stream,
             "tracker": (network.command_channel.bind_host, tracker_port),
             "decode": decode, "protocol": spec, "codec": load_measurement_codec(codec_spec),
+            "tower": carrier.name, "frame_prefix": carrier.frame_prefix,
             "codec_spec": codec_spec, "step_s": acquisition.basic_time_step_ms / 1000.0}
 
 

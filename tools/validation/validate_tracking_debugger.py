@@ -290,7 +290,7 @@ def main() -> int:
         parser.error("--output is required")
     from eo_acquisition.config_loader import ConfigError, require_cameras
     try:
-        require_cameras(ROOT, ['cam1'], 'validate_tracking_debugger.py (the oracle runs on cam1)')
+        require_cameras(ROOT, ['cam1'], 'validate_tracking_debugger.py (the oracle runs on cam1)', first_tower=True)
     except ConfigError as error:
         raise SystemExit(str(error)) from None
     names = [n.strip() for n in args.cases.split(",")] if args.cases else [c.name for c in all_cases]
