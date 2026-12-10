@@ -62,3 +62,7 @@ and the [OP1 status reference](../../docs/reference/protocols.md#op1-manual-requ
 cover expected responses, output files and failure observations. `target_deg`
 is only a temporary Manual nudge destination; it is normally absent during
 measurement tracking. Ground-truth tracking-error reporting is deferred.
+
+With more than one tower, point the console at another tower's OP1 port with
+`--port` (block k adds k × 1000; tower_b: `--port 6800`). See
+[run two towers](../../docs/how-to/use-two-towers.md).

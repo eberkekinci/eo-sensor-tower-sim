@@ -197,8 +197,12 @@ mount translations in sensors.yaml are local to sensor_head. That head's extra
 0.10 m translation is already in the chain: never add it to cam1MountTranslation.
 The vehicle IMU YAML's vehicle-relative z=0.34 equals tower z=0.28 + local PROTO
 z=0.06, not 0.28+0.34. See [frames](../reference/frames-and-units.md) and
-[configuration mirrors](../reference/configuration.md). YAML alone does not move
-any mount, anchor, vehicle or camera.
+[configuration mirrors](../reference/configuration.md). The launcher writes the
+tower and camera mounts from YAML into the world it runs; a world opened directly
+keeps the PROTO defaults, and the Supervisor stops it. The vehicle placement is
+the world's own. A world holds only the first tower's node: the launcher adds
+every further tower (inside the lower node's `headSlot` for a riding tower), so
+never add copies yourself ([run two towers](../how-to/use-two-towers.md)).
 
 For a new placement, predict the visible direction/zero/occlusion before opening
 Webots; confirm in each affected camera/LRF view and main view. Use

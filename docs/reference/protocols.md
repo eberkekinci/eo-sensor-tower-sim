@@ -167,6 +167,11 @@ payload_imu/lrf_range ← sensor_head and vehicle_imu ← vehicle. A frame's pos
 its parent is translation then rotation, then for a joint a rotation about its
 axis by the angle of the same name on pan_tilt_state (`pan`, `tilt`). Compose
 up the parents to relate any two frames; camera and LRF boresight is local +X.
+With more than one tower, a further tower's frames carry its `<tower>/` prefix
+and its `tower_base` parent is its mount parent: `vehicle`, another tower's
+`tower_base` (fixed on it) or another tower's `sensor_head` (riding it, so the
+chain passes through that tower's joints, whose angles are on that tower's
+pan_tilt_state). See [frames and units](frames-and-units.md#more-than-one-tower).
 Decoders reject bad lengths, names, flags and non-finite values; the CRC covers
 the whole datagram as for every EOT1 message.
 

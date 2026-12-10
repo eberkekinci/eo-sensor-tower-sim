@@ -94,3 +94,7 @@ hard client crash the rig still times out/decays. No config changes need restore
 Wrong-profile error → the client sent EOT1 motion, which trackers may not send; no status → inspect rig log
 and ports; stale/replayed refusal → retain original source time and use one
 coordinated increasing sender sequence. Restart both for a new clean sequence.
+
+With more than one tower ([run two towers](../how-to/use-two-towers.md)), send measurements to the
+tracker port of the tower that carries the measured camera: block k adds
+k × 1000 (tower_b: 6820).

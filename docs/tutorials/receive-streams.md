@@ -64,3 +64,8 @@ outputs as failed evidence and choose fresh names for retry. Missing native
 library → rerun build; no data → inspect rig webots.log, endpoints and the process using each port;
 late start/timeout → start receiver first and allow startup time. The same command
 works with multi_drone/moving_cars (city needs SUMO). Run scenes serially.
+
+With more than one tower ([run two towers](../how-to/use-two-towers.md)), each further tower's
+telemetry (payload IMU, LRF, pan/tilt and gimbal state) arrives on its own port
+block (block k adds k × 1000). Cameras keep their ports on whichever tower
+carries them, and vehicle IMU and sensor geometry stay one per vehicle.

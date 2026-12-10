@@ -42,8 +42,9 @@ tower controller composes one runtime per tower (devices, safety, operator and
 track control, outputs) plus the vehicle-level parts (pacing, pipeline, vehicle
 IMU, sensor geometry). A copied tower's streams are keyed `<tower>/<stream>`
 inside the runtime and leave on its own port block with the plain names; the
-launcher adds its node to the world and `eo_runtime.placement` checks that the
-towers stay clear of each other. Clients, the run checker and the tracking debugger take
+launcher adds its node to the world (a tower riding another's sensor head goes
+into that node's `headSlot`) and `eo_runtime.placement` checks that the towers
+stay clear of each other, a riding tower over its parent's tilt range. Clients, the run checker and the tracking debugger take
 the camera set and each camera's colour from that layout or from the
 `sensor_geometry` stream; the scene Supervisor owns scripted target poses
 and graphics animation. New scenes share these implementations.

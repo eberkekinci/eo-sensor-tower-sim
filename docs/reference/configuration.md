@@ -58,7 +58,7 @@ are explicit without repeating them hundreds of times.
 | AN | src/eo_scenarios/propeller_animation.py → common scene Supervisor each tick | restart rig; test_propeller_animation + visual blade-motion check; graphics speed is not physical RPM |
 | SC | src/eo_scenarios/targets.py load_fleet/build_fleet → scene Supervisor scripted pose writes | restart rig; test_targets/test_single_drone/test_scenario_authoring, check_scenario_run + GUI; scenario tutorial owns motion meanings |
 | CITY | eo_scenarios.paths.declares_city_scene, eo_cli.run_example.load/apply_traffic_settings, moving_cars.load/apply_pedestrians → temporary world fields/stock SUMO and pedestrian controllers | restart rig; test_moving_cars_traffic/test_moving_cars_pedestrians/test_scenario_authoring; actual active pose/gait evidence required; copied names supported |
-| LAY | src/eo_acquisition/layout.py build_layout via config_loader.load_layout → acquisition, policy, geometry and tracker configuration (one tower's values in the pre-layout shapes); restart rig and apps | test_layout and test_tower_layout_golden; one tower on the vehicle in this release; a catalog camera on no tower is not rendered |
+| LAY | src/eo_acquisition/layout.py build_layout via config_loader.load_layout → acquisition, policy, geometry and tracker configuration (one tower's values in the pre-layout shapes); restart rig and apps | test_layout, test_tower_copies and the layout, dual, stacked and riding goldens; one to three towers; a catalog camera on no tower is not rendered |
 | APP | example_apps/tracker/config.py load_config → existing tracker UI/receivers/sender; restart tracker | test_tracker_*; optional OpenCV, endpoint cross-checks with network.yaml; no Webots mirror |
 
 ## Mirrors and frames that need special care
@@ -152,6 +152,15 @@ launcher adds a copy of the world's tower node for each later tower
 (`DEF EO_SENSOR_TOWER_<NAME>`), and preflight refuses towers that can run into
 each other or a camera that looks across another tower at home
 ([run two towers](../how-to/use-two-towers.md)).
+
+A tower may mount on an earlier tower instead of the vehicle (`mount.parent`):
+`<tower>/tower_base` fixes it on that tower's base, and the launcher draws a
+bracket behind the lower tower; `<tower>/sensor_head` makes it ride that tower's
+pan and tilt, and the launcher nests its node in the lower node's `headSlot`
+(with a spacer when its base is above the head). Its translation and rotation
+are in the parent frame. A riding tower carries no tower, and a head carries at
+most one. Preflight also refuses a riding tower that can hit its parent over the
+parent's tilt range. Brackets and spacers are visuals with no physics.
 
 At run time each tower has its own devices, safety layer, operator and track
 controller, tracker input and OP1 port; the vehicle IMU, sensor geometry and the
@@ -776,7 +785,8 @@ on the world's node and are not generated from YAML.
 
 | YAML path under tower_types.<type>.structure, towers.<tower>.mount or a sensor mount | Actual field(s) |
 |---|---|
-| towers.<tower>.mount.translation_m / rotation_axis_angle | translation / rotation |
+| towers.<tower>.mount.translation_m / rotation_axis_angle | translation / rotation (vehicle frame; for a tower fixed on another's base, its vehicle-frame home pose; for a riding tower, in the lower sensor head) |
+| towers.<tower>.mount.parent: `<tower>/sensor_head` | the lower tower's headSlot holds this tower's node (launcher-filled) |
 | tower_base.size_m / mast.size_m | towerBaseSize / mastSize (visuals only) |
 | tower_base.mass_kg,inertia_matrix_kg_m2 / mast.mass_kg,inertia_matrix_kg_m2 | no Physics node; not applied |
 | pan_body.size_m,mass_kg,inertia_matrix_kg_m2 | panBodySize, panBodyMassKg, panBodyInertiaMatrix |

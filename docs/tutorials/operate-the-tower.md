@@ -44,3 +44,8 @@ webots.log); the console creates no separate evidence log. No config restoration
 is needed. A disconnected console → inspect rig log/5800 ownership and restart
 only your own processes. [First run](../getting-started/first-run.md) explains
 pause/quit/retry semantics.
+
+With more than one tower ([run two towers](../how-to/use-two-towers.md)), each tower has its own OP1
+port: block k adds k × 1000, so tower_b's console is
+`python scripts/manual_console.py --port 6800`. Only the first tower drives the
+wheels.

@@ -223,6 +223,19 @@ tower that carries the measured camera.
   `validate_tracking_debugger.py` measure on the first tower and refuse a layout
   whose first tower lacks the cameras they need.
 - `score_run_baseline.py --traces` compares the first tower's recording.
+- Three cameras in total across all towers: the render budget (8 ms step,
+  25 fps) is measured for three cameras
+  ([change which cameras a tower carries](change-tower-cameras.md)). Camera IDs
+  on the wire stay 1–3, and gimbal state reports the active FOV only for cameras
+  1 and 2 (NaN when the tower does not carry them).
+- `sensor_geometry` and `vehicle_imu` have one port each, so only the first
+  station or oracle started receives geometry.
+- A riding tower: nothing in the simulator undoes the lower tower's motion; the
+  lower tilt motor carries the upper tower's moving parts; and for the upper
+  tracker the lower motion is a disturbance. With the lower tower panning 0–12°
+  in nudges, the oracle on cam3 followed with 12.5 px RMS error (about 0.16°).
+- Brackets and spacers are visuals with no physics, and the placement check
+  does not model the vehicle body.
 
 Restore the shipped layout when you are done, for example with
 `git checkout -- config/towers.yaml`.

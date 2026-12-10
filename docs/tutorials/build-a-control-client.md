@@ -85,3 +85,9 @@ clear, silence/decay, STOP barrier, explicit resume and final Manual/zero wheels
 Use simulation timestamps/sequences for sensor timing. Use monotonic wall time
 only for watchdogs, leases, pacing/latency and local sequence seeding. An
 eight-second socket test is not network, tracking accuracy or long-run certification.
+
+With more than one tower ([run two towers](../how-to/use-two-towers.md)), a client talks to one tower
+through that tower's OP1 and tracker ports (block k adds k × 1000). A further
+tower's frames on sensor_geometry carry its `<tower>/` prefix, and a tower
+riding another's sensor head chains through that tower's joints
+([frames and units](../reference/frames-and-units.md#more-than-one-tower)).

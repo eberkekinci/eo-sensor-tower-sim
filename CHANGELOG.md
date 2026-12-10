@@ -6,7 +6,8 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
-- **Configurable towers, milestone 2 (in progress): tower copies.** A layout
+- **Configurable towers, milestone 2: tower copies, per-tower debug tools,
+  stacked and riding towers.** A layout
   can carry up to three towers, each a full copy of its type with its own
   devices (`tower_b/pan_motor`, ...), frames (`tower_b/sensor_head`, ...), safety
   layer, operator and track controller, and its own port block (block k shifts
