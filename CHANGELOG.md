@@ -28,8 +28,13 @@ SHA-256 to identify the exact snapshot you ran.
   tower (port + block × 1000); the stream monitor listens to every tower; a
   copied tower's rejected tracker datagrams log as `tower_b/command_channel`.
   `check_truth_alignment.py`, `probe_moving_cars_control.py` and
-  `validate_tracking_debugger.py` still measure on the first tower. The default
-  single-tower layout is unchanged.
+  `validate_tracking_debugger.py` still measure on the first tower. A tower can
+  ride on an earlier tower's sensor head (`mount.parent: tower_a/sensor_head`):
+  the lower pan and tilt carry it, its own joints move only when commanded, the
+  launcher nests it in the lower head (`EoSensorTower.headSlot`) and the
+  placement check tests it against the lower tower over its tilt range. A tower
+  can also stand fixed on an earlier tower's base (`tower_a/tower_base`), with a
+  launcher-drawn bracket. The default single-tower layout is unchanged.
 
 - **Configurable towers, milestone 1:** the tower is now a configurable type in
   `config/towers.yaml`, and the vehicle layout lists the towers it carries (one in

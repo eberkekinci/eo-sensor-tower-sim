@@ -205,7 +205,7 @@ def _frames(root: Path) -> list[GeometryFrameValues]:
     for tower in layout.towers:
         sensors, gimbal = layout.legacy_documents(tower)
         frames += _translated(tower, lambda: _tower_frames(
-            gimbal, sensors, _camera_order(layout, tower), tower.frame_prefix, tower.mount.parent))
+            gimbal, sensors, _camera_order(layout, tower), tower.frame_prefix, layout.mount_frame(tower)))
     sensors, _ = layout.legacy_documents(layout.towers[0])
     name, path = VEHICLE_IMU
     translation, rotation = _mount(sensors, path, "vehicle")
@@ -239,6 +239,21 @@ def _tower_frames(gimbal: Any, sensors: Any, cameras: Sequence[str], prefix: str
         translation, rotation = _mount(sensors, path, "sensor_head")
         frames.append(GeometryFrameValues(f"{prefix}{name}", f"{prefix}sensor_head", translation, rotation))
     return frames
+
+
+def home_poses(frames: Sequence[GeometryFrameValues]) -> dict[str, tuple[Vector, Quaternion]]:
+    """Every frame's pose in the vehicle frame with the joints at zero (home)."""
+    by_name = {frame.name: frame for frame in frames}
+    poses: dict[str, tuple[Vector, Quaternion]] = {"vehicle": ((0.0, 0.0, 0.0), IDENTITY)}
+
+    def pose(name: str) -> tuple[Vector, Quaternion]:
+        if name not in poses:
+            frame = by_name[name]
+            poses[name] = compose(pose(frame.parent), (frame.translation_m, frame.rotation_xyzw))
+        return poses[name]
+    for name in by_name:
+        pose(name)
+    return poses
 
 
 def geometry_version(frames: Sequence[GeometryFrameValues]) -> int:
@@ -308,10 +323,16 @@ def _fov(section: Mapping[str, Any], camera: str) -> tuple[float, float, float]:
 
 def _tower_fields(layout, tower, frames: Mapping[str, GeometryFrameValues]) -> dict[str, str]:
     prefix = tower.frame_prefix
-    base = frames[f"{prefix}tower_base"]
+    # A riding tower's node sits in its parent's sensor head (headSlot) and takes
+    # its mount pose there. Every other node sits in the vehicle's children, so a
+    # tower fixed on another's base takes its base pose in the vehicle frame.
+    if tower.mount.rides:
+        base_t, base_q = frames[f"{prefix}tower_base"].translation_m, frames[f"{prefix}tower_base"].rotation_xyzw
+    else:
+        base_t, base_q = home_poses(tuple(frames.values()))[f"{prefix}tower_base"]
     fields = {
-        "translation": _sfvec(base.translation_m),
-        "rotation": _rotation(base.rotation_xyzw),
+        "translation": _sfvec(base_t),
+        "rotation": _rotation(base_q),
         "panAnchor": _sfvec(frames[f"{prefix}pan"].translation_m),
         "panAxis": _sfvec(frames[f"{prefix}pan"].joint_axis),
         "tiltAnchor": _sfvec(frames[f"{prefix}tilt"].translation_m),
@@ -461,7 +482,9 @@ def _add_tower_copies(text: str, world: Path, root: Path) -> str:
     """Add a copy of the world's first tower node for every layout tower it lacks.
 
     A copy keeps the first node's world-set fields (stops, anti-aliasing, ...)
-    with its own towerName and DEF, next to the first node in the same slot.
+    with its own towerName and DEF. It goes next to the first node in the same
+    slot, or, for a tower riding another's sensor head, into that tower's
+    headSlot.
     """
     layout = _layout(root)
     towers = _world_towers(text, world)
@@ -469,17 +492,72 @@ def _add_tower_copies(text: str, world: Path, root: Path) -> str:
     body = re.sub(r'(?m)^[ \t]*towerName[ \t]+"[^"\n]*"[ \t]*\n?', "", text[start:end])
     line = text[text.rfind("\n", 0, start) + 1:start]
     pad = line[:len(line) - len(line.lstrip())]
-    copies = "".join(
-        f"\n{pad}DEF {tower_def(index, tower.name)} EoSensorTower {{\n{pad}  towerName \"{tower.name}\""
-        f"{body.rstrip()}\n{pad}}}"
-        for index, tower in enumerate(layout.towers) if tower.name not in towers)
-    return text[:end + 1] + copies + text[end + 1:]
+
+    def node(index: int, tower, indent: str) -> str:
+        lines = body.rstrip().replace("\n", "\n" + indent[len(pad):]) if indent != pad else body.rstrip()
+        return (f"\n{indent}DEF {tower_def(index, tower.name)} EoSensorTower {{\n{indent}  towerName \"{tower.name}\""
+                f"{lines}\n{indent}}}")
+    missing = [(index, tower) for index, tower in enumerate(layout.towers) if tower.name not in towers]
+    copies = "".join(node(index, tower, pad) for index, tower in missing if not tower.mount.rides)
+    text = text[:end + 1] + copies + text[end + 1:]
+    from eo_runtime import placement
+
+    frames = load_tower_geometry(root).frames
+    for index, tower in missing:
+        if tower.mount.rides:
+            parent_start, _ = _world_towers(text, world)[tower.mount.parent_tower]
+            inner = pad + "    "
+            spacer = placement.spacer_box(layout, tower, frames)
+            shape = "" if spacer is None else (
+                f"\n{inner}DEF {spacer_def(tower.name)} Pose {{ translation {_sfvec(spacer[0])} children [ Shape {{ "
+                f"appearance PBRAppearance {{ baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 }} "
+                f"geometry Box {{ size {_sfvec(spacer[1])} }} }} ] }}")
+            slot = f"\n{pad}  headSlot [{node(index, tower, inner)}{shape}\n{pad}  ]"
+            text = text[:parent_start] + slot + text[parent_start:]
+    return text
+
+
+def spacer_def(name: str) -> str:
+    """The DEF of the spacer the launcher draws under riding tower `name`."""
+    return f"EO_TOWER_SPACER_{name.upper()}"
+
+
+def bracket_def(name: str) -> str:
+    """The DEF of the bracket the launcher draws under stacked tower `name`."""
+    return f"EO_TOWER_BRACKET_{name.upper()}"
+
+
+def _add_brackets(text: str, world: Path, root: Path) -> str:
+    """Draw each stacked tower's bracket (placement.bracket_parts) after the last
+    tower node: visual boxes in the vehicle frame, no physics."""
+    from eo_runtime import placement
+
+    layout = _layout(root)
+    frames = load_tower_geometry(root).frames
+    towers = _world_towers(text, world)
+    end = max(stop for _, stop in towers.values())
+    line = text[text.rfind("\n", 0, towers[layout.towers[0].name][0]) + 1:towers[layout.towers[0].name][0]]
+    pad = line[:len(line) - len(line.lstrip())]
+    nodes = ""
+    for tower in layout.towers:
+        parts = placement.bracket_parts(layout, tower, frames)
+        if not parts:
+            continue
+        shapes = "".join(
+            f"\n{pad}    Pose {{ translation {_sfvec((part.x, part.y, (part.z_min + part.z_max) / 2))} "
+            f"rotation 0 0 1 {part.yaw:.12g} children [ Shape {{ appearance PBRAppearance {{ "
+            f"baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 }} geometry Box {{ size "
+            f"{_sfvec((2 * part.half_x, 2 * part.half_y, part.z_max - part.z_min))} }} }} ] }}"
+            for part in parts)
+        nodes += f"\n{pad}DEF {bracket_def(tower.name)} Pose {{\n{pad}  children [{shapes}\n{pad}  ]\n{pad}}}"
+    return text[:end + 1] + nodes + text[end + 1:]
 
 
 def apply_vehicle_layout(world: Path, root: Path) -> None:
-    """Write the configured towers and vehicle IMU into the (temporary) launch world."""
+    """Write the configured towers, stacked towers' brackets and the vehicle IMU into
+    the (temporary) launch world."""
     check_world_geometry(world, root)
-    text = _add_tower_copies(world.read_text(encoding="utf-8"), world, root)
+    text = _add_brackets(_add_tower_copies(world.read_text(encoding="utf-8"), world, root), world, root)
     fields = tower_proto_fields(root)
     inserts = [(start, fields[name]) for name, (start, _) in _world_towers(text, world).items()]
     inserts.append((_vehicle_imu_block(text, world)[0], vehicle_imu_proto_fields(root)))

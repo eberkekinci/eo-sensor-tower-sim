@@ -1,0 +1,1471 @@
+{
+ "devices": {
+  "tower_a": [
+   "cam1",
+   "cam2",
+   "payload_imu_inertial",
+   "payload_imu_gyro",
+   "payload_imu_accel",
+   "lrf_range",
+   "pan_position_sensor",
+   "tilt_position_sensor",
+   "pan_motor",
+   "tilt_motor"
+  ],
+  "tower_b": [
+   "tower_b/cam3",
+   "tower_b/payload_imu_inertial",
+   "tower_b/payload_imu_gyro",
+   "tower_b/payload_imu_accel",
+   "tower_b/lrf_range",
+   "tower_b/pan_position_sensor",
+   "tower_b/tilt_position_sensor",
+   "tower_b/pan_motor",
+   "tower_b/tilt_motor"
+  ]
+ },
+ "geometry": {
+  "frames": [
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "tower_base",
+    "parent": "vehicle",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.28
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "pan",
+    "parent": "tower_base",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.305
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "name": "tilt",
+    "parent": "pan",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.05
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "sensor_head",
+    "parent": "tilt",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.1,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "cam1",
+    "parent": "sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.105,
+     0.0,
+     0.03
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "cam2",
+    "parent": "sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.105,
+     0.04,
+     0.0
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "payload_imu",
+    "parent": "sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.04
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "lrf_range",
+    "parent": "sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.105,
+     0.0,
+     -0.03
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "tower_b/tower_base",
+    "parent": "tower_base",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.7
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "tower_b/pan",
+    "parent": "tower_b/tower_base",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.305
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "name": "tower_b/tilt",
+    "parent": "tower_b/pan",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.05
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "tower_b/sensor_head",
+    "parent": "tower_b/tilt",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.1,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "tower_b/cam3",
+    "parent": "tower_b/sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.105,
+     -0.04,
+     0.0
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "tower_b/payload_imu",
+    "parent": "tower_b/sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.04
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "tower_b/lrf_range",
+    "parent": "tower_b/sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.105,
+     0.0,
+     -0.03
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "vehicle_imu",
+    "parent": "vehicle",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.34
+    ]
+   }
+  ],
+  "payload": {
+   "decoded": {
+    "frames": [
+     {
+      "joint_axis": null,
+      "name": "tower_base",
+      "parent": "vehicle",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.28
+      ]
+     },
+     {
+      "joint_axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "pan",
+      "parent": "tower_base",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.305
+      ]
+     },
+     {
+      "joint_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "name": "tilt",
+      "parent": "pan",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.05
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "sensor_head",
+      "parent": "tilt",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.1,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "cam1",
+      "parent": "sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.105,
+       0.0,
+       0.03
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "cam2",
+      "parent": "sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.105,
+       0.04,
+       0.0
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "payload_imu",
+      "parent": "sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.04
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "lrf_range",
+      "parent": "sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.105,
+       0.0,
+       -0.03
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "tower_b/tower_base",
+      "parent": "tower_base",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.7
+      ]
+     },
+     {
+      "joint_axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "tower_b/pan",
+      "parent": "tower_b/tower_base",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.305
+      ]
+     },
+     {
+      "joint_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "name": "tower_b/tilt",
+      "parent": "tower_b/pan",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.05
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "tower_b/sensor_head",
+      "parent": "tower_b/tilt",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.1,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "tower_b/cam3",
+      "parent": "tower_b/sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.105,
+       -0.04,
+       0.0
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "tower_b/payload_imu",
+      "parent": "tower_b/sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.04
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "tower_b/lrf_range",
+      "parent": "tower_b/sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.105,
+       0.0,
+       -0.03
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "vehicle_imu",
+      "parent": "vehicle",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.34
+      ]
+     }
+    ],
+    "version": 3362773090
+   },
+   "hex": "c86fd862100a746f7765725f626173650776656869636c6500000000000000000000000000000000003fd1eb851eb851ec0000000000000000000000000000000000000000000000003ff00000000000000370616e0a746f7765725f6261736501000000000000000000000000000000003fd3851eb851eb850000000000000000000000000000000000000000000000003ff0000000000000000000000000000000000000000000003ff00000000000000474696c740370616e01000000000000000000000000000000003fa999999999999a0000000000000000000000000000000000000000000000003ff000000000000000000000000000003ff000000000000000000000000000000b73656e736f725f686561640474696c74003fb999999999999a000000000000000000000000000000000000000000000000000000000000000000000000000000003ff00000000000000463616d310b73656e736f725f68656164003fbae147ae147ae100000000000000003f9eb851eb851eb80000000000000000000000000000000000000000000000003ff00000000000000463616d320b73656e736f725f68656164003fbae147ae147ae13fa47ae147ae147b00000000000000000000000000000000000000000000000000000000000000003ff00000000000000b7061796c6f61645f696d750b73656e736f725f6865616400000000000000000000000000000000003fa47ae147ae147b0000000000000000000000000000000000000000000000003ff0000000000000096c72665f72616e67650b73656e736f725f68656164003fbae147ae147ae10000000000000000bf9eb851eb851eb80000000000000000000000000000000000000000000000003ff000000000000012746f7765725f622f746f7765725f626173650a746f7765725f6261736500000000000000000000000000000000003fe66666666666660000000000000000000000000000000000000000000000003ff00000000000000b746f7765725f622f70616e12746f7765725f622f746f7765725f6261736501000000000000000000000000000000003fd3851eb851eb850000000000000000000000000000000000000000000000003ff0000000000000000000000000000000000000000000003ff00000000000000c746f7765725f622f74696c740b746f7765725f622f70616e01000000000000000000000000000000003fa999999999999a0000000000000000000000000000000000000000000000003ff000000000000000000000000000003ff0000000000000000000000000000013746f7765725f622f73656e736f725f686561640c746f7765725f622f74696c74003fb999999999999a000000000000000000000000000000000000000000000000000000000000000000000000000000003ff00000000000000c746f7765725f622f63616d3313746f7765725f622f73656e736f725f68656164003fbae147ae147ae1bfa47ae147ae147b00000000000000000000000000000000000000000000000000000000000000003ff000000000000013746f7765725f622f7061796c6f61645f696d7513746f7765725f622f73656e736f725f6865616400000000000000000000000000000000003fa47ae147ae147b0000000000000000000000000000000000000000000000003ff000000000000011746f7765725f622f6c72665f72616e676513746f7765725f622f73656e736f725f68656164003fbae147ae147ae10000000000000000bf9eb851eb851eb80000000000000000000000000000000000000000000000003ff00000000000000b76656869636c655f696d750776656869636c6500000000000000000000000000000000003fd5c28f5c28f5c30000000000000000000000000000000000000000000000003ff0000000000000"
+  },
+  "version": 3362773090
+ },
+ "launch_worlds": {
+  "dual_drone": {
+   "brackets": [
+    "DEF EO_TOWER_BRACKET_TOWER_B Pose {",
+    "children [",
+    "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.04 0.04 0.66 } } ] }",
+    "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.315 0.04 0.04 } } ] }",
+    "]",
+    "}"
+   ],
+   "tower_a": [
+    "translation 0 0 0.28",
+    "rotation 0 0 1 0",
+    "panAnchor 0 0 0.305",
+    "panAxis 0 0 1",
+    "tiltAnchor 0 0 0.05",
+    "tiltAxis 0 1 0",
+    "sensorHeadTranslation 0.1 0 0",
+    "payloadImuMountTranslation 0 0 0.04",
+    "payloadImuMountRotation 0 0 1 0",
+    "lrfMountTranslation 0.105 0 -0.03",
+    "lrfMountRotation 0 0 1 0",
+    "cam1Present TRUE",
+    "cam1Name \"cam1\"",
+    "cam1MountTranslation 0.105 0 0.03",
+    "cam1MountRotation 0 0 1 0",
+    "cam1DefaultFovRad 1.2217304763960306",
+    "cam1MinFovRad 0.8726646259971648",
+    "cam1MaxFovRad 1.5707963267948966",
+    "cam2Present TRUE",
+    "cam2Name \"cam2\"",
+    "cam2MountTranslation 0.105 0.04 0",
+    "cam2MountRotation 0 0 1 0",
+    "cam2DefaultFovRad 0.6981317007977318",
+    "cam2MinFovRad 0.4363323129985824",
+    "cam2MaxFovRad 0.9599310885968813",
+    "cam3Present FALSE",
+    "towerBaseSize 0.25 0.2 0.04",
+    "mastSize 0.05 0.05 0.28",
+    "panBodySize 0.14 0.14 0.05",
+    "panBodyMassKg 1.5",
+    "panBodyInertiaMatrix [ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+    "tiltBodySize 0.1 0.1 0.08",
+    "sensorHeadSize 0.16 0.12 0.1",
+    "tiltAssemblyMassKg 2.0",
+    "tiltAssemblyInertiaMatrix [ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+    "panJointDampingNms 0.5",
+    "tiltJointDampingNms 0.5",
+    "panMotorMaxTorqueNm 20.0",
+    "panMotorMaxVelocityRadS 2.0944",
+    "tiltMotorMaxTorqueNm 20.0",
+    "tiltMotorMaxVelocityRadS 1.5708",
+    "devicePrefix \"\"",
+    "towerName \"tower_a\"",
+    "panMinStopRad 0",
+    "panMaxStopRad 0",
+    "cameraAntiAliasing TRUE"
+   ],
+   "tower_b": [
+    "translation 0 0 0.98",
+    "rotation 0 0 1 0",
+    "panAnchor 0 0 0.305",
+    "panAxis 0 0 1",
+    "tiltAnchor 0 0 0.05",
+    "tiltAxis 0 1 0",
+    "sensorHeadTranslation 0.1 0 0",
+    "payloadImuMountTranslation 0 0 0.04",
+    "payloadImuMountRotation 0 0 1 0",
+    "lrfMountTranslation 0.105 0 -0.03",
+    "lrfMountRotation 0 0 1 0",
+    "cam1Present FALSE",
+    "cam2Present FALSE",
+    "cam3Present TRUE",
+    "cam3Name \"cam3\"",
+    "cam3MountTranslation 0.105 -0.04 0",
+    "cam3MountRotation 0 0 1 0",
+    "cam3DefaultFovRad 0.13962634015954636",
+    "cam3MinFovRad 0.08726646259971647",
+    "cam3MaxFovRad 0.17453292519943295",
+    "towerBaseSize 0.25 0.2 0.04",
+    "mastSize 0.05 0.05 0.28",
+    "panBodySize 0.14 0.14 0.05",
+    "panBodyMassKg 1.5",
+    "panBodyInertiaMatrix [ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+    "tiltBodySize 0.1 0.1 0.08",
+    "sensorHeadSize 0.16 0.12 0.1",
+    "tiltAssemblyMassKg 2.0",
+    "tiltAssemblyInertiaMatrix [ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+    "panJointDampingNms 0.5",
+    "tiltJointDampingNms 0.5",
+    "panMotorMaxTorqueNm 20.0",
+    "panMotorMaxVelocityRadS 2.0944",
+    "tiltMotorMaxTorqueNm 20.0",
+    "tiltMotorMaxVelocityRadS 1.5708",
+    "devicePrefix \"tower_b/\"",
+    "towerName \"tower_b\"",
+    "panMinStopRad 0",
+    "panMaxStopRad 0",
+    "cameraAntiAliasing TRUE"
+   ]
+  },
+  "moving_cars": {
+   "brackets": [
+    "DEF EO_TOWER_BRACKET_TOWER_B Pose {",
+    "children [",
+    "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.04 0.04 0.66 } } ] }",
+    "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.315 0.04 0.04 } } ] }",
+    "]",
+    "}"
+   ],
+   "tower_a": [
+    "translation 0 0 0.28",
+    "rotation 0 0 1 0",
+    "panAnchor 0 0 0.305",
+    "panAxis 0 0 1",
+    "tiltAnchor 0 0 0.05",
+    "tiltAxis 0 1 0",
+    "sensorHeadTranslation 0.1 0 0",
+    "payloadImuMountTranslation 0 0 0.04",
+    "payloadImuMountRotation 0 0 1 0",
+    "lrfMountTranslation 0.105 0 -0.03",
+    "lrfMountRotation 0 0 1 0",
+    "cam1Present TRUE",
+    "cam1Name \"cam1\"",
+    "cam1MountTranslation 0.105 0 0.03",
+    "cam1MountRotation 0 0 1 0",
+    "cam1DefaultFovRad 1.2217304763960306",
+    "cam1MinFovRad 0.8726646259971648",
+    "cam1MaxFovRad 1.5707963267948966",
+    "cam2Present TRUE",
+    "cam2Name \"cam2\"",
+    "cam2MountTranslation 0.105 0.04 0",
+    "cam2MountRotation 0 0 1 0",
+    "cam2DefaultFovRad 0.6981317007977318",
+    "cam2MinFovRad 0.4363323129985824",
+    "cam2MaxFovRad 0.9599310885968813",
+    "cam3Present FALSE",
+    "towerBaseSize 0.25 0.2 0.04",
+    "mastSize 0.05 0.05 0.28",
+    "panBodySize 0.14 0.14 0.05",
+    "panBodyMassKg 1.5",
+    "panBodyInertiaMatrix [ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+    "tiltBodySize 0.1 0.1 0.08",
+    "sensorHeadSize 0.16 0.12 0.1",
+    "tiltAssemblyMassKg 2.0",
+    "tiltAssemblyInertiaMatrix [ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+    "panJointDampingNms 0.5",
+    "tiltJointDampingNms 0.5",
+    "panMotorMaxTorqueNm 20.0",
+    "panMotorMaxVelocityRadS 2.0944",
+    "tiltMotorMaxTorqueNm 20.0",
+    "tiltMotorMaxVelocityRadS 1.5708",
+    "devicePrefix \"\"",
+    "towerName \"tower_a\"",
+    "panMinStopRad 0",
+    "panMaxStopRad 0",
+    "cameraAntiAliasing TRUE"
+   ],
+   "tower_b": [
+    "translation 0 0 0.98",
+    "rotation 0 0 1 0",
+    "panAnchor 0 0 0.305",
+    "panAxis 0 0 1",
+    "tiltAnchor 0 0 0.05",
+    "tiltAxis 0 1 0",
+    "sensorHeadTranslation 0.1 0 0",
+    "payloadImuMountTranslation 0 0 0.04",
+    "payloadImuMountRotation 0 0 1 0",
+    "lrfMountTranslation 0.105 0 -0.03",
+    "lrfMountRotation 0 0 1 0",
+    "cam1Present FALSE",
+    "cam2Present FALSE",
+    "cam3Present TRUE",
+    "cam3Name \"cam3\"",
+    "cam3MountTranslation 0.105 -0.04 0",
+    "cam3MountRotation 0 0 1 0",
+    "cam3DefaultFovRad 0.13962634015954636",
+    "cam3MinFovRad 0.08726646259971647",
+    "cam3MaxFovRad 0.17453292519943295",
+    "towerBaseSize 0.25 0.2 0.04",
+    "mastSize 0.05 0.05 0.28",
+    "panBodySize 0.14 0.14 0.05",
+    "panBodyMassKg 1.5",
+    "panBodyInertiaMatrix [ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+    "tiltBodySize 0.1 0.1 0.08",
+    "sensorHeadSize 0.16 0.12 0.1",
+    "tiltAssemblyMassKg 2.0",
+    "tiltAssemblyInertiaMatrix [ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+    "panJointDampingNms 0.5",
+    "tiltJointDampingNms 0.5",
+    "panMotorMaxTorqueNm 20.0",
+    "panMotorMaxVelocityRadS 2.0944",
+    "tiltMotorMaxTorqueNm 20.0",
+    "tiltMotorMaxVelocityRadS 1.5708",
+    "devicePrefix \"tower_b/\"",
+    "towerName \"tower_b\"",
+    "panMinStopRad 0",
+    "panMaxStopRad 0",
+    "cameraAntiAliasing TRUE"
+   ]
+  },
+  "multi_drone": {
+   "brackets": [
+    "DEF EO_TOWER_BRACKET_TOWER_B Pose {",
+    "children [",
+    "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.04 0.04 0.66 } } ] }",
+    "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.315 0.04 0.04 } } ] }",
+    "]",
+    "}"
+   ],
+   "tower_a": [
+    "translation 0 0 0.28",
+    "rotation 0 0 1 0",
+    "panAnchor 0 0 0.305",
+    "panAxis 0 0 1",
+    "tiltAnchor 0 0 0.05",
+    "tiltAxis 0 1 0",
+    "sensorHeadTranslation 0.1 0 0",
+    "payloadImuMountTranslation 0 0 0.04",
+    "payloadImuMountRotation 0 0 1 0",
+    "lrfMountTranslation 0.105 0 -0.03",
+    "lrfMountRotation 0 0 1 0",
+    "cam1Present TRUE",
+    "cam1Name \"cam1\"",
+    "cam1MountTranslation 0.105 0 0.03",
+    "cam1MountRotation 0 0 1 0",
+    "cam1DefaultFovRad 1.2217304763960306",
+    "cam1MinFovRad 0.8726646259971648",
+    "cam1MaxFovRad 1.5707963267948966",
+    "cam2Present TRUE",
+    "cam2Name \"cam2\"",
+    "cam2MountTranslation 0.105 0.04 0",
+    "cam2MountRotation 0 0 1 0",
+    "cam2DefaultFovRad 0.6981317007977318",
+    "cam2MinFovRad 0.4363323129985824",
+    "cam2MaxFovRad 0.9599310885968813",
+    "cam3Present FALSE",
+    "towerBaseSize 0.25 0.2 0.04",
+    "mastSize 0.05 0.05 0.28",
+    "panBodySize 0.14 0.14 0.05",
+    "panBodyMassKg 1.5",
+    "panBodyInertiaMatrix [ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+    "tiltBodySize 0.1 0.1 0.08",
+    "sensorHeadSize 0.16 0.12 0.1",
+    "tiltAssemblyMassKg 2.0",
+    "tiltAssemblyInertiaMatrix [ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+    "panJointDampingNms 0.5",
+    "tiltJointDampingNms 0.5",
+    "panMotorMaxTorqueNm 20.0",
+    "panMotorMaxVelocityRadS 2.0944",
+    "tiltMotorMaxTorqueNm 20.0",
+    "tiltMotorMaxVelocityRadS 1.5708",
+    "devicePrefix \"\"",
+    "towerName \"tower_a\"",
+    "panMinStopRad 0",
+    "panMaxStopRad 0",
+    "cameraAntiAliasing TRUE"
+   ],
+   "tower_b": [
+    "translation 0 0 0.98",
+    "rotation 0 0 1 0",
+    "panAnchor 0 0 0.305",
+    "panAxis 0 0 1",
+    "tiltAnchor 0 0 0.05",
+    "tiltAxis 0 1 0",
+    "sensorHeadTranslation 0.1 0 0",
+    "payloadImuMountTranslation 0 0 0.04",
+    "payloadImuMountRotation 0 0 1 0",
+    "lrfMountTranslation 0.105 0 -0.03",
+    "lrfMountRotation 0 0 1 0",
+    "cam1Present FALSE",
+    "cam2Present FALSE",
+    "cam3Present TRUE",
+    "cam3Name \"cam3\"",
+    "cam3MountTranslation 0.105 -0.04 0",
+    "cam3MountRotation 0 0 1 0",
+    "cam3DefaultFovRad 0.13962634015954636",
+    "cam3MinFovRad 0.08726646259971647",
+    "cam3MaxFovRad 0.17453292519943295",
+    "towerBaseSize 0.25 0.2 0.04",
+    "mastSize 0.05 0.05 0.28",
+    "panBodySize 0.14 0.14 0.05",
+    "panBodyMassKg 1.5",
+    "panBodyInertiaMatrix [ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+    "tiltBodySize 0.1 0.1 0.08",
+    "sensorHeadSize 0.16 0.12 0.1",
+    "tiltAssemblyMassKg 2.0",
+    "tiltAssemblyInertiaMatrix [ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+    "panJointDampingNms 0.5",
+    "tiltJointDampingNms 0.5",
+    "panMotorMaxTorqueNm 20.0",
+    "panMotorMaxVelocityRadS 2.0944",
+    "tiltMotorMaxTorqueNm 20.0",
+    "tiltMotorMaxVelocityRadS 1.5708",
+    "devicePrefix \"tower_b/\"",
+    "towerName \"tower_b\"",
+    "panMinStopRad 0",
+    "panMaxStopRad 0",
+    "cameraAntiAliasing TRUE"
+   ]
+  },
+  "single_drone": {
+   "brackets": [
+    "DEF EO_TOWER_BRACKET_TOWER_B Pose {",
+    "children [",
+    "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.04 0.04 0.66 } } ] }",
+    "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.315 0.04 0.04 } } ] }",
+    "]",
+    "}"
+   ],
+   "tower_a": [
+    "translation 0 0 0.28",
+    "rotation 0 0 1 0",
+    "panAnchor 0 0 0.305",
+    "panAxis 0 0 1",
+    "tiltAnchor 0 0 0.05",
+    "tiltAxis 0 1 0",
+    "sensorHeadTranslation 0.1 0 0",
+    "payloadImuMountTranslation 0 0 0.04",
+    "payloadImuMountRotation 0 0 1 0",
+    "lrfMountTranslation 0.105 0 -0.03",
+    "lrfMountRotation 0 0 1 0",
+    "cam1Present TRUE",
+    "cam1Name \"cam1\"",
+    "cam1MountTranslation 0.105 0 0.03",
+    "cam1MountRotation 0 0 1 0",
+    "cam1DefaultFovRad 1.2217304763960306",
+    "cam1MinFovRad 0.8726646259971648",
+    "cam1MaxFovRad 1.5707963267948966",
+    "cam2Present TRUE",
+    "cam2Name \"cam2\"",
+    "cam2MountTranslation 0.105 0.04 0",
+    "cam2MountRotation 0 0 1 0",
+    "cam2DefaultFovRad 0.6981317007977318",
+    "cam2MinFovRad 0.4363323129985824",
+    "cam2MaxFovRad 0.9599310885968813",
+    "cam3Present FALSE",
+    "towerBaseSize 0.25 0.2 0.04",
+    "mastSize 0.05 0.05 0.28",
+    "panBodySize 0.14 0.14 0.05",
+    "panBodyMassKg 1.5",
+    "panBodyInertiaMatrix [ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+    "tiltBodySize 0.1 0.1 0.08",
+    "sensorHeadSize 0.16 0.12 0.1",
+    "tiltAssemblyMassKg 2.0",
+    "tiltAssemblyInertiaMatrix [ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+    "panJointDampingNms 0.5",
+    "tiltJointDampingNms 0.5",
+    "panMotorMaxTorqueNm 20.0",
+    "panMotorMaxVelocityRadS 2.0944",
+    "tiltMotorMaxTorqueNm 20.0",
+    "tiltMotorMaxVelocityRadS 1.5708",
+    "devicePrefix \"\"",
+    "towerName \"tower_a\"",
+    "panMinStopRad 0",
+    "panMaxStopRad 0",
+    "cameraAntiAliasing TRUE"
+   ],
+   "tower_b": [
+    "translation 0 0 0.98",
+    "rotation 0 0 1 0",
+    "panAnchor 0 0 0.305",
+    "panAxis 0 0 1",
+    "tiltAnchor 0 0 0.05",
+    "tiltAxis 0 1 0",
+    "sensorHeadTranslation 0.1 0 0",
+    "payloadImuMountTranslation 0 0 0.04",
+    "payloadImuMountRotation 0 0 1 0",
+    "lrfMountTranslation 0.105 0 -0.03",
+    "lrfMountRotation 0 0 1 0",
+    "cam1Present FALSE",
+    "cam2Present FALSE",
+    "cam3Present TRUE",
+    "cam3Name \"cam3\"",
+    "cam3MountTranslation 0.105 -0.04 0",
+    "cam3MountRotation 0 0 1 0",
+    "cam3DefaultFovRad 0.13962634015954636",
+    "cam3MinFovRad 0.08726646259971647",
+    "cam3MaxFovRad 0.17453292519943295",
+    "towerBaseSize 0.25 0.2 0.04",
+    "mastSize 0.05 0.05 0.28",
+    "panBodySize 0.14 0.14 0.05",
+    "panBodyMassKg 1.5",
+    "panBodyInertiaMatrix [ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+    "tiltBodySize 0.1 0.1 0.08",
+    "sensorHeadSize 0.16 0.12 0.1",
+    "tiltAssemblyMassKg 2.0",
+    "tiltAssemblyInertiaMatrix [ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+    "panJointDampingNms 0.5",
+    "tiltJointDampingNms 0.5",
+    "panMotorMaxTorqueNm 20.0",
+    "panMotorMaxVelocityRadS 2.0944",
+    "tiltMotorMaxTorqueNm 20.0",
+    "tiltMotorMaxVelocityRadS 1.5708",
+    "devicePrefix \"tower_b/\"",
+    "towerName \"tower_b\"",
+    "panMinStopRad 0",
+    "panMaxStopRad 0",
+    "cameraAntiAliasing TRUE"
+   ]
+  }
+ },
+ "placement": {
+  "home": {
+   "tower_a": [
+    {
+     "__type__": "Part",
+     "half_x": 0.125,
+     "half_y": 0.1,
+     "part": "base",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.30000000000000004,
+     "z_min": 0.26
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.025,
+     "half_y": 0.025,
+     "part": "mast",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.5850000000000001,
+     "z_min": 0.30500000000000005
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.07,
+     "half_y": 0.07,
+     "part": "pan body",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.635,
+     "z_min": 0.585
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.05,
+     "half_y": 0.05,
+     "part": "tilt body",
+     "radius": 0.0,
+     "x": 0.05,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.675,
+     "z_min": 0.595
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.1,
+     "half_y": 0.08,
+     "part": "sensor head",
+     "radius": 0.0,
+     "x": 0.1,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.7050000000000001,
+     "z_min": 0.565
+    }
+   ],
+   "tower_b": [
+    {
+     "__type__": "Part",
+     "half_x": 0.125,
+     "half_y": 0.1,
+     "part": "base",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 1.0,
+     "z_min": 0.96
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.025,
+     "half_y": 0.025,
+     "part": "mast",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 1.2850000000000001,
+     "z_min": 1.005
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.02,
+     "half_y": 0.02,
+     "part": "bracket post",
+     "radius": 0.0,
+     "x": -0.275,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.9199999999999999,
+     "z_min": 0.26
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.1575,
+     "half_y": 0.02,
+     "part": "bracket arm",
+     "radius": 0.0,
+     "x": -0.1375,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.96,
+     "z_min": 0.9199999999999999
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.07,
+     "half_y": 0.07,
+     "part": "pan body",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 1.3349999999999997,
+     "z_min": 1.285
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.05,
+     "half_y": 0.05,
+     "part": "tilt body",
+     "radius": 0.0,
+     "x": 0.05,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 1.375,
+     "z_min": 1.295
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.1,
+     "half_y": 0.08,
+     "part": "sensor head",
+     "radius": 0.0,
+     "x": 0.1,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 1.405,
+     "z_min": 1.265
+    }
+   ]
+  },
+  "problems": [],
+  "swept": {
+   "tower_a": [
+    {
+     "__type__": "Part",
+     "half_x": 0.125,
+     "half_y": 0.1,
+     "part": "base",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.30000000000000004,
+     "z_min": 0.26
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.025,
+     "half_y": 0.025,
+     "part": "mast",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.5850000000000001,
+     "z_min": 0.30500000000000005
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.0,
+     "half_y": 0.0,
+     "part": "pan body",
+     "radius": 0.09899494936611666,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.635,
+     "z_min": 0.585
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.0,
+     "half_y": 0.0,
+     "part": "tilt assembly",
+     "radius": 0.23500000000000001,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.87,
+     "z_min": 0.4
+    }
+   ],
+   "tower_b": [
+    {
+     "__type__": "Part",
+     "half_x": 0.125,
+     "half_y": 0.1,
+     "part": "base",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 1.0,
+     "z_min": 0.96
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.025,
+     "half_y": 0.025,
+     "part": "mast",
+     "radius": 0.0,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 1.2850000000000001,
+     "z_min": 1.005
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.0,
+     "half_y": 0.0,
+     "part": "pan body",
+     "radius": 0.09899494936611666,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 1.3349999999999997,
+     "z_min": 1.285
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.0,
+     "half_y": 0.0,
+     "part": "tilt assembly",
+     "radius": 0.23500000000000001,
+     "x": 0.0,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 1.57,
+     "z_min": 1.0999999999999999
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.02,
+     "half_y": 0.02,
+     "part": "bracket post",
+     "radius": 0.0,
+     "x": -0.275,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.9199999999999999,
+     "z_min": 0.26
+    },
+    {
+     "__type__": "Part",
+     "half_x": 0.1575,
+     "half_y": 0.02,
+     "part": "bracket arm",
+     "radius": 0.0,
+     "x": -0.1375,
+     "y": 0.0,
+     "yaw": 0.0,
+     "z_max": 0.96,
+     "z_min": 0.9199999999999999
+    }
+   ]
+  }
+ },
+ "ports": {
+  "0": {
+   "__type__": "TowerPorts",
+   "block": 0,
+   "command_port": 5820,
+   "operator_port": 5800,
+   "scene_truth": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 5716
+   },
+   "telemetry": {
+    "gimbal_state": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5714
+    },
+    "lrf_range": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5712
+    },
+    "pan_tilt_state": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5713
+    },
+    "payload_imu": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5710
+    }
+   }
+  },
+  "1": {
+   "__type__": "TowerPorts",
+   "block": 1,
+   "command_port": 6820,
+   "operator_port": 6800,
+   "scene_truth": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 6716
+   },
+   "telemetry": {
+    "gimbal_state": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 6714
+    },
+    "lrf_range": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 6712
+    },
+    "pan_tilt_state": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 6713
+    },
+    "payload_imu": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 6710
+    }
+   }
+  }
+ },
+ "streams": {
+  "tower_a": [
+   "cam1",
+   "cam2",
+   "payload_imu",
+   "lrf_range",
+   "pan_tilt_state",
+   "gimbal_state"
+  ],
+  "tower_b": [
+   "cam3",
+   "tower_b/payload_imu",
+   "tower_b/lrf_range",
+   "tower_b/pan_tilt_state",
+   "tower_b/gimbal_state"
+  ]
+ },
+ "tower_proto_fields": {
+  "tower_a": {
+   "cam1DefaultFovRad": "1.2217304763960306",
+   "cam1MaxFovRad": "1.5707963267948966",
+   "cam1MinFovRad": "0.8726646259971648",
+   "cam1MountRotation": "0 0 1 0",
+   "cam1MountTranslation": "0.105 0 0.03",
+   "cam1Name": "\"cam1\"",
+   "cam1Present": "TRUE",
+   "cam2DefaultFovRad": "0.6981317007977318",
+   "cam2MaxFovRad": "0.9599310885968813",
+   "cam2MinFovRad": "0.4363323129985824",
+   "cam2MountRotation": "0 0 1 0",
+   "cam2MountTranslation": "0.105 0.04 0",
+   "cam2Name": "\"cam2\"",
+   "cam2Present": "TRUE",
+   "cam3Present": "FALSE",
+   "devicePrefix": "\"\"",
+   "lrfMountRotation": "0 0 1 0",
+   "lrfMountTranslation": "0.105 0 -0.03",
+   "mastSize": "0.05 0.05 0.28",
+   "panAnchor": "0 0 0.305",
+   "panAxis": "0 0 1",
+   "panBodyInertiaMatrix": "[ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+   "panBodyMassKg": "1.5",
+   "panBodySize": "0.14 0.14 0.05",
+   "panJointDampingNms": "0.5",
+   "panMotorMaxTorqueNm": "20.0",
+   "panMotorMaxVelocityRadS": "2.0944",
+   "payloadImuMountRotation": "0 0 1 0",
+   "payloadImuMountTranslation": "0 0 0.04",
+   "rotation": "0 0 1 0",
+   "sensorHeadSize": "0.16 0.12 0.1",
+   "sensorHeadTranslation": "0.1 0 0",
+   "tiltAnchor": "0 0 0.05",
+   "tiltAssemblyInertiaMatrix": "[ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+   "tiltAssemblyMassKg": "2.0",
+   "tiltAxis": "0 1 0",
+   "tiltBodySize": "0.1 0.1 0.08",
+   "tiltJointDampingNms": "0.5",
+   "tiltMotorMaxTorqueNm": "20.0",
+   "tiltMotorMaxVelocityRadS": "1.5708",
+   "towerBaseSize": "0.25 0.2 0.04",
+   "translation": "0 0 0.28"
+  },
+  "tower_b": {
+   "cam1Present": "FALSE",
+   "cam2Present": "FALSE",
+   "cam3DefaultFovRad": "0.13962634015954636",
+   "cam3MaxFovRad": "0.17453292519943295",
+   "cam3MinFovRad": "0.08726646259971647",
+   "cam3MountRotation": "0 0 1 0",
+   "cam3MountTranslation": "0.105 -0.04 0",
+   "cam3Name": "\"cam3\"",
+   "cam3Present": "TRUE",
+   "devicePrefix": "\"tower_b/\"",
+   "lrfMountRotation": "0 0 1 0",
+   "lrfMountTranslation": "0.105 0 -0.03",
+   "mastSize": "0.05 0.05 0.28",
+   "panAnchor": "0 0 0.305",
+   "panAxis": "0 0 1",
+   "panBodyInertiaMatrix": "[ 0.008 0.008 0.01, 0.0 0.0 0.0 ]",
+   "panBodyMassKg": "1.5",
+   "panBodySize": "0.14 0.14 0.05",
+   "panJointDampingNms": "0.5",
+   "panMotorMaxTorqueNm": "20.0",
+   "panMotorMaxVelocityRadS": "2.0944",
+   "payloadImuMountRotation": "0 0 1 0",
+   "payloadImuMountTranslation": "0 0 0.04",
+   "rotation": "0 0 1 0",
+   "sensorHeadSize": "0.16 0.12 0.1",
+   "sensorHeadTranslation": "0.1 0 0",
+   "tiltAnchor": "0 0 0.05",
+   "tiltAssemblyInertiaMatrix": "[ 0.01 0.015 0.018, 0.0 0.0 0.0 ]",
+   "tiltAssemblyMassKg": "2.0",
+   "tiltAxis": "0 1 0",
+   "tiltBodySize": "0.1 0.1 0.08",
+   "tiltJointDampingNms": "0.5",
+   "tiltMotorMaxTorqueNm": "20.0",
+   "tiltMotorMaxVelocityRadS": "1.5708",
+   "towerBaseSize": "0.25 0.2 0.04",
+   "translation": "0 0 0.98"
+  }
+ },
+ "towers": [
+  {
+   "cameras": [
+    "cam1",
+    "cam2"
+   ],
+   "device_prefix": "",
+   "frame_prefix": "",
+   "name": "tower_a",
+   "port_block": 0
+  },
+  {
+   "cameras": [
+    "cam3"
+   ],
+   "device_prefix": "tower_b/",
+   "frame_prefix": "tower_b/",
+   "name": "tower_b",
+   "port_block": 1
+  }
+ ]
+}

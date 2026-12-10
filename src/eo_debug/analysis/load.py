@@ -27,7 +27,7 @@ from typing import Any
 
 import numpy as np
 
-from .truth import Truth
+from .truth import FrameTree, Truth
 
 DEBUG_DIR = Path("operator") / "tracking_debug"
 RECORDED_FILES = ("steps", "packets", "frames", "frame_metadata")
@@ -102,6 +102,10 @@ class Run:
     #: the prefix of its frames in sensor_geometry ("" for the first tower).
     tower: str | None = None
     frame_prefix: str = ""
+    #: A riding tower's carrying joints (`mount:pan`, `mount:tilt`) at each step,
+    #: from the carrying tower's recording; None when the tower rides nothing or
+    #: that recording is missing.
+    mount_angles: dict[str, np.ndarray] | None = None
 
     @property
     def controller(self) -> str:
@@ -309,6 +313,35 @@ def load_run(run_dir: Path, tower: str | None = None) -> Run:
     # diagnostics.csv is vehicle-wide; a copied tower's tracker port logs as tower_b/command_channel.
     rejected, rejected_times = _rejected(run_dir / "operator" / "diagnostics.csv",
                                          frame_prefix + "command_channel")
+    mount_angles = _mount_angles(run_dir, recording, frame_prefix, steps, notes)
     return Run(run_dir, launcher, recording, step_s, steps, tables["packets"], tables["frames"],
                tables["frame_metadata"], truth, summary, rejected, _loop_model(recording, notes),
-               notes, rejected_times, tower_name, frame_prefix)
+               notes, rejected_times, tower_name, frame_prefix, mount_angles)
+
+
+def _mount_angles(run_dir: Path, recording: dict, prefix: str, steps: Table,
+                  notes: list[str]) -> dict[str, np.ndarray] | None:
+    """A riding tower's carrying pan and tilt at each of its steps, read from the
+    carrying tower's recording (both towers step together; interpolated by time)."""
+    try:
+        tree = FrameTree.from_run(recording)
+        view = tree.for_tower(prefix)
+    except ValueError:
+        return None
+    if not view.mount_joints:
+        return None
+    carrier = str(tree.frames[f"{prefix}tower_base"]["parent"])
+    carrier_prefix = carrier[:-len("sensor_head")] if carrier.endswith("sensor_head") else None
+    for name, directory in recorded_towers(run_dir).items():
+        try:
+            other = json.loads((directory / "run.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if other.get("frame_prefix") == carrier_prefix and (directory / "steps.csv").is_file():
+            table = read_table(directory / "steps.csv", ("mode", "authority_reason", "reset_events"))
+            time = np.asarray(table["sim_time_s"], float)
+            return {f"mount:{joint}": np.interp(steps["sim_time_s"], time, np.asarray(table[f"{joint}_rad"], float))
+                    for joint in ("pan", "tilt")}
+    notes.append(f"this tower rides {carrier!r}, but that tower's recording is missing: "
+                 "its encoder check is skipped")
+    return None

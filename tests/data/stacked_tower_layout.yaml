@@ -1,0 +1,22 @@
+# The stacked-tower example layout (docs/how-to/use-two-towers.md): paste it over
+# the `towers:` section of config/towers.yaml. tests/test_tower_copies.py checks
+# that the how-to shows exactly this block.
+towers:
+  tower_a:
+    type: standard
+    mount:
+      parent: vehicle
+      translation_m: [0.0, 0.0, 0.28]
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam1, cam2]
+    port_block: 0
+    overrides: {}
+  tower_b:
+    type: standard
+    mount:
+      parent: tower_a/tower_base          # fixed on tower_a's base; tower_a's pan and tilt never move it
+      translation_m: [0.0, 0.0, 0.70]     # in tower_a's base frame; clears tower_a's head sweep (0.65 minimum)
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam3]
+    port_block: 1
+    overrides: {}

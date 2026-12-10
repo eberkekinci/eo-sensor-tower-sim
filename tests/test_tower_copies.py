@@ -15,6 +15,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,16 +44,18 @@ from test_network import RecordingDatagramSender, RecordingVideoSender  # noqa: 
 from test_tower_runtime import Backend, Registry  # noqa: E402
 
 DUAL_LAYOUT = ROOT / "tests/data/dual_tower_layout.yaml"
+STACKED_LAYOUT = ROOT / "tests/data/stacked_tower_layout.yaml"
+RIDING_LAYOUT = ROOT / "tests/data/riding_tower_layout.yaml"
 
 
-def dual_root(test: unittest.TestCase) -> Path:
-    """A disposable copy of config/ whose towers are the dual-tower example's."""
+def dual_root(test: unittest.TestCase, layout: Path = DUAL_LAYOUT) -> Path:
+    """A disposable copy of config/ whose towers are `layout`'s (default: the dual example's)."""
     directory = Path(tempfile.mkdtemp())
     test.addCleanup(shutil.rmtree, directory)
     shutil.copytree(ROOT / "config", directory / "config")
     path = directory / "config/towers.yaml"
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
-    document["towers"] = yaml.safe_load(DUAL_LAYOUT.read_text(encoding="utf-8"))["towers"]
+    document["towers"] = yaml.safe_load(layout.read_text(encoding="utf-8"))["towers"]
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     return directory
 
@@ -563,12 +566,148 @@ class ToolTests(unittest.TestCase):
             require_cameras(root, ["cam1", "cam3"], "check_truth_alignment.py", first_tower=True)
 
 
+class StackedTests(unittest.TestCase):
+    """A tower on another tower's static base (tests/data/stacked_tower_layout.yaml)."""
+
+    def stacked(self, lift: float | None = None) -> Path:
+        root = dual_root(self, STACKED_LAYOUT)
+        if lift is not None:
+            path = root / "config/towers.yaml"
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            document["towers"]["tower_b"]["mount"]["translation_m"] = [0.0, 0.0, lift]
+            path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        return root
+
+    def test_the_stacked_base_hangs_from_the_lower_base(self):
+        frames = {f.name: f for f in geometry.load_tower_geometry(self.stacked()).frames}
+        self.assertEqual(frames["tower_b/tower_base"].parent, "tower_base")
+        self.assertEqual(frames["tower_b/tower_base"].translation_m, (0.0, 0.0, 0.7))
+        poses = geometry.home_poses(tuple(frames.values()))
+        self.assertAlmostEqual(poses["tower_b/sensor_head"][0][2], 0.28 + 0.70 + 0.305 + 0.05)
+
+    def test_the_world_node_takes_the_vehicle_frame_pose_and_a_bracket(self):
+        root = self.stacked()
+        self.assertEqual(geometry.tower_proto_fields(root)["tower_b"]["translation"], "0 0 0.98")
+        text = launch_world(self, root)
+        self.assertEqual(text.count("DEF EO_TOWER_BRACKET_TOWER_B Pose"), 1)
+        self.assertNotIn("EO_TOWER_BRACKET_TOWER_A", text)
+        self.assertNotIn("EO_TOWER_BRACKET", launch_world(self, dual_root(self)))
+
+    def test_the_bracket_stands_behind_the_lower_heads_sweep(self):
+        root = self.stacked()
+        layout = load_layout(root)
+        frames = geometry.load_tower_geometry(root).frames
+        post, arm = placement.bracket_parts(layout, layout.towers[1], frames)
+        sweep = placement.tower_parts(layout, layout.towers[0], frames)[3]
+        self.assertLess(post.x, 0.0)
+        self.assertGreater(-post.half_x - post.x, sweep.radius)       # wholly outside the sweep
+        self.assertAlmostEqual(post.z_min, 0.26)                       # tower_a's base level
+        self.assertAlmostEqual(arm.z_max, 0.96)                        # under tower_b's base
+        self.assertGreaterEqual(arm.z_min, sweep.z_max)
+        self.assertEqual(placement.bracket_parts(layout, layout.towers[0], frames), [])
+        self.assertEqual(placement.placement_problems(root), [])
+
+    def test_a_stack_too_low_for_the_lower_head_is_refused(self):
+        problems = placement.placement_problems(self.stacked(0.60))
+        self.assertTrue(any("tower_a's tilt assembly and tower_b's base overlap" in p for p in problems), problems)
+        self.assertEqual(placement.placement_problems(self.stacked(0.65)), [])
+
+    def test_the_tower_view_keeps_the_lower_base_as_a_mount_frame(self):
+        from eo_debug.analysis.truth import FrameTree
+        frames = geometry.load_tower_geometry(self.stacked()).frames
+        view = FrameTree.from_frames(frames).for_tower("tower_b/")
+        self.assertEqual(view.frames["tower_base"]["parent"], "mount:tower_base")
+        self.assertEqual(view.frames["mount:tower_base"]["parent"], "vehicle")
+        self.assertNotIn("pan", [n for n in view.frames if n.startswith("mount:")])
+        z, current = 0.0, "sensor_head"
+        while current != "vehicle":
+            z += view.frames[current]["translation_m"][2]
+            current = view.frames[current]["parent"]
+        self.assertAlmostEqual(z, 0.28 + 0.70 + 0.305 + 0.05)
+        self.assertTrue(np.allclose(view.head_in_vehicle(np.zeros(1), np.zeros(1))[0], np.eye(3)))
+
+
+class RidingTests(unittest.TestCase):
+    """A tower on another tower's sensor head (tests/data/riding_tower_layout.yaml)."""
+
+    def riding(self, translation: list[float] | None = None) -> Path:
+        root = dual_root(self, RIDING_LAYOUT)
+        if translation is not None:
+            path = root / "config/towers.yaml"
+            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            document["towers"]["tower_b"]["mount"]["translation_m"] = translation
+            path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        return root
+
+    def test_the_riding_base_hangs_from_the_lower_sensor_head(self):
+        frames = {f.name: f for f in geometry.load_tower_geometry(self.riding()).frames}
+        self.assertEqual(frames["tower_b/tower_base"].parent, "sensor_head")
+        self.assertEqual(frames["tower_b/tower_base"].translation_m, (-0.1, 0.0, 0.1))
+        poses = geometry.home_poses(tuple(frames.values()))
+        # Home: on top of tower_a's head, right over its tilt axis.
+        self.assertAlmostEqual(poses["tower_b/tower_base"][0][0], 0.0)
+        self.assertAlmostEqual(poses["tower_b/tower_base"][0][2], 0.28 + 0.305 + 0.05 + 0.1)
+
+    def test_the_world_nests_the_riding_tower_in_the_lower_head(self):
+        root = self.riding()
+        self.assertEqual(geometry.tower_proto_fields(root)["tower_b"]["translation"], "-0.1 0 0.1")
+        text = launch_world(self, root)
+        first = text.index("DEF EO_SENSOR_TOWER EoSensorTower")
+        slot = text.index("headSlot [", first)
+        rider = text.index("DEF EO_SENSOR_TOWER_TOWER_B EoSensorTower", slot)
+        spacer = text.index("DEF EO_TOWER_SPACER_TOWER_B Pose { translation -0.06 0 0.065", rider)
+        start, end = geometry._world_towers(text, Path("w.wbt"))["tower_a"]
+        self.assertTrue(start < slot < rider < spacer < end)
+        self.assertEqual(text.count("EoSensorTower {"), 2)
+        self.assertNotIn("EO_TOWER_BRACKET", text)
+
+    def test_the_example_clears_its_parent_and_a_low_mount_is_refused(self):
+        self.assertEqual(placement.placement_problems(self.riding()), [])
+        problems = placement.placement_problems(self.riding([-0.1, 0.0, 0.08]))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("tower 'tower_b' riding 'tower_a''s sensor head can hit it: tower_b's base and "
+                      "tower_a's pan body", problems[0])
+
+    def test_the_riding_spacer_fills_the_gap_under_the_base(self):
+        root = self.riding()
+        layout = load_layout(root)
+        frames = geometry.load_tower_geometry(root).frames
+        centre, size = placement.spacer_box(layout, layout.towers[1], frames)
+        self.assertEqual(tuple(round(v, 9) for v in centre), (-0.06, 0.0, 0.065))
+        self.assertEqual(tuple(round(v, 9) for v in size), (0.04, 0.04, 0.03))
+        self.assertIsNone(placement.spacer_box(layout, layout.towers[0], frames))
+
+    def test_other_towers_see_the_riders_whole_reach(self):
+        root = self.riding()
+        layout = load_layout(root)
+        frames = geometry.load_tower_geometry(root).frames
+        envelope = placement.riding_envelope(layout, layout.towers[1], frames)
+        lower = placement.tower_parts(layout, layout.towers[0], frames)[3]
+        self.assertGreater(envelope.radius, lower.radius)
+        self.assertGreater(envelope.z_max, lower.z_max + 0.4)       # the rider stands on the head
+
+    def test_lower_plus_theta_and_upper_minus_theta_keep_the_upper_head_still(self):
+        from eo_debug.analysis.truth import FrameTree
+        frames = geometry.load_tower_geometry(self.riding()).frames
+        view = FrameTree.from_frames(frames).for_tower("tower_b/")
+        self.assertEqual(sorted(view.mount_joints), ["mount:pan", "mount:tilt"])
+        theta = np.radians([0.0, 20.0, -75.0])
+        zero = np.zeros(3)
+        still = view.head_in_vehicle(-theta, zero, {"mount:pan": theta, "mount:tilt": zero})
+        self.assertTrue(np.allclose(still, np.eye(3)))
+        carried = view.head_in_vehicle(zero, zero, {"mount:pan": theta, "mount:tilt": zero})
+        self.assertFalse(np.allclose(carried[1], np.eye(3)))
+        with self.assertRaisesRegex(ValueError, "their angles are needed"):
+            view.head_in_vehicle(zero, zero)
+
+
 class HowToTests(unittest.TestCase):
     def test_the_how_to_shows_the_tested_dual_layout(self):
         text = (ROOT / "docs/how-to/use-two-towers.md").read_text(encoding="utf-8")
         blocks = [yaml.safe_load(block) for block in re.findall(r"```yaml\n(.*?)```", text, re.S)]
-        expected = yaml.safe_load(DUAL_LAYOUT.read_text(encoding="utf-8"))
-        self.assertIn(expected, blocks)
+        for layout in (DUAL_LAYOUT, STACKED_LAYOUT, RIDING_LAYOUT):
+            with self.subTest(layout=layout.name):
+                self.assertIn(yaml.safe_load(layout.read_text(encoding="utf-8")), blocks)
 
 
 if __name__ == "__main__":

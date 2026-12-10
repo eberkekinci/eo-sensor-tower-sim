@@ -39,19 +39,32 @@ LAYOUT = ROOT / "tests/data/dual_tower_layout.yaml"
 WORLDS = ("single_drone", "multi_drone", "moving_cars", "dual_drone")
 
 
-def dual_root(directory: Path) -> Path:
-    """A copy of config/ under `directory` with the dual example's towers."""
+def dual_root(directory: Path, layout: Path = LAYOUT) -> Path:
+    """A copy of config/ under `directory` with the towers of `layout` (default: the dual example)."""
     shutil.copytree(ROOT / "config", directory / "config")
     path = directory / "config/towers.yaml"
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
-    document["towers"] = yaml.safe_load(LAYOUT.read_text(encoding="utf-8"))["towers"]
+    document["towers"] = yaml.safe_load(layout.read_text(encoding="utf-8"))["towers"]
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     return directory
 
 
-def snapshot() -> dict[str, Any]:
+def bracket_lines(text: str) -> list[str]:
+    """The launcher's bracket nodes (DEF EO_TOWER_BRACKET_*) in a launch world, line by line."""
+    lines, depth = [], 0
+    for line in text.splitlines():
+        if depth == 0 and "DEF EO_TOWER_BRACKET_" not in line:
+            continue
+        lines.append(line.strip())
+        depth += line.count("{") - line.count("}")
+    return lines
+
+
+def snapshot(layout_path: Path = LAYOUT, brackets: bool = False) -> dict[str, Any]:
+    """The golden record of `layout_path`; `brackets` adds the stacked towers'
+    bracket nodes from each launch world (tests/stacked_tower_golden.py)."""
     with tempfile.TemporaryDirectory() as tmp:
-        root = dual_root(Path(tmp))
+        root = dual_root(Path(tmp), layout_path)
         layout = load_layout(root)
         values = geometry.load_tower_geometry(root)
         payload = wire.encode_sensor_geometry(values.version, values.frames)
@@ -63,6 +76,8 @@ def snapshot() -> dict[str, Any]:
             text = world.read_text(encoding="utf-8")
             worlds[name] = {node: [line.strip() for line in text[start:end].splitlines() if line.strip()]
                             for node, (start, end) in geometry._world_towers(text, world).items()}
+            if brackets:
+                worlds[name]["brackets"] = bracket_lines(text)
         network = load_network_config(root, carried_cameras(load_tower_acquisitions(root)))
         ports = port_table(network, tuple(t.port_block for t in layout.towers), load_operator_config(root).port)
         frames = values.frames
@@ -80,7 +95,8 @@ def snapshot() -> dict[str, Any]:
             "devices": {t.name: [e.name for e in dt.tower_devices(layout.tower_cameras(t), t.device_prefix)]
                         for t in layout.towers},
             "placement": {
-                "swept": {t.name: plain(placement.tower_parts(layout, t, frames)) for t in layout.towers},
+                "swept": {t.name: plain([placement.riding_envelope(layout, t, frames)] if t.mount.rides
+                                        else placement.tower_parts(layout, t, frames)) for t in layout.towers},
                 "home": {t.name: plain(placement.home_parts(layout, t, frames)) for t in layout.towers},
                 "problems": placement.placement_problems(root),
             },

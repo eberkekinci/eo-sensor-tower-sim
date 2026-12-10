@@ -1,0 +1,22 @@
+# The riding-tower example layout (docs/how-to/use-two-towers.md): paste it over
+# the `towers:` section of config/towers.yaml. tests/test_tower_copies.py checks
+# that the how-to shows exactly this block.
+towers:
+  tower_a:
+    type: standard
+    mount:
+      parent: vehicle
+      translation_m: [0.0, 0.0, 0.28]
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam1, cam2]
+    port_block: 0
+    overrides: {}
+  tower_b:
+    type: standard
+    mount:
+      parent: tower_a/sensor_head         # rides tower_a's pan and tilt; its own joints move only on command
+      translation_m: [-0.1, 0.0, 0.10]    # in tower_a's sensor-head frame: over its tilt axis, on a 3 cm spacer
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam3]
+    port_block: 1
+    overrides: {}

@@ -191,6 +191,11 @@ class SceneSupervisor(Supervisor):
         nodes = {}
         for index, spec in enumerate(towers):
             node = first if index == 0 else self.getFromDef(tower_def(index, spec.name))
+            if node is None and spec.mount.rides and spec.mount.parent_tower in nodes:
+                # A riding tower's node sits in its parent's headSlot.
+                slot = nodes[spec.mount.parent_tower].getField("headSlot")
+                node = next((child for child in (slot.getMFNode(i) for i in range(slot.getCount()))
+                             if child.getTypeName() == "EoSensorTower"), None) if slot is not None else None
             if node is None:
                 raise RuntimeError(
                     f"tower {spec.name!r} of config/towers.yaml has no DEF {tower_def(index, spec.name)} "

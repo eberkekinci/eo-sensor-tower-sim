@@ -77,6 +77,91 @@ Before launch, the run preflight refuses a layout where:
 The message names the parts and the distances. Move the towers apart or to
 different heights (`mount.translation_m`).
 
+## Stack a tower on another
+
+A tower can stand on another tower instead of the vehicle. Set its
+`mount.parent` to `<tower>/tower_base` for a tower listed before it. Its
+translation and rotation are then in that tower's base frame. The base is fixed
+to the vehicle, so the lower tower's pan and tilt never move the upper tower.
+
+```yaml
+towers:
+  tower_a:
+    type: standard
+    mount:
+      parent: vehicle
+      translation_m: [0.0, 0.0, 0.28]
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam1, cam2]
+    port_block: 0
+    overrides: {}
+  tower_b:
+    type: standard
+    mount:
+      parent: tower_a/tower_base          # fixed on tower_a's base; tower_a's pan and tilt never move it
+      translation_m: [0.0, 0.0, 0.70]     # in tower_a's base frame; clears tower_a's head sweep (0.65 minimum)
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam3]
+    port_block: 1
+    overrides: {}
+```
+
+The upper tower's base must clear everything the lower head sweeps: for two
+standard towers, at least 0.65 m above the lower base. The placement check
+refuses a lower stack. The launcher draws a bracket for the upper tower: a post
+standing behind the lower tower, clear of its head, and an arm under the upper
+base. The lower tower's cameras see the post only when they pan towards the
+rear. The bracket is only a visual; it has no physics.
+
+In `sensor_geometry`, the upper base's parent is the lower tower's
+`tower_base`, so the frames chain through it. Everything else is as for any
+copied tower: its own prefix, port block, controller, results and clients.
+
+## Ride a tower on another's sensor head
+
+A tower can also ride on another tower's sensor head. Set its `mount.parent` to
+`<tower>/sensor_head`. Its translation and rotation are then in that head's
+frame. When the lower tower pans or tilts, the upper tower moves with it.
+
+```yaml
+towers:
+  tower_a:
+    type: standard
+    mount:
+      parent: vehicle
+      translation_m: [0.0, 0.0, 0.28]
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam1, cam2]
+    port_block: 0
+    overrides: {}
+  tower_b:
+    type: standard
+    mount:
+      parent: tower_a/sensor_head         # rides tower_a's pan and tilt; its own joints move only on command
+      translation_m: [-0.1, 0.0, 0.10]    # in tower_a's sensor-head frame: over its tilt axis, on a 3 cm spacer
+      rotation_axis_angle: [0, 0, 1, 0.0]
+    cameras: [cam3]
+    port_block: 1
+    overrides: {}
+```
+
+The upper tower's joints move only when its own operator or tracker commands
+them. The simulator does not undo the lower tower's motion. To keep the upper
+camera still while the lower tower turns +θ, a client commands the upper pan
+−θ. Each tower's encoders report only its own joints. The upper payload gyro
+measures how the upper head really turns, which includes the lower tower's
+motion. In `sensor_geometry` the upper base's parent is the lower
+`sensor_head`, so a client can chain the frames through both towers' joints.
+
+The placement check tests the upper tower against the lower tower's base, mast
+and pan body over the lower tilt range, and its own head sweep against the
+lower head. A tower that rides a head cannot carry another tower, and a head
+carries at most one tower. When the upper base is above the head, the launcher
+draws a small spacer between them (visual only, no physics).
+
+The lower tower carries the upper tower's moving parts, so its tilt motor works
+harder than with nothing on top.
+
 ## 4. Run the dual-drone example
 
 ```shell
@@ -138,8 +223,6 @@ tower that carries the measured camera.
   `validate_tracking_debugger.py` measure on the first tower and refuse a layout
   whose first tower lacks the cameras they need.
 - `score_run_baseline.py --traces` compares the first tower's recording.
-
-Stacked towers (a tower mounted on another tower) are not supported yet.
 
 Restore the shipped layout when you are done, for example with
 `git checkout -- config/towers.yaml`.

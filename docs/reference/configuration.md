@@ -174,7 +174,7 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
 | `towers.tower_a.type` | string; `"standard"` | name of a tower type under tower_types | LAY | — |
-| `towers.tower_a.mount.parent` | string; `"vehicle"` | `vehicle` only (stacked towers are refused) | LAY | — |
+| `towers.tower_a.mount.parent` | string; `"vehicle"` | `vehicle`, `<tower>/tower_base` (fixed on an earlier tower's base) or `<tower>/sensor_head` (riding an earlier tower's pan and tilt); translation and rotation in that frame | LAY | — |
 | `towers.tower_a.mount.translation_m` | array; `[0.0,0.0,0.28]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `towers.tower_a.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | axis-angle [unit axis,radians]; finite, checked at preflight | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `towers.tower_a.cameras` | array; `["cam1","cam2","cam3"]` | one to three catalog camera names; a camera on at most one tower; three cameras per layout at most | LAY | camera slots present in the tower's EoSensorTower |

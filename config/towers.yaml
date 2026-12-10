@@ -122,7 +122,7 @@ towers:
   tower_a:
     type: standard
     mount:
-      parent: vehicle                   # or another tower's frame (stacked towers; not yet supported)
+      parent: vehicle                   # or <tower>/tower_base (fixed) or <tower>/sensor_head (rides its pan and tilt)
       translation_m: [0.0, 0.0, 0.28]
       rotation_axis_angle: [0, 0, 1, 0.0]
     cameras: [cam1, cam2, cam3]         # one to three ids from the camera catalog (config/sensors.yaml)

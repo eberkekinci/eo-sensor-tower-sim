@@ -108,12 +108,16 @@ Port block 0 keeps the shipped ports and unprefixed device and frame names
 (`pan_motor`, `sensor_head`, `cam1`). The default layout is one tower,
 `tower_a`, of type `standard`, carrying all three cameras; it is the reference
 for every published timing result. A layout carries one to three towers (each
-carries at least one camera), all mounted on the vehicle; the first uses port
+carries at least one camera), each mounted on the vehicle or on an earlier
+tower: on its base (fixed to the vehicle, so the lower tower's pan and tilt
+never move it) or on its sensor head (riding the lower pan and tilt; the upper
+joints move only on command and nothing undoes the lower motion); the first uses port
 block 0, and a tower in block k prefixes its device and frame names with
 `<tower>/` and shifts its own ports by k × 1000. Only the first tower's operator
 drives the wheels. Preflight refuses towers whose swept volumes can meet and
-cameras that look across another tower at home. Stacked towers (a tower on
-another tower's frame) are refused.
+cameras that look across another tower at home, and a riding tower that can
+hit its parent over the parent's tilt range; a tower on another's base gets a
+launcher-drawn bracket, a visual with no physics, that the check includes.
 
 ## Frames and motion
 

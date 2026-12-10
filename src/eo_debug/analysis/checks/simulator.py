@@ -114,14 +114,21 @@ def encoders(ctx: Context) -> None:
     if truth.head_rotation is None or truth.vehicle_rotation is None:
         ctx.skip("simulator.encoder_mismatch", "no vehicle or sensor-head truth")
         return
+    if ctx.tree.mount_joints and run.mount_angles is None:
+        ctx.skip("simulator.encoder_mismatch", "the tower rides another tower whose joint angles were not recorded")
+        return
+    mount = run.mount_angles or {}
     rows = step_rows(run)
     use = (rows >= 0) & (rows < truth.count) & np.isfinite(steps["pan_rad"]) & np.isfinite(steps["tilt_rad"])
+    for angles in mount.values():
+        use &= np.isfinite(angles)
     n = int(np.count_nonzero(use))
     if n < ctx.min_samples:
         ctx.skip("simulator.encoder_mismatch", "too few steps with encoder angles and truth")
         return
     rr = rows[use]
-    predicted = ctx.tree.head_in_vehicle(steps["pan_rad"][use], steps["tilt_rad"][use])
+    predicted = ctx.tree.head_in_vehicle(steps["pan_rad"][use], steps["tilt_rad"][use],
+                                         {name: angles[use] for name, angles in mount.items()})
     actual = np.einsum("nji,njk->nik", truth.vehicle_rotation[rr], truth.head_rotation[rr])
     error = rotation_vector(np.einsum("nji,njk->nik", predicted, actual))   # in predicted head axes
     size = np.linalg.norm(error, axis=1) * 1e3
