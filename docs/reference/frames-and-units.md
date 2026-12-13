@@ -47,8 +47,9 @@ All listed sensor mount rotations are parent-to-child identity axis-angle
 
 A tower in port block k > 0 prefixes its frame and device names with `<tower>/`
 (`tower_b/sensor_head`, `tower_b/pan_motor`, `tower_b/cam3`); the first tower
-keeps the plain names above. Every tower's frames arrive in the one
-sensor_geometry message. A tower's `tower_base` hangs from its mount parent:
+keeps the plain names above. Each tower's sensor_geometry, on its own port
+block, carries its frames, the frames up its chain to `vehicle` and
+`vehicle_imu`. A tower's `tower_base` hangs from its mount parent:
 
 - `vehicle`, for a tower on the vehicle;
 - the lower tower's `tower_base`, for a tower fixed on it (static to the vehicle);

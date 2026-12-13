@@ -56,15 +56,13 @@ class Station:
                  record: Callable[[dict[str, object]], None],
                  note: Callable[[str, str], None],
                  lrf: Any = None, lrf_max_range_m: float = math.inf, lrf_stale_s: float = 0.2,
-                 geometry: Any = None, geometry_unavailable: str | None = None,
+                 geometry: Any = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
         self.console, self.session, self.config = console, session, config
         # `lrf` and `geometry` are telemetry receivers (latest() and diagnostics());
         # None when the stream is disabled in config/network.yaml.
         self.lrf, self.lrf_max_range_m, self.lrf_stale_s = lrf, lrf_max_range_m, lrf_stale_s
         self.geometry = geometry
-        # Why geometry is off although enabled (its shared port is bound by another station).
-        self.geometry_unavailable = geometry_unavailable
         self._tree: FrameTree | None = None
         self._seen_geometry: int | None = None
         self._seen_laser_warning: str | None = None
@@ -130,8 +128,6 @@ class Station:
             return None, "LRF stream disabled"
         tree = self.frame_tree()
         if tree is None:
-            if self.geometry_unavailable:
-                return None, f"laser mark off: {self.geometry_unavailable}"
             return None, "laser mark waiting for geometry"
         # A copied tower's frames carry its prefix (tower_b/cam3, tower_b/pan, ...).
         prefix = getattr(self.config, "frame_prefix", "")
@@ -208,8 +204,7 @@ class Station:
 
     def _geometry_text(self) -> str:
         if self.geometry is None:
-            return f"geometry off ({self.geometry_unavailable})" if self.geometry_unavailable \
-                else "geometry disabled"
+            return "geometry disabled"
         received, diagnostics = self.geometry.latest(), self.geometry.diagnostics()
         if received is None:
             error = diagnostics.get("last_error")

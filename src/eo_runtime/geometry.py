@@ -270,6 +270,36 @@ def load_tower_geometry(root: Path) -> SensorGeometryValues:
     return SensorGeometryValues(geometry_version(frames), tuple(frames))
 
 
+def tower_geometries(root: Path) -> dict[str, SensorGeometryValues]:
+    """The frame tree each tower's port block publishes, by tower in layout order.
+
+    A tower's tree holds its own frames, every frame that carries them (a riding
+    or stacked tower's carrying chain) and the vehicle-level frames, in the full
+    tree's order. Three towers' full tree is larger than one datagram, so each
+    block gets its own tree. With one tower it is the full tree, byte for byte.
+    """
+    layout = _layout(root)
+    frames = _frames(root)
+    by_name = {frame.name: frame for frame in frames}
+    owned = {}
+    for tower in layout.towers:
+        sensors, gimbal = layout.legacy_documents(tower)
+        owned[tower.name] = {frame.name for frame in _tower_frames(
+            gimbal, sensors, _camera_order(layout, tower), tower.frame_prefix, layout.mount_frame(tower))}
+    shared = set(by_name).difference(*owned.values())
+    trees = {}
+    for tower in layout.towers:
+        keep = set(owned[tower.name]) | shared
+        for name in list(keep):
+            parent = by_name[name].parent
+            while parent in by_name and parent not in keep:
+                keep.add(parent)
+                parent = by_name[parent].parent
+        subset = tuple(frame for frame in frames if frame.name in keep)
+        trees[tower.name] = SensorGeometryValues(geometry_version(subset), subset)
+    return trees
+
+
 def _sfvec(values: Sequence[float]) -> str:
     return " ".join(f"{value:.12g}" for value in values)
 

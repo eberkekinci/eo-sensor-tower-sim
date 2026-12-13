@@ -68,4 +68,6 @@ works with multi_drone/moving_cars (city needs SUMO). Run scenes serially.
 With more than one tower ([run two towers](../how-to/use-two-towers.md)), each further tower's
 telemetry (payload IMU, LRF, pan/tilt and gimbal state) arrives on its own port
 block (block k adds k × 1000). Cameras keep their ports on whichever tower
-carries them, and vehicle IMU and sensor geometry stay one per vehicle.
+carries them. Each further tower's block also gets the vehicle IMU (an
+identical copy) and sensor geometry with that tower's own frames (tower_b: 6711
+and 6715).

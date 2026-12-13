@@ -31,9 +31,11 @@ own its endpoints. UDP sends have no acknowledgement of motor application.
 These are port block 0's ports, which the first tower uses. Each tower has its own
 payload_imu, lrf_range, pan_tilt_state, gimbal_state, tracker input and OP1 ports:
 tower k (its `port_block` in `config/towers.yaml`) adds k × `network.port_block_step`
-(1000) to each. vehicle_imu, sensor_geometry and scene_truth are one per vehicle;
-with `--truth-stream`, each further tower also gets a scene_truth copy on that port
-plus k × 1000, carrying its own sensor head ([scene truth](#scene-truth-debug-only)). A
+(1000) to each. vehicle_imu, sensor_geometry and scene_truth are one per vehicle,
+and each further tower gets a copy on the port plus k × 1000 (tower_b: 6711, 6715
+and 6716). The vehicle_imu copies are the same datagrams; each block's
+sensor_geometry carries that tower's frame tree ([sensor geometry](#sensor-geometry)); with
+`--truth-stream`, each scene_truth copy carries that tower's own sensor head ([scene truth](#scene-truth-debug-only)). A
 camera keeps its video and metadata ports on whichever tower carries it; a camera
 on no tower has no stream. Every port must be distinct; preflight and the tower
 controller refuse a collision. A copied tower sends the same messages as port
@@ -167,7 +169,10 @@ payload_imu/lrf_range ← sensor_head and vehicle_imu ← vehicle. A frame's pos
 its parent is translation then rotation, then for a joint a rotation about its
 axis by the angle of the same name on pan_tilt_state (`pan`, `tilt`). Compose
 up the parents to relate any two frames; camera and LRF boresight is local +X.
-With more than one tower, a further tower's frames carry its `<tower>/` prefix
+With more than one tower, each port block's message carries that tower's tree:
+its frames, every frame up its chain to `vehicle` and `vehicle_imu`, with its own
+version (the full tree of three towers does not fit one datagram; with one tower
+the tree is unchanged). A further tower's frames carry its `<tower>/` prefix
 and its `tower_base` parent is its mount parent: `vehicle`, another tower's
 `tower_base` (fixed on it) or another tower's `sensor_head` (riding it, so the
 chain passes through that tower's joints, whose angles are on that tower's

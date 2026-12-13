@@ -11,8 +11,8 @@ SHA-256 to identify the exact snapshot you ran.
   can carry up to three towers, each a full copy of its type with its own
   devices (`tower_b/pan_motor`, ...), frames (`tower_b/sensor_head`, ...), safety
   layer, operator and track controller, and its own port block (block k shifts
-  the tower's OP1, tracker and tower telemetry ports by k × 1000; cameras and
-  vehicle streams keep theirs). The launcher adds the extra tower nodes to the
+  the tower's OP1, tracker and tower telemetry ports by k × 1000; cameras keep
+  theirs). The launcher adds the extra tower nodes to the
   run's world, so worlds are unchanged. Preflight refuses towers whose swept
   volumes can meet and cameras that look across another tower at home. Only the
   first tower's operator drives the wheels; OP1 `DRIVE` on another tower is
@@ -20,8 +20,11 @@ SHA-256 to identify the exact snapshot you ran.
   `controller_steps.csv` gains per-tower command columns and `ground_truth.csv`
   gains `<tower>_sensor_head_*` columns. `--debug-tracking` records every tower.
   The operator station and example tracker take `--tower`; the station draws
-  the laser mark from its tower's frames, and a second station runs without it
-  because `sensor_geometry` has one port. New example
+  the laser mark from its tower's frames. `vehicle_imu` and `sensor_geometry`
+  are sent to every tower's port block (`tower_b`: 6711 and 6715), so each
+  tower's station and oracle receive them; each block's geometry carries that
+  tower's frame tree (its frames, its carrying chain and `vehicle_imu`), since
+  three towers' full tree is larger than one datagram. New example
   `dual_drone` (two targets) and how-to
   [run two towers on the vehicle](docs/how-to/use-two-towers.md). The debug
   analysis takes `--tower` or `--all-towers` (`tracking_analysis_<tower>/`); the

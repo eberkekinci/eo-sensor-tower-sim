@@ -276,9 +276,9 @@ def check_oracle(root: Path, camera_id: int, timing_profile: str = "baseline_25f
         raise ValueError(f"config/network.yaml has no network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}")
     if "sensor_geometry" not in network.telemetry_enabled:
         raise ValueError("the oracle needs the sensor_geometry stream (network.outbound.telemetry.vehicle.sensor_geometry)")
+    geometry = ports.vehicle["sensor_geometry"]   # the carrying tower's copy
     receive = {"metadata": (video.metadata_endpoint.host, video.metadata_endpoint.port),
-               "sensor_geometry": (network.telemetry["sensor_geometry"].host,
-                                   network.telemetry["sensor_geometry"].port),
+               "sensor_geometry": (geometry.host, geometry.port),
                SCENE_TRUTH_CHANNEL: (truth.host, truth.port)}
     require_free_endpoints(list(receive.values()))
     spec = os.environ.get("EO_NETWORK_PROTOCOL", "").strip() or network.protocol
@@ -303,10 +303,9 @@ def check_station(root: Path, config: Path, timing_profile: str = "baseline_25fp
     # The station decodes LRF and geometry with the simulator's codec; it must have decode().
     load_client_decoder(root)
     shift = load_config(config, root, timing_profile, tower).port_shift
-    # Only the tower's LRF port must be free. sensor_geometry has one port for every
-    # tower: a second station finds it bound and runs without the laser mark.
-    lrf = load_telemetry_endpoint(root, "lrf_range", shift)
-    require_free_endpoints([(lrf.host, lrf.port)] if lrf.enabled else [])
+    # The tower's LRF port and its sensor_geometry copy must be free.
+    endpoints = [load_telemetry_endpoint(root, channel, shift) for channel in ("lrf_range", "sensor_geometry")]
+    require_free_endpoints([(endpoint.host, endpoint.port) for endpoint in endpoints if endpoint.enabled])
 
 
 def check_operation(root: Path, operation: str, example: str | None = None,

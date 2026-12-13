@@ -34,6 +34,11 @@ VEHICLE_TELEMETRY_STREAMS: Final = (dt.STREAM_VEHICLE_IMU, "sensor_geometry", SC
 #: `network.outbound.telemetry.tower`: one set per tower, shifted by its port block.
 TOWER_TELEMETRY_STREAMS: Final = (dt.STREAM_PAYLOAD_IMU, dt.STREAM_LRF, dt.STREAM_PAN_TILT,
                                   "gimbal_state")
+#: Vehicle streams sent to every tower's port block: on the vehicle port and, for
+#: each further tower, on that port shifted by its block, so every tower's clients
+#: receive them on a port of their own. vehicle_imu copies are the same datagrams;
+#: each block's sensor_geometry carries that tower's own frame tree.
+COPIED_VEHICLE_STREAMS: Final = (dt.STREAM_VEHICLE_IMU, "sensor_geometry")
 #: The order streams are listed (and their senders built) in, whatever the file's order.
 TELEMETRY_ORDER: Final = (*REQUIRED_TELEMETRY_STREAMS, SCENE_TRUTH_CHANNEL)
 _TELEMETRY_SECTIONS: Final = ("vehicle", "tower")
@@ -98,6 +103,9 @@ class TowerPorts:
     #: The debug scene_truth copy carrying this tower's sensor head (the vehicle
     #: scene_truth port shifted by the block); None without a scene_truth entry.
     scene_truth: Endpoint | None = None
+    #: Where this tower's clients receive the copied vehicle streams
+    #: (`COPIED_VEHICLE_STREAMS`): the vehicle ports shifted by the block.
+    vehicle: dict[str, Endpoint] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -142,11 +150,15 @@ class NetworkConfig:
                                                           f"network.outbound.telemetry.tower.{name}"))
                      for name, endpoint in self.telemetry.items() if name in TOWER_TELEMETRY_STREAMS}
         truth = self.telemetry.get(SCENE_TRUTH_CHANNEL)
+        vehicle = {name: Endpoint(endpoint.host, shifted(endpoint.port,
+                                                         f"network.outbound.telemetry.vehicle.{name}"))
+                   for name, endpoint in self.telemetry.items() if name in COPIED_VEHICLE_STREAMS}
         return TowerPorts(block, telemetry,
                           shifted(self.command_channel.port, "network.inbound.command_channel.port"),
                           shifted(operator_port, "config/operator.json port"),
                           None if truth is None else Endpoint(truth.host, shifted(
-                              truth.port, f"network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}")))
+                              truth.port, f"network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}")),
+                          vehicle)
 
     def video_for_camera_id(self, camera_id: int) -> VideoStreamSettings | None:
         for settings in self.video.values():
@@ -446,8 +458,8 @@ def port_table(network: NetworkConfig, blocks: tuple[int, ...],
     """Every tower's ports by port block, refusing any port used twice.
 
     Checked across the carried cameras' video and metadata ports, the vehicle
-    telemetry and, per tower, its telemetry, tracker command channel and OP1
-    port (`operator_port` is block 0's, from config/operator.json).
+    telemetry and, per tower, its telemetry, copied vehicle streams, tracker
+    command channel and OP1 port (`operator_port` is block 0's, from config/operator.json).
     """
     owners: dict[int, str] = {}
 
@@ -472,6 +484,9 @@ def port_table(network: NetworkConfig, blocks: tuple[int, ...],
         claim(ports.operator_port, f"config/operator.json port (port block {block})")
         if block and ports.scene_truth is not None:   # block 0's is the vehicle entry, claimed above
             claim(ports.scene_truth.port, f"{telemetry_where(SCENE_TRUTH_CHANNEL)} (port block {block})")
+        for name, endpoint in ports.vehicle.items():
+            if block:                                  # block 0's are the vehicle entries
+                claim(endpoint.port, f"{telemetry_where(name)} copy (port block {block})")
         table[block] = ports
     return table
 

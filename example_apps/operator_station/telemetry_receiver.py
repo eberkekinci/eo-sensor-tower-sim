@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 import yaml
 
-from eo_network.config import TOWER_TELEMETRY_STREAMS, telemetry_entries
+from eo_network.config import COPIED_VEHICLE_STREAMS, TOWER_TELEMETRY_STREAMS, telemetry_entries
 from eo_network.protocol import (
     ProtocolError, TelemetryRecord, load_telemetry_protocol, telemetry_decoder,
 )
@@ -45,12 +45,12 @@ class Received:
 
 def load_telemetry_endpoint(root: Path, channel: str, port_shift: int = 0) -> TelemetryEndpoint:
     """One channel's endpoint and enable flag from config/network.yaml. A tower
-    stream's port is shifted by `port_shift` (the watched tower's port block);
-    vehicle streams have one port."""
+    stream's port, and the copy of a copied vehicle stream (vehicle_imu,
+    sensor_geometry), is shifted by `port_shift` (the watched tower's port block)."""
     network = yaml.safe_load((root / "config/network.yaml").read_text(encoding="utf-8"))["network"]
     outbound = network["outbound"]
     entry = telemetry_entries(network)[channel]
-    shift = port_shift if channel in TOWER_TELEMETRY_STREAMS else 0
+    shift = port_shift if channel in (*TOWER_TELEMETRY_STREAMS, *COPIED_VEHICLE_STREAMS) else 0
     return TelemetryEndpoint(channel, str(outbound["host"]), int(entry["port"]) + shift,
                              bool(entry.get("enabled", True)))
 

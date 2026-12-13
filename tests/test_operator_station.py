@@ -574,9 +574,9 @@ class LrfRowTests(unittest.TestCase):
         config = ROOT / "example_apps/tracker/config/tracker.yaml"
         with patch.object(preflight, "check_tracker"), patch.object(preflight, "require_free_endpoints") as free:
             preflight.check_station(ROOT, config, headless=True)
-        free.assert_called_once_with([("127.0.0.1", 5712)])
+        free.assert_called_once_with([("127.0.0.1", 5712), ("127.0.0.1", 5715)])
 
-    def test_station_preflight_lets_another_client_hold_the_geometry_port(self):
+    def test_station_preflight_refuses_a_held_geometry_port(self):
         import socket
         config = ROOT / "example_apps/tracker/config/tracker.yaml"
         holder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -585,7 +585,8 @@ class LrfRowTests(unittest.TestCase):
             holder.bind(("127.0.0.1", 5715))
         except OSError:
             self.skipTest("port 5715 is in use")
-        with patch.object(preflight, "check_tracker"):
+        # Each tower has its own geometry copy, so a held port is a real conflict.
+        with patch.object(preflight, "check_tracker"), self.assertRaisesRegex(ValueError, "5715"):
             preflight.check_station(ROOT, config, headless=True)
 
 

@@ -216,6 +216,128 @@ class StreamTests(unittest.TestCase):
         self.assertEqual((record.stream, record.seq), ("payload_imu", 3))
         self.assertIn(6714, opened)
 
+    def test_vehicle_streams_are_copied_to_every_towers_port_block(self):
+        root = dual_root(self)
+        network = load_network_config(root, carried_cameras(load_tower_acquisitions(root)))
+        ports = port_table(network, (0, 1), 5800)
+        self.assertEqual({name: e.port for name, e in ports[0].vehicle.items()},
+                         {"vehicle_imu": 5711, "sensor_geometry": 5715})
+        self.assertEqual({name: e.port for name, e in ports[1].vehicle.items()},
+                         {"vehicle_imu": 6711, "sensor_geometry": 6715})
+        opened = {}
+
+        class FakeBackend:
+            def open_video_sender(self, config):
+                return RecordingVideoSender()
+
+            def open_datagram_sender(self, host, port):
+                opened[port] = RecordingDatagramSender()
+                return opened[port]
+        outputs = build_network_outputs(FakeBackend(), network, {name: 1.0 for name in network.video},
+                                        DiagnosticLog("test", echo=False), Eot1TelemetryProtocol(),
+                                        tower_telemetry={"tower_b/": ports[1].telemetry},
+                                        vehicle_copies=[ports[1].vehicle])
+        self.assertNotIn("tower_b/vehicle_imu", outputs.telemetry_senders)   # one queue, one encode
+        sample = ImuSample(SampleMeta("vehicle_imu", 5, 0.008, Provenance.NATIVE),
+                           (0.0, 0.0, 0.1), (0.0, 0.0, 0.2), (0.0, 0.0, 9.81))
+        outputs.telemetry_senders["vehicle_imu"].consume(sample)
+        self.assertEqual(len(opened[5711].datagrams), 1)
+        self.assertEqual(opened[6711].datagrams, opened[5711].datagrams)
+        self.assertEqual(outputs.telemetry_senders["vehicle_imu"].sender.stats().packets, 2)
+        self.assertIn(6715, opened)
+
+    def test_a_vehicle_stream_copy_must_have_a_free_port(self):
+        root = dual_root(self)
+        network = load_network_config(root, carried_cameras(load_tower_acquisitions(root)))
+        network = replace(network, port_block_step=105)   # block 1 geometry copy = 5715 + 105 = 5820
+        with self.assertRaisesRegex(Exception, "port 5820 is assigned to both .*sensor_geometry copy"):
+            port_table(network, (0, 1), 5800)
+
+
+class GeometryTreeTests(unittest.TestCase):
+    """Each port block publishes its own tower's tree; three towers' full tree is over the MTU."""
+
+    # IPv4 + UDP headers in the 1500-byte path MTU (network.transport.path_mtu_bytes).
+    MAX_DATAGRAM = 1500 - 28
+
+    def tri_root(self):
+        dual = yaml.safe_load(DUAL_LAYOUT.read_text(encoding="utf-8"))["towers"]
+        towers = {
+            "tower_a": {**dual["tower_a"], "cameras": ["cam1"],
+                        "mount": {**dual["tower_a"]["mount"], "translation_m": [0.0, 0.48, 0.28]}},
+            "tower_b": {**dual["tower_a"], "cameras": ["cam2"], "port_block": 1,
+                        "mount": {**dual["tower_a"]["mount"], "translation_m": [0.0, 0.0, 0.28]}},
+            "tower_c": {**dual["tower_b"], "cameras": ["cam3"], "port_block": 2,
+                        "mount": {**dual["tower_b"]["mount"], "translation_m": [0.0, -0.48, 0.28]}}}
+        path = Path(tempfile.mkdtemp()) / "tri.yaml"
+        self.addCleanup(shutil.rmtree, path.parent)
+        path.write_text(yaml.safe_dump({"towers": towers}), encoding="utf-8")
+        return dual_root(self, path)
+
+    def datagram(self, values):
+        from eo_network import protocol as proto
+        record = proto.TelemetryRecord(kind=proto.KIND_SENSOR_GEOMETRY, stream="sensor_geometry", seq=1,
+                                       sim_time_ns=0, rtp_timestamp=0, values=values)
+        (datagram,) = Eot1TelemetryProtocol().encode(record)
+        return datagram.payload
+
+    def test_one_tower_publishes_the_full_tree_unchanged(self):
+        full = geometry.load_tower_geometry(ROOT)
+        self.assertEqual(geometry.tower_geometries(ROOT), {"tower_a": full})
+
+    def test_each_tower_publishes_its_frames_and_the_vehicle_frames(self):
+        trees = geometry.tower_geometries(dual_root(self))
+        names = {tower: [frame.name for frame in tree.frames] for tower, tree in trees.items()}
+        self.assertIn("vehicle_imu", names["tower_a"])
+        self.assertIn("vehicle_imu", names["tower_b"])
+        self.assertIn("cam1", names["tower_a"])
+        self.assertFalse(any(name.startswith("tower_b/") for name in names["tower_a"]))
+        self.assertEqual(sorted(n for n in names["tower_b"] if n != "vehicle_imu"),
+                         sorted(f"tower_b/{n}" for n in ("tower_base", "pan", "tilt", "sensor_head", "cam3",
+                                                          "payload_imu", "lrf_range")))
+        self.assertNotEqual(trees["tower_a"].version, trees["tower_b"].version)
+
+    def test_a_riding_towers_tree_holds_its_carrying_chain(self):
+        trees = geometry.tower_geometries(dual_root(self, RIDING_LAYOUT))
+        names = {frame.name for frame in trees["tower_b"].frames}
+        self.assertTrue({"tower_base", "pan", "tilt", "sensor_head"} <= names)    # tower_a's chain
+        self.assertNotIn("cam1", names)
+        parents = {frame.parent for frame in trees["tower_b"].frames}
+        self.assertTrue(parents <= names | {"vehicle"})                         # a closed tree
+
+    def test_three_towers_fit_one_datagram_per_block(self):
+        root = self.tri_root()
+        self.assertGreater(len(self.datagram(geometry.load_tower_geometry(root))), self.MAX_DATAGRAM)
+        for tower, tree in geometry.tower_geometries(root).items():
+            self.assertLessEqual(len(self.datagram(tree)), self.MAX_DATAGRAM, tower)
+
+    def test_each_block_receives_its_towers_tree(self):
+        from eo_network.senders import SensorGeometrySample
+        root = dual_root(self)
+        network = load_network_config(root, carried_cameras(load_tower_acquisitions(root)))
+        ports = port_table(network, (0, 1), 5800)
+        opened = {}
+
+        class FakeBackend:
+            def open_video_sender(self, config):
+                return RecordingVideoSender()
+
+            def open_datagram_sender(self, host, port):
+                opened[port] = RecordingDatagramSender()
+                return opened[port]
+        outputs = build_network_outputs(FakeBackend(), network, {name: 1.0 for name in network.video},
+                                        DiagnosticLog("test", echo=False), Eot1TelemetryProtocol(),
+                                        tower_telemetry={"tower_b/": ports[1].telemetry},
+                                        vehicle_copies=[ports[1].vehicle])
+        trees = geometry.tower_geometries(root)
+        outputs.telemetry_senders["sensor_geometry"].consume(
+            SensorGeometrySample(1.0, trees["tower_a"], (trees["tower_b"],)))
+        decode = Eot1TelemetryProtocol().decode
+        for port, tower in ((5715, "tower_a"), (6715, "tower_b")):
+            (payload,) = opened[port].datagrams
+            record = decode(payload, "sensor_geometry")
+            self.assertEqual((record.seq, record.values.version), (1, trees[tower].version))
+
 
 class CopiedTowerRuntimeTests(unittest.TestCase):
     def runtime(self, root, name):
@@ -353,11 +475,13 @@ class ClientTests(unittest.TestCase):
         with self.assertRaisesRegex(TrackerConfigError, "no tower 'tower_z'"):
             load_config(self.TRACKER, root, tower="tower_z")
 
-    def test_the_stations_lrf_endpoint_follows_the_tower(self):
+    def test_the_stations_endpoints_follow_the_tower(self):
         sys.path.insert(0, str(ROOT / "example_apps"))
         from operator_station.telemetry_receiver import load_telemetry_endpoint
-        self.assertEqual(load_telemetry_endpoint(ROOT, "lrf_range", 1000).port, 6712)
-        self.assertEqual(load_telemetry_endpoint(ROOT, "sensor_geometry", 1000).port, 5715)
+        # A tower stream and the tower's copy of each vehicle stream follow its port block.
+        for channel, base in (("lrf_range", 5712), ("sensor_geometry", 5715), ("vehicle_imu", 5711)):
+            self.assertEqual(load_telemetry_endpoint(ROOT, channel, 0).port, base)
+            self.assertEqual(load_telemetry_endpoint(ROOT, channel, 1000).port, base + 1000)
 
     def test_the_station_draws_the_laser_from_its_towers_frames(self):
         import test_operator_station as tos
@@ -386,27 +510,6 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(mark(replace(tos.CONFIG, frame_prefix="tower_c/"), both),
                          (None, "geometry has no tower_c/cam1 or tower_c/lrf_range frame"))
 
-    def test_a_second_station_runs_without_the_shared_geometry_port(self):
-        import test_operator_station as tos
-        from operator_station.app import SHARED_PORT_IN_USE
-        from operator_station.telemetry_receiver import TelemetryEndpoint, TelemetryReceiver
-        first = TelemetryReceiver(TelemetryEndpoint("sensor_geometry", "127.0.0.1", 0, True),
-                                  lambda data, kind: None, tos.proto.KIND_SENSOR_GEOMETRY)
-        self.addCleanup(first.close)
-        port = first._socket.getsockname()[1]
-        with self.assertRaises(OSError) as raised:
-            TelemetryReceiver(TelemetryEndpoint("sensor_geometry", "127.0.0.1", port, True),
-                              lambda data, kind: None, tos.proto.KIND_SENSOR_GEOMETRY)
-        self.assertIn(raised.exception.errno, SHARED_PORT_IN_USE)
-        session, _, _ = tos.make_session()
-        station = tos.Station(tos.RecordingConsole(), session, tos.CONFIG, algorithm="csrt",
-                              gyro_enabled=True, record=lambda row: None, note=lambda *_: None,
-                              lrf=tos.lrf(10.0), geometry=None,
-                              geometry_unavailable=f"port {port} in use by another client")
-        self.assertEqual(station.laser_mark(),
-                         (None, f"laser mark off: port {port} in use by another client"))
-        self.assertIn(f"geometry off (port {port} in use by another client)", station.rows()[2])
-
 
 class OracleTests(unittest.TestCase):
     def test_the_oracle_follows_the_tower_that_carries_its_camera(self):
@@ -420,6 +523,8 @@ class OracleTests(unittest.TestCase):
         self.assertEqual((copied["tower"], copied["frame_prefix"], copied["tracker"][1],
                           copied["receive"]["scene_truth"][1], copied["receive"]["metadata"][1]),
                          ("tower_b", "tower_b/", 6820, 6716, 5605))
+        self.assertEqual((first["receive"]["sensor_geometry"][1], copied["receive"]["sensor_geometry"][1]),
+                         (5715, 6715))                     # each oracle on its tower's geometry copy
 
     def test_each_tower_gets_a_truth_copy_with_its_own_head(self):
         import socket
@@ -544,7 +649,8 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(endpoints["tower_b/payload_imu"][1], 6710)
         self.assertEqual(endpoints["tower_b/lrf_range"][1], 6712)
         self.assertEqual(endpoints["cam3_metadata"][1], 5605)
-        self.assertNotIn("tower_b/vehicle_imu", endpoints)
+        self.assertEqual(endpoints["tower_b/vehicle_imu"][1], 6711)       # the tower's copies
+        self.assertEqual(endpoints["tower_b/sensor_geometry"][1], 6715)
         self.assertEqual(monitor.nominal_period_ns("tower_b/lrf_range"), monitor.nominal_period_ns("lrf_range"))
 
     def test_the_tracking_smoke_uses_the_tower_that_carries_camera_3(self):

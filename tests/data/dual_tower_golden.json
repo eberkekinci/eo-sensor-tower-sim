@@ -1230,6 +1230,18 @@
      "host": "127.0.0.1",
      "port": 5710
     }
+   },
+   "vehicle": {
+    "sensor_geometry": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5715
+    },
+    "vehicle_imu": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5711
+    }
    }
   },
   "1": {
@@ -1262,6 +1274,18 @@
      "__type__": "Endpoint",
      "host": "127.0.0.1",
      "port": 6710
+    }
+   },
+   "vehicle": {
+    "sensor_geometry": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 6715
+    },
+    "vehicle_imu": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 6711
     }
    }
   }

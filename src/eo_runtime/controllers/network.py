@@ -42,7 +42,7 @@ from eo_network import (  # noqa: E402
 from eo_network.config import TOWER_TELEMETRY_STREAMS, port_table  # noqa: E402
 from eo_network.backends import BackendError, build_backend  # noqa: E402
 from eo_network.senders import SENSOR_GEOMETRY_STREAM, SensorGeometrySample  # noqa: E402
-from eo_runtime.geometry import load_tower_geometry  # noqa: E402
+from eo_runtime.geometry import load_tower_geometry, tower_geometries  # noqa: E402
 from eo_network.protocol import (  # noqa: E402
     ProtocolLoadError,
     describe as describe_protocol,
@@ -138,6 +138,9 @@ class SensorNetworkController(Robot):
                                     self.operator_base_port)
             # The tower structure the launcher wrote into the world, from the same files.
             self.geometry = load_tower_geometry(PROJECT_ROOT)
+            # What each tower's port block publishes: its own tree, layout order.
+            trees = tower_geometries(PROJECT_ROOT)
+            self.geometry_trees = tuple(trees[spec.name] for spec in self.layout.towers)
         except (ConfigError, TimingProfileError, NetworkConfigError, EmitterConfigError, ValueError) as error:
             raise RuntimeError(f"EO configuration is invalid: {error}") from error
         # Console printing happens synchronously in DiagnosticLog.record(), including
@@ -254,7 +257,8 @@ class SensorNetworkController(Robot):
                 {name: initial_fov[name] for name in self.network.video},
                 self.diagnostics, self.telemetry_protocol,
                 tower_telemetry={spec.device_prefix: self.ports[spec.port_block].telemetry
-                                 for spec in self.layout.towers[1:]})
+                                 for spec in self.layout.towers[1:]},
+                vehicle_copies=[self.ports[spec.port_block].vehicle for spec in self.layout.towers[1:]])
         except BackendError as error:
             raise RuntimeError(f"EO network startup failed: {error}") from error
 
@@ -357,7 +361,8 @@ class SensorNetworkController(Robot):
                 if step_index % self.geometry_period_steps == 0:
                     # Static, so only repeated for clients that start late. An
                     # integer step grid keeps the cadence exact (no float drift).
-                    batch.append((SENSOR_GEOMETRY_STREAM, SensorGeometrySample(now, self.geometry)))
+                    batch.append((SENSOR_GEOMETRY_STREAM, SensorGeometrySample(
+                        now, self.geometry_trees[0], self.geometry_trees[1:])))
 
                 if self.emitter is not None:
                     self.emitter.submit(step_index, batch)

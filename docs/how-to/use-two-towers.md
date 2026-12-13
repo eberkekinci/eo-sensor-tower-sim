@@ -47,19 +47,23 @@ world-set fields.
 
 A tower in port block *k* shifts each of its own ports by *k* ×
 `network.port_block_step` (1000). Cameras keep their ports wherever they are
-mounted, and the vehicle streams have one port each.
+mounted. Each tower's port block also gets its own copy of the vehicle streams
+`vehicle_imu` and `sensor_geometry`.
 
 | | `tower_a` (block 0) | `tower_b` (block 1) |
 |---|---|---|
 | OP1 operator port | 5800 | 6800 |
 | Tracker command port (EOM2, EOT1 FOV) | 5820 | 6820 |
 | `payload_imu`, `lrf_range`, `pan_tilt_state`, `gimbal_state` | 5710, 5712, 5713, 5714 | 6710, 6712, 6713, 6714 |
+| `vehicle_imu`, `sensor_geometry` (copies of the vehicle streams) | 5711, 5715 | 6711, 6715 |
 | Device names | `pan_motor`, `cam1`, ... | `tower_b/pan_motor`, `tower_b/cam3`, ... |
 | Frames in `sensor_geometry` | `tower_base`, `sensor_head`, `cam1`, ... | `tower_b/tower_base`, `tower_b/sensor_head`, `tower_b/cam3`, ... |
 
 A copied tower's telemetry messages are the same as block 0's. The port tells
-them apart. `vehicle_imu` (5711) and `sensor_geometry` (5715) are shared, and
-the geometry message carries every tower's frames.
+them apart. `vehicle_imu` is sent unchanged to every tower's block. Each
+block's `sensor_geometry` carries that tower's tree: its own frames, the frames
+that carry it (a stacked or riding tower's chain through the lower tower) and
+`vehicle_imu`. Three towers' frames together don't fit one datagram.
 
 Only the first tower's operator drives the wheels. OP1 `DRIVE` sent to another
 tower is refused and names the first tower's port.
@@ -184,11 +188,9 @@ python scripts/run_operator_station.py --output outputs/dual_01_station_a
 python scripts/run_operator_station.py --tower tower_b --config my_tracker_cam3.yaml --output outputs/dual_01_station_b
 ```
 
-Each station acquires and tracks with its own tower. `sensor_geometry` has one
-port (5715) for every tower, so only the station started first receives it.
-The second station prints `sensor_geometry port 5715 in use by another client;
-running without the laser mark` and carries on without the laser mark. A
-station run on its own draws the laser mark from its tower's frames.
+Each station acquires and tracks with its own tower and receives
+`sensor_geometry` on its tower's copy (5715 and 6715), so both draw the laser
+mark from their tower's frames.
 
 External trackers send EOM2 measurements to the tracker command port of the
 tower that carries the measured camera.
@@ -228,8 +230,6 @@ tower that carries the measured camera.
   ([change which cameras a tower carries](change-tower-cameras.md)). Camera IDs
   on the wire stay 1–3, and gimbal state reports the active FOV only for cameras
   1 and 2 (NaN when the tower does not carry them).
-- `sensor_geometry` and `vehicle_imu` have one port each, so only the first
-  station or oracle started receives geometry.
 - A riding tower: nothing in the simulator undoes the lower tower's motion; the
   lower tilt motor carries the upper tower's moving parts; and for the upper
   tracker the lower motion is a disturbance. With the lower tower panning 0–12°

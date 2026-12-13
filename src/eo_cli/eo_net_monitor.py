@@ -21,7 +21,7 @@ import yaml  # noqa: E402
 
 from eo_network import wire  # noqa: E402
 from eo_acquisition.config_loader import load_layout  # noqa: E402
-from eo_network.config import TOWER_TELEMETRY_STREAMS, telemetry_entries  # noqa: E402
+from eo_network.config import COPIED_VEHICLE_STREAMS, TOWER_TELEMETRY_STREAMS, telemetry_entries  # noqa: E402
 from eo_network.rtp_clock import RTP_TIMESTAMP_MODULUS, RtpClock  # noqa: E402
 
 NS_PER_S = 1_000_000_000
@@ -143,12 +143,13 @@ def load_endpoints() -> tuple[dict[str, tuple[str, int]], RtpClock]:
         # scene_truth is the oracle tracker's debug stream: leave its port to it.
         if entry.get("enabled", True) and stream != "scene_truth":
             endpoints[stream] = (host, entry["port"])
-    # Every further tower's own streams, on its port block, as <tower>/<stream>.
+    # Every further tower's own streams and its copies of the vehicle streams, on
+    # its port block, as <tower>/<stream>.
     layout = load_layout(PROJECT_ROOT)
     step = int(network.get("port_block_step", 1000))
     for tower in layout.towers[1:]:
         for stream, entry in telemetry_entries(network).items():
-            if entry.get("enabled", True) and stream in TOWER_TELEMETRY_STREAMS:
+            if entry.get("enabled", True) and stream in (*TOWER_TELEMETRY_STREAMS, *COPIED_VEHICLE_STREAMS):
                 endpoints[f"{tower.name}/{stream}"] = (host, entry["port"] + tower.port_block * step)
     # Only the cameras a tower carries stream (config/towers.yaml).
     carried = set(layout.placed_cameras())

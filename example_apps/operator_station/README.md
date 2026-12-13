@@ -142,9 +142,8 @@ With more than one tower, `--tower NAME` picks the tower to operate: its
 cameras, its OP1 and tracker ports and its LRF stream follow its port block.
 `initial_selected_camera` must be one of that tower's cameras
 ([run two towers](../../docs/how-to/use-two-towers.md)). The laser mark uses
-that tower's frames (`tower_b/cam3`, `tower_b/lrf_range`). Geometry has one
-port for every tower, so when another station already holds 5715 the station
-says so and runs without the laser mark.
+that tower's frames (`tower_b/cam3`, `tower_b/lrf_range`), received on that
+tower's copy of the geometry stream (5715 + block × 1000).
 
 `app.py` wires the loop, `station.py` maps keys and records events, `session.py`
 is the measurement loop of `tracker/measurement_app.py` as an object, `keys.py`

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import errno
 import json
 import socket
 import time
@@ -50,8 +49,6 @@ from .symbology import StationWindow, render, to_bgr
 ROOT = project_root()
 # Terminal-key wait per loop when no frame arrived; frames come every 40 ms.
 KEY_WAIT_S = 0.004
-# "Address already in use": POSIX errno, and WSAEADDRINUSE on Windows.
-SHARED_PORT_IN_USE = frozenset({errno.EADDRINUSE, 10048})
 
 
 def _parse(argv: list[str] | None) -> argparse.Namespace:
@@ -132,26 +129,15 @@ def main(argv: list[str] | None = None) -> int:
         protocol_spec, decode = load_client_decoder(ROOT)
         lrf_config = load_acquisition_config(ROOT, config.timing_profile, config.tower).lrf
         receivers: dict[str, TelemetryReceiver | None] = {}
-        geometry_unavailable = None
+        # Both on the watched tower's port block: sensor_geometry is copied to every block.
         for channel, kind in (("lrf_range", KIND_LRF), ("sensor_geometry", KIND_SENSOR_GEOMETRY)):
             endpoint = load_telemetry_endpoint(ROOT, channel, config.port_shift)
             receivers[channel] = None
             if not endpoint.enabled:
                 continue
-            try:
-                receivers[channel] = TelemetryReceiver(endpoint, decode, kind)
-            except OSError as error:
-                # sensor_geometry is a vehicle stream with one port for every tower: a
-                # second station on this host cannot bind it and runs without the laser mark.
-                if channel != "sensor_geometry" or error.errno not in SHARED_PORT_IN_USE:
-                    raise
-                geometry_unavailable = f"port {endpoint.port} in use by another client"
-                print(f"Operator station: sensor_geometry {geometry_unavailable}; "
-                      "running without the laser mark.", flush=True)
-                continue
+            receivers[channel] = TelemetryReceiver(endpoint, decode, kind)
             stack.callback(receivers[channel].close)
         lrf, geometry = receivers["lrf_range"], receivers["sensor_geometry"]
-        summary["sensor_geometry_unavailable"] = geometry_unavailable
         summary["telemetry_protocol"] = protocol_spec
         sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         stack.callback(sender.close)
@@ -177,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
                           lrf_max_range_m=lrf_config.max_range_m,
                           # Five sample periods without a reading marks the range stale.
                           lrf_stale_s=5 * lrf_config.sampling_period_ms / 1000,
-                          geometry=geometry, geometry_unavailable=geometry_unavailable)
+                          geometry=geometry)
 
         def final_stop() -> None:
             # Invalidate the track and request all-stop, as both separate apps do on exit.
