@@ -334,7 +334,7 @@ class WireAndCodecTests(unittest.TestCase):
             proto.TelemetryRecord(proto.KIND_CAMERA_METADATA, "cam2", 4, 40_000_000, 3600,
                                   proto.CameraMetadataValues(2, "cam2", True, 640, 512, 0.7, 0x0E051002, 96)),
             proto.TelemetryRecord(proto.KIND_GIMBAL_STATE, "gimbal_state", 9, 8_000_000, 720,
-                                  proto.GimbalStateValues(0.1, 0.2, 0.0, 0.0, None, 0.01, None, 1.2, 0.7,
+                                  proto.GimbalStateValues(0.1, 0.2, 0.0, 0.0, None, 0.01, None, 1.2, 0.7, 0.14,
                                                           "ok", "approach_max", "active", None, 3, 1)),
         ]
         for record in records:

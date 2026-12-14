@@ -34,11 +34,6 @@ from .rtp_clock import RtpClock, sim_time_ns
 EVENT_SEND_ERROR: Final = "network_send_error"
 EVENT_STREAM_OPENED: Final = "network_stream_opened"
 
-#: Which cameras carry a commandable FOV. Camera 3 is fixed for a whole run
-#: (`docs/reference/requirements.md` §2), so its metadata always reports the configured
-#: fixed value rather than a live one.
-COMMANDABLE_FOV_CAMERA_IDS: Final = (1, 2)
-
 __all__ = [
     "ActiveFovRegistry", "ChannelRouter", "FanOutSender", "GimbalStateSender", "NetworkOutputs",
     "TelemetrySender", "VideoStreamSender", "build_network_outputs",
@@ -329,6 +324,7 @@ class GimbalStateSender(ConsumerBase):
                 command_age_s=report.command_age_s,
                 active_fov_cam1_rad=report.active_fov_cam1_rad,
                 active_fov_cam2_rad=report.active_fov_cam2_rad,
+                active_fov_cam3_rad=report.active_fov_cam3_rad,
                 # The control domain owns these strings; mapping them onto wire codes is the
                 # protocol's decision, not this adapter's.
                 pan_limit_state=_enum_value(report.pan_limit_state),

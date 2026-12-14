@@ -96,6 +96,7 @@ class GimbalStateValues:
     command_age_s: float | None
     active_fov_cam1_rad: float
     active_fov_cam2_rad: float
+    active_fov_cam3_rad: float
     pan_limit_state: str
     tilt_limit_state: str
     safety_state: str

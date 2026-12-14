@@ -122,7 +122,7 @@ class Eot1TelemetryProtocol(TelemetryProtocolBase):
     """Encode every published record as one EOT1 datagram on its own stream."""
 
     def describe(self) -> str:
-        return "EOT1 v1, big-endian, 32-byte header, CRC32 (docs/reference/protocols.md §6)"
+        return f"EOT1 v{wire.VERSION}, big-endian, 32-byte header, CRC32 (docs/reference/protocols.md §6)"
 
     def encode(self, record: TelemetryRecord) -> Iterable[Datagram]:
         if record.kind == KIND_SCENE_TRUTH:
@@ -172,6 +172,7 @@ class Eot1TelemetryProtocol(TelemetryProtocolBase):
                 command_age_s=values.command_age_s,
                 active_fov_cam1_rad=values.active_fov_cam1_rad,
                 active_fov_cam2_rad=values.active_fov_cam2_rad,
+                active_fov_cam3_rad=values.active_fov_cam3_rad,
                 pan_limit_state=limit_code(values.pan_limit_state),
                 tilt_limit_state=limit_code(values.tilt_limit_state),
                 safety_state=safety_code(values.safety_state),
@@ -259,7 +260,7 @@ class Eot1CommandProtocol(CommandProtocolBase):
         self.verify_crc = verify_crc
 
     def describe(self) -> str:
-        return f"EOT1 v1 commands, CRC {'verified' if self.verify_crc else 'not verified'}"
+        return f"EOT1 v{wire.VERSION} commands, CRC {'verified' if self.verify_crc else 'not verified'}"
 
     def decode(self, datagram: bytes) -> CommandRequest | None:
         try:

@@ -73,7 +73,7 @@ console first and observe status as in the [measurement tutorial](../tutorials/m
 
 | Subcommand | Options / defaults |
 |---|---|
-| fov | --camera 1,2,3 and --degrees required; 1/2 accept configured presets; a fixed camera (Camera 3 as shipped) or one the tower does not carry is refused |
+| fov | --camera 1,2,3 and --degrees required; a zoomable camera accepts its configured presets; a fixed camera or one the tower does not carry is refused |
 | inject-bad | --count repetitions (1); deliberately sends malformed datagrams, one EOT1 MOVE/CENTER/STOP each (refused as wrong_profile) and invalid FOV requests; inspect refusal counters |
 
 The sender persists sequence in the system temporary folder (`/tmp` on Ubuntu, `%TEMP%` on Windows) per checkout **name**. Coordinate one writer;

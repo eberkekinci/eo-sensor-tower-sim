@@ -6,12 +6,16 @@ platforms' maths libraries may round in the last bit, so there floats agree
 within FLOAT_TOLERANCE, raw encoded bytes ("hex") are not compared, and their
 decoded values are compared instead.
 """
+import copy
 import json
 import math
+import struct
 import sys
 import unittest
+import zlib
 
-from tower_layout_golden import GOLDEN, snapshot
+from camera_fixtures import fix_camera
+from tower_layout_golden import GOLDEN, ROOT, scripted_scenario, snapshot
 
 from eo_network import protocol as proto
 from eo_network import wire
@@ -67,6 +71,16 @@ ADDED_TOWER_FIELDS = {
 #: Approved (owner, 2026-12-08, session 04): the network configuration gains the port
 #: offset between tower port blocks. Block 0 keeps every recorded port.
 ADDED_NETWORK_FIELDS = {"port_block_step": 1000}
+#: Approved (owner, 2026-12-14, fix session 12): EOT1 version 2. Every datagram's
+#: header carries version 2, and gimbal state gains camera 3's active FOV after
+#: camera 2's (payload offset 72). Camera 3 zooms through presets 6/8/10 deg from
+#: its recorded 8 deg. The recorded datagrams are re-framed with only those changes;
+#: the scripted scenario is compared with camera 3 fixed again, as recorded (its
+#: zoom steps are tests/test_camera_layouts.py's).
+EOT1_VERSION = 2
+GIMBAL_CAM3_OFFSET = 72
+CAMERA3_ZOOM = {"fov_commandable": True,
+                "fov_presets_rad": [math.radians(6.0), math.radians(8.0), math.radians(10.0)]}
 MOVED_TO_VEHICLE_IMU = {"vehicleImuMountTranslation": "translation", "vehicleImuMountRotation": "rotation"}
 
 
@@ -97,6 +111,42 @@ def templated_tower(want):
             "tower_a": [f"{name} {tower[name]}" for name in names] + ['towerName "tower_a"'] + own,
             "EoVehicleImu": [f"{name} {value}" for name, value in vehicle_imu.items()],
         }
+
+
+def as_version_2(datagram_hex, insert_at=None, insert=b""):
+    """A recorded version-1 datagram re-framed as version 2, with `insert` placed at
+    payload offset `insert_at`, its length and CRC32 recomputed."""
+    datagram = bytearray.fromhex(datagram_hex)
+    header, payload = datagram[:wire.HEADER_BYTES], datagram[wire.HEADER_BYTES:]
+    if insert_at is not None:
+        payload[insert_at:insert_at] = insert
+    header[4] = EOT1_VERSION
+    struct.pack_into("!H", header, 6, len(payload))
+    struct.pack_into("!I", header, 28, 0)
+    framed = header + payload
+    struct.pack_into("!I", framed, 28, zlib.crc32(bytes(framed)) & 0xFFFF_FFFF)
+    return framed.hex()
+
+
+def eot1_version_2(want):
+    for profile in want["acquisition"].values():
+        if isinstance(profile, dict):
+            profile["cameras"]["cam3"].update(CAMERA3_ZOOM)
+    cam3_fov = want["acquisition"]["baseline_25fps"]["cameras"]["cam3"]["initial_fov_rad"]
+    for key, entry in want["telemetry"].items():
+        if key == "gimbal_state:gimbal_state":
+            entry["hex"] = as_version_2(entry["hex"], GIMBAL_CAM3_OFFSET, struct.pack("!d", cam3_fov))
+            entry["decoded"]["values"]["active_fov_cam3_rad"] = cam3_fov
+        else:
+            entry["hex"] = as_version_2(entry["hex"])
+
+
+def fixed_camera3_scenario():
+    """The scripted scenario on the shipped configuration with camera 3 fixed again."""
+    from eo_acquisition.config_loader import build_config, load_documents
+    sensors, gimbal, simulation = load_documents(ROOT)
+    return json.loads(json.dumps(scripted_scenario(
+        build_config(fix_camera(copy.deepcopy(sensors)), gimbal, simulation)), allow_nan=False))
 
 
 def renamed(value):
@@ -143,6 +193,7 @@ def expected(recorded):
     want["telemetry"][key] = {"hex": datagram.payload.hex(),
                               "decoded": json.loads(json.dumps(plain(
                                   protocol.decode(datagram.payload, "sensor_geometry"))))}
+    eot1_version_2(want)
     return want
 
 
@@ -176,9 +227,16 @@ class TowerLayoutGoldenTest(unittest.TestCase):
         cls.recorded = json.loads(GOLDEN.read_text(encoding="utf-8"))
         cls.want = expected(cls.recorded)
         cls.got = json.loads(json.dumps(snapshot(), allow_nan=False))
+        cls.shipped_scenario = cls.got["scripted_scenario"]
+        cls.got["scripted_scenario"] = fixed_camera3_scenario()
 
     def test_sections_present(self):
         self.assertEqual(sorted(self.got), sorted(self.want))
+
+    def test_the_shipped_scenario_also_zooms_camera_3(self):
+        cam3 = [entry["command"]["fov_rad"] for entry in self.shipped_scenario
+                if entry.get("command", {}).get("camera_id") == 3]
+        self.assertEqual([round(math.degrees(fov), 9) for fov in cam3], [6, 8, 10, 6, 8, 10])
 
     def test_each_section_matches(self):
         for section in sorted(self.want):

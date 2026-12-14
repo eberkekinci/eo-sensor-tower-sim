@@ -50,6 +50,15 @@ SHA-256 to identify the exact snapshot you ran.
   riding one) is reported as forced by the base, with the share the tower
   removed, instead of as a loop oscillation.
 
+- **Breaking: EOT1 version 2. Camera 3 zooms.** Gimbal state (type 5) gains
+  `active_fov_cam3_rad` after camera 2's (payload offset 72; 100 bytes, was 92),
+  and every EOT1 header carries version 2. A version-1 receiver rejects every
+  datagram as `bad_version`, so update receivers with the simulator. Camera 3
+  now zooms through presets 6/8/10° and starts at 8° as before. Any camera may
+  be zoomable or fixed: `fov_commandable: false` with a `fixed` FOV still keeps
+  a camera fixed for the run. The scripted scenario steps camera 3's presets
+  too.
+
 - **Configurable towers, milestone 1:** the tower is now a configurable type in
   `config/towers.yaml`, and the vehicle layout lists the towers it carries (one in
   this release). A tower carries one to three of the catalog cameras (`cam1`,

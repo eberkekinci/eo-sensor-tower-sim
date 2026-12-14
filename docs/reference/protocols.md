@@ -107,7 +107,7 @@ sending that frame, including intermediate zoom values, rather than the requeste
 preset. It is **not a capture-time FOV snapshot** in RawFrame: during slew or
 backlog it may be newer than the capture stamp. Use the matched sidecar value
 and account for this timing difference when interpreting the optics.
-Cameras 1/2 slew at 10°/s; Camera 3 stays fixed.
+Commandable cameras (all three as shipped) slew at 10°/s; a fixed camera stays fixed.
 Metadata/video loss can be independent; drop a frame that cannot be matched.
 The native receiver bounds reordering/in-progress frames and counts malformed,
 duplicate, reordered, lost, expired, incomplete and evicted data. A live client
@@ -122,7 +122,7 @@ One datagram is one message. The 32-byte header is `!4sBBHQQII`:
 | Offset | Type | Meaning |
 |---:|---|---|
 | 0 | bytes[4] | ASCII EOT1 |
-| 4 | uint8 | version 1 |
+| 4 | uint8 | version 2 |
 | 5 | uint8 | message type below |
 | 6 | uint16 | payload bytes, excludes header |
 | 8 | uint64 | source stream sequence |
@@ -140,7 +140,7 @@ Stream identity and control validation are additional checks.
 | 1 payload IMU, 2 vehicle IMU | `!9d` | 72 / 104 |
 | 3 LRF | `!dB` | 9 / 41 |
 | 4 pan/tilt feedback | `!2d` | 16 / 48 |
-| 5 gimbal state | `!9d4BqII` | 92 / 124 |
+| 5 gimbal state | `!10d4BqII` | 100 / 132 |
 | 6 camera metadata | `!BBHHdIB` | 19 / 51 |
 | 7 sensor geometry | variable, below | 5 + frames / one datagram |
 | 8 scene truth (debug only) | variable, [below](#scene-truth-debug-only) | at most 1358 / 1390 |
@@ -258,7 +258,7 @@ for derived rates, preserving joint signs. No modulo pan normalization is applie
 
 Source sequence and capture time live in the header. As shipped, camera 1's FOV
 envelope is 50°–90° with presets 60/70/80°; camera 2 is 25°–55° with 30/40/50°
-presets; camera 3 is fixed, configurable 5°–10°, default 8°. Metadata is geometry, not a target.
+presets; camera 3 is 5°–10° with 6/8/10° presets, default 8°. Metadata is geometry, not a target.
 
 ### Gimbal state fields, in order
 
@@ -268,15 +268,17 @@ presets; camera 3 is fixed, configurable 5°–10°, default 8°. Metadata is ge
 | 16, 24 | float64 | pan_rate_cmd_rad_s, tilt_rate_cmd_rad_s |
 | 32, 40 | float64 | pan_rate_meas_rad_s, tilt_rate_meas_rad_s |
 | 48 | float64 | command_age_s, since last accepted movement reception |
-| 56, 64 | float64 | active_fov_cam1_rad, active_fov_cam2_rad |
-| 72, 73 | uint8 | pan_limit_state, tilt_limit_state |
-| 74 | uint8 | safety_state |
-| 75 | uint8 mask | bit 0 pan measured rate present, bit 1 tilt rate present, bit 2 age present |
-| 76 | int64 | last_accepted_seq; -1 means absent |
-| 84, 88 | uint32 | accepted_commands, rejected_commands |
+| 56, 64, 72 | float64 | active_fov_cam1_rad, active_fov_cam2_rad, active_fov_cam3_rad |
+| 80, 81 | uint8 | pan_limit_state, tilt_limit_state |
+| 82 | uint8 | safety_state |
+| 83 | uint8 mask | bit 0 pan measured rate present, bit 1 tilt rate present, bit 2 age present |
+| 84 | int64 | last_accepted_seq; -1 means absent |
+| 92, 96 | uint32 | accepted_commands, rejected_commands |
 
 An active_fov slot whose camera is not on this tower carries NaN (the wire keeps
-both slots). Absent optional doubles occupy zero bytes interpreted as numeric 0.0; consult
+all three slots). Version 2 added active_fov_cam3_rad; a version-1 receiver
+rejects every version-2 datagram as `bad_version`, so update receivers with
+the simulator. Absent optional doubles occupy zero bytes interpreted as numeric 0.0; consult
 the mask to distinguish absence from a measured zero. Python decoder returns
 None for absent values. Limit codes: 0 ok, 1 approach_min, 2 at_min,
 3 approach_max, 4 at_max. Safety: 0 startup_zero, 1 active, 2 timeout_decay,
@@ -306,8 +308,8 @@ Unused fields are zero when encoded normally. Opcodes: 1 MOVE, 2 STOP, 3 CENTER
 preset only).
 OP1 STOP independently stops tower and wheels and returns Manual.
 
-FOV must match an eligible preset within 1e-6 rad. Requests for a fixed camera
-(camera 3 as shipped) are refused, and so are requests naming a camera that is not
+FOV must match an eligible preset within 1e-6 rad. Requests for a camera
+configured with a fixed FOV are refused, and so are requests naming a camera that is not
 on this tower (`unknown_camera`, "is not on this tower").
 FOV is subject to Tracker authority, like measurements. EOT1 FOV and EOM2 share
 one monotonic tracker sequence space. Invalid packets do not consume it;
@@ -382,7 +384,7 @@ the manual connection lease (0.3 s). The console sends PING at 20 Hz.
 | NUDGE | pan or tilt; -1 or 1; fine or fast | Manual finite joint nudge; Tracker persistent image offset |
 | OFFSET_RESET | none | reset image offsets in measurement mode, either authority |
 | DRIVE | throttle or turn; -1 or 1; fine or fast | renew bounded vehicle pulse from reception time |
-| ZOOM | 1 or 2; -1 or 1 | previous/wider (-1) or next/narrower (+1) configured FOV preset |
+| ZOOM | 1, 2 or 3; -1 or 1 | previous/wider (-1) or next/narrower (+1) configured FOV preset |
 
 NUDGE signs are joint signs (pan + left; tilt + down). In Tracker mode pan +
 moves desired image x left. DRIVE throttle + is forward, turn + is left.

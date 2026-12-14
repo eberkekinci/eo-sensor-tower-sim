@@ -17,11 +17,12 @@ must be named after it:
 |---|---|---|---|---|
 | `cam1` | 1 | colour (`rgb`) | presets 60/70/80°, default 70° | yes |
 | `cam2` | 2 | monochrome (`grayscale_app_level`) | presets 30/40/50°, default 40° | yes |
-| `cam3` | 3 | monochrome (`grayscale_app_level`) | fixed 8° | no |
+| `cam3` | 3 | monochrome (`grayscale_app_level`) | presets 6/8/10°, default 8° | yes |
 
 A camera keeps its ID, SSRC and video and metadata ports wherever it is mounted.
-Only cameras 1 and 2 may be zoomable: the gimbal-state message has active-FOV
-slots for those two only.
+Any camera may be zoomable or fixed: gimbal state reports the active FOV of all
+three (EOT1 version 2). A fixed camera sets `fov_commandable: false` and gives one
+`fixed` FOV instead of `presets` and `default`.
 
 ## 1. Choose the cameras
 
@@ -36,7 +37,7 @@ towers:
 A camera on no tower is not rendered and has no stream. Its ID is refused like
 an unknown one: an FOV command or tracker measurement naming it is rejected
 with "is not on this tower", and the operator console refuses zoom on it. In
-gimbal state, the FOV slot of an absent camera 1 or 2 reads NaN.
+gimbal state, the FOV slot of an absent camera reads NaN.
 
 ## 2. Change a camera's colour
 

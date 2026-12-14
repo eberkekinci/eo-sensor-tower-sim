@@ -229,7 +229,7 @@ def _camera_config(name: str, section: Mapping[str, Any], step_ms: int) -> Camer
             )
         initial_deg = default_deg
     else:
-        # Camera 3: fixed for the whole run, so it has a single value and no presets.
+        # A fixed camera keeps one value for the whole run, so it has no presets.
         if "presets" in fov:
             raise ConfigError(
                 f"{SENSORS_FILE}: {path} is not fov_commandable, so it must not declare presets."
@@ -478,11 +478,6 @@ def build_config(sensors: Mapping[str, Any], gimbal: Mapping[str, Any],
         name: _camera_config(name, require_key(camera_sections, name, SENSORS_FILE, "cameras"), step_ms)
         for name in names
     }
-    if dt.STREAM_CAM3 in cameras and cameras[dt.STREAM_CAM3].fov_commandable:
-        raise ConfigError(
-            f"{SENSORS_FILE}: cameras.{dt.STREAM_CAM3}.fov_commandable must be false; Camera 3 FOV "
-            "is fixed during a run (docs/reference/requirements.md §2)."
-        )
 
     imus = require_key(sensors, "imus", SENSORS_FILE)
     payload = _imu_config("payload_imu", dt.STREAM_PAYLOAD_IMU,

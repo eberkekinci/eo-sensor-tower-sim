@@ -28,7 +28,7 @@ identity before issuing motion.
 |---|---|
 | Arrows or I/J/K/L; Shift for large | Manual: finite head nudge. Tracker: persistent image offset |
 | W/A/S/D; Shift for fast | Bounded vehicle drive/turn pulse |
-| 1 / 2 then + / - | Select Camera 1/2 zoom control and slew its FOV |
+| 1 / 2 / 3 then + / - | Select Camera 1/2/3 zoom control and slew its FOV |
 | C | Center head using the shortest equivalent forward pan heading |
 | R | Reset persistent image offset |
 | M / T | Explicit Manual / Tracker authority selection |

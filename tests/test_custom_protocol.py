@@ -51,8 +51,8 @@ def gimbal_report():
         pan_rate_meas_rad_s=0.29, tilt_rate_meas_rad_s=None, command_age_s=0.016,
         pan_limit_state=LimitState.OK, tilt_limit_state=LimitState.APPROACH_MAX,
         safety_state=SafetyState.ACTIVE, active_fov_cam1_rad=math.radians(70.0),
-        active_fov_cam2_rad=math.radians(40.0), last_accepted_seq=99,
-        accepted_commands=100, rejected_commands=3)
+        active_fov_cam2_rad=math.radians(40.0), active_fov_cam3_rad=math.radians(8.0),
+        last_accepted_seq=99, accepted_commands=100, rejected_commands=3)
 
 
 class RecordingDatagramSender:
@@ -150,6 +150,7 @@ class Eot1IsUnchangedTests(unittest.TestCase):
                 tilt_rate_meas_rad_s=None, command_age_s=0.016,
                 active_fov_cam1_rad=math.radians(70.0),
                 active_fov_cam2_rad=math.radians(40.0),
+                active_fov_cam3_rad=math.radians(8.0),
                 pan_limit_state=0, tilt_limit_state=3, safety_state=1,
                 last_accepted_seq=99, accepted_commands=100, rejected_commands=3))
         self.assertEqual(self.sink.datagrams[0], expected)

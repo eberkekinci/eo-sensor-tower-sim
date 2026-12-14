@@ -34,11 +34,11 @@ class MovementCommand:
 
 @dataclass(frozen=True)
 class FovCommand:
-    """Horizontal-FOV selection for Camera 1 or 2 (`requirements.md` §5.3)."""
+    """Horizontal-FOV selection for one zoomable camera (`requirements.md` §5.3)."""
 
     sim_timestamp: float
     seq: int
-    camera_id: int                   # 1 or 2; Camera 3 is fixed for the whole run
+    camera_id: int                   # 1-3; only a fov_commandable camera accepts it
     fov_rad: float
 
 
@@ -121,8 +121,8 @@ def camera_name_for_id(camera_id: int) -> str | None:
     """Map the wire-level `camera_id` (1-based) to its frozen device name.
 
     Returns None for an id that names no camera; whether a named camera may be
-    commanded is a separate, configuration-driven question (Camera 3 exists but
-    its FOV is fixed).
+    commanded is a separate, configuration-driven question (`fov_commandable`
+    in config/sensors.yaml).
     """
     if isinstance(camera_id, bool) or not isinstance(camera_id, int):
         return None

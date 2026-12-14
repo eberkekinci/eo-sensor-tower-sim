@@ -273,18 +273,16 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.console.requests[-1], ("STOP",))
         self.assertEqual(self.station.operator_stops, 3)
 
-    def test_camera_selection_drives_zoom_and_camera_three_is_refused(self):
+    def test_camera_selection_drives_zoom_on_every_camera(self):
+        # A fixed camera's refusal is covered in test_camera_layouts.StationTests.
         self.press("2")
         self.press("+")
         self.assertEqual(self.console.camera, 2)
         self.assertEqual(self.console.requests[-1], ("ZOOM", "2", "1"))
         self.press("3")
         self.press("-")
-        self.assertEqual(self.station.selected, 3)
-        self.assertEqual(self.console.requests[-1], ("ZOOM", "2", "1"))  # nothing new sent
-        self.assertEqual(self.notes[-1][0], "warning")
-        self.assertIn("fixed FOV", self.notes[-1][1])
-        self.assertEqual(self.rows[-1]["reason"], "refused_fixed_fov")
+        self.assertEqual((self.station.selected, self.console.camera), (3, 3))
+        self.assertEqual(self.console.requests[-1], ("ZOOM", "3", "-1"))
 
     def test_camera_change_clears_the_track_and_the_stale_image(self):
         self.track()

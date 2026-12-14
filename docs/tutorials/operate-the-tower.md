@@ -17,7 +17,7 @@ python scripts/manual_console.py
 
 Wait for connected, advancing simulation feedback and actual runtime/world
 identity. In Manual, one arrow nudges 0.15° (Shift 1°), then stops renewing when
-complete; C centers; Space STOP. WASD gives bounded wheel pulses. Camera 1/2
+complete; C centers; Space STOP. WASD gives bounded wheel pulses. Camera 1/2/3
 selection and +/- changes lens FOV through the finite-rate actuator. T requests
 Tracker and M Manual. In Tracker, arrows adjust persistent image offsets instead
 of requesting a manual absolute destination; R resets offsets. Without valid

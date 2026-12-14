@@ -24,8 +24,6 @@ TOWERS_FILE: Final = "config/towers.yaml"
 SENSORS_FILE: Final = "config/sensors.yaml"
 MAX_CAMERAS: Final = 3
 CAMERA_IDS: Final = (1, 2, 3)
-#: Gimbal state reports the active FOV of these cameras in fixed fields.
-COMMANDABLE_CAMERA_IDS: Final = (1, 2)
 VEHICLE_PARENT: Final = "vehicle"
 #: The frames of an earlier tower another tower may mount on: its base (fixed to
 #: the vehicle) or its sensor head (rides the lower tower's pan and tilt).
@@ -240,10 +238,6 @@ def _catalog(sensors: Mapping[str, Any]) -> dict[str, CameraSpec]:
         if name != f"cam{camera_id}":
             raise _fail(SENSORS_FILE, path, f"must be named 'cam{camera_id}' (camera id {camera_id}): the "
                         f"device, stream and wire camera id are tied to the name.")
-        if section.get("fov_commandable") is True and camera_id not in COMMANDABLE_CAMERA_IDS:
-            raise _fail(SENSORS_FILE, f"{path}.fov_commandable",
-                        f"may be true only for cameras {list(COMMANDABLE_CAMERA_IDS)} (gimbal state "
-                        f"reports only their active FOV); camera {camera_id} must keep a fixed FOV.")
         used[camera_id] = name
         catalog[name] = CameraSpec(name, camera_id, section)
     return catalog

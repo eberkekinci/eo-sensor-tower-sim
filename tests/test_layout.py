@@ -143,9 +143,9 @@ class LayoutTest(unittest.TestCase):
         self.sensors["cameras"]["cam2"]["id"] = 4
         self.refused("must be one of [1, 2, 3]")
 
-    def test_only_cameras_one_and_two_may_change_fov(self):
-        self.sensors["cameras"]["cam3"]["fov_commandable"] = True
-        self.refused("may be true only for cameras [1, 2]")
+    def test_every_camera_may_change_fov(self):
+        cameras = build_layout(self.towers, self.sensors).cameras
+        self.assertTrue(all(spec.section["fov_commandable"] for spec in cameras.values()))
 
     def test_overrides_merge_over_the_type(self):
         self.tower["overrides"] = {"motors": {"pan_motor": {"max_velocity_rad_s": 3.0}},

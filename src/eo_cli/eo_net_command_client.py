@@ -101,8 +101,8 @@ def main() -> int:
     if arguments.action == "fov":
         client.command(wire.CommandKind.FOV, camera_id=arguments.camera,
                        fov_rad=math.radians(arguments.degrees))
-        print(f"FOV camera {arguments.camera} -> {arguments.degrees} deg. Camera 3 is fixed "
-              f"for a whole run and must be REFUSED if you selected it.")
+        print(f"FOV camera {arguments.camera} -> {arguments.degrees} deg. A value that is not one "
+              f"of the camera's presets, or a camera with a fixed FOV, must be REFUSED.")
 
     elif arguments.action == "inject-bad":
         # Each entry names what the receiving side must do with it. Framing
@@ -135,8 +135,8 @@ def main() -> int:
             for label, kind, fields in motion:
                 client.command(kind, **fields)
                 print(f"  wrong_profile refusal expected: EOT1 {label} (trackers never command motion)")
-            client.command(wire.CommandKind.FOV, camera_id=3, fov_rad=math.radians(8.0))
-            print("  safety refusal expected: Camera 3 FOV is fixed for the run")
+            client.command(wire.CommandKind.FOV, camera_id=3, fov_rad=math.radians(7.0))
+            print("  safety refusal expected: 7 deg is not one of camera 3's presets")
             client.command(wire.CommandKind.FOV, camera_id=9,
                            fov_rad=math.radians(60.0))
             print("  safety refusal expected: unknown camera id 9")

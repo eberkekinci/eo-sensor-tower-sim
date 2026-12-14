@@ -146,7 +146,7 @@ class ScriptedScenario:
 
     def _invalid_commands(self, now_s: float) -> list[Command]:
         """One malformed command per slot, cycling through every refusal class."""
-        fixed_id, fixed_fov = self._fixed_target()
+        fixed = self._fixed_target()
         zoom = self._zoom_target()
         reference = next(iter(self.config.cameras.values()))
         valid_fov = (reference.fov_presets_rad[0] if reference.fov_presets_rad
@@ -161,8 +161,9 @@ class ScriptedScenario:
             # Timestamped in the future: a sender clock error, never fresh.
             lambda: MovementCommand(now_s + 1.0, self.seq.take(), 0.9, 0.0),
             lambda: MovementCommand(now_s, -1, 0.9, 0.0),
-            # A fixed camera (or one this tower does not carry) never changes.
-            lambda: FovCommand(now_s, self.seq.take(), fixed_id, fixed_fov),
+            # A fixed camera (or one this tower does not carry) never changes. A tower
+            # that carries all three cameras, all zoomable, has no such camera.
+            *([lambda: FovCommand(now_s, self.seq.take(), *fixed)] if fixed else []),
             lambda: FovCommand(now_s, self.seq.take(), 9, valid_fov),
             # Inside the envelope but not a configured preset.
             lambda: FovCommand(now_s, self.seq.take(), zoom.camera_id, _not_a_preset_rad(zoom)),
@@ -175,14 +176,15 @@ class ScriptedScenario:
         self.injected_invalid += 1
         return [builder()]
 
-    def _fixed_target(self) -> tuple[int, float]:
-        """The lowest-id carried fixed camera, else the lowest catalog id not carried."""
+    def _fixed_target(self) -> tuple[int, float] | None:
+        """The lowest-id carried fixed camera, else the lowest catalog id not carried,
+        else None (the tower carries every camera and all of them zoom)."""
         for camera in self.config.cameras.values():
             if not camera.fov_commandable:
                 return camera.camera_id, camera.initial_fov_rad
         carried = {camera.camera_id for camera in self.config.cameras.values()}
-        missing = min(set(range(1, len(dt.CAMERA_NAMES) + 1)) - carried)
-        return missing, math.radians(8.0)
+        missing = set(range(1, len(dt.CAMERA_NAMES) + 1)) - carried
+        return (min(missing), math.radians(8.0)) if missing else None
 
     def _zoom_target(self) -> CameraConfig:
         """The lowest-id commandable camera, else the lowest-id carried camera."""

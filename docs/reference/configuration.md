@@ -67,7 +67,7 @@ Camera resolution is checked against Webots but never resized by YAML. Each
 carried camera's default FOV and Zoom min/max are written into the run's world
 from YAML (GEO), and set again at startup; discovery still checks that the
 actual envelope contains the configured one. A camera with `fov_commandable: false`
-(cam3 as shipped) stays fixed per run. A camera's `output` sets its colour end to
+stays fixed per run at its `fixed` FOV (every shipped camera zooms). A camera's `output` sets its colour end to
 end: the wire format (`rgb` streams colour, `grayscale_app_level` streams
 monochrome), the metadata pixel code and the client decoding. The network
 `source_format` keys are optional; if present they must agree with `output`.
@@ -576,7 +576,7 @@ having both is an error.
 | `cameras.cam1.fov_horizontal_deg.default` | number; `70` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam1.fov_horizontal_deg.min` | number; `50` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam1.fov_horizontal_deg.max` | number; `90` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
-| `cameras.cam1.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
+| `cameras.cam1.fov_commandable` | boolean; `true` | boolean; all three baseline true (gimbal state reports each active FOV); false needs `fixed` and no presets | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam1.mount.translation_m` | array; `[0.105,0.0,0.03]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam1.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam2.id` | number; `2` | integer 1–3, unique; the camera's wire ID wherever it is mounted; camera `cam<id>` must have id `<id>` | LAY | — |
@@ -589,7 +589,7 @@ having both is an error.
 | `cameras.cam2.fov_horizontal_deg.default` | number; `40` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam2.fov_horizontal_deg.min` | number; `25` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam2.fov_horizontal_deg.max` | number; `55` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
-| `cameras.cam2.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
+| `cameras.cam2.fov_commandable` | boolean; `true` | boolean; all three baseline true (gimbal state reports each active FOV); false needs `fixed` and no presets | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam2.mount.translation_m` | array; `[0.105,0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam2.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam3.id` | number; `3` | integer 1–3, unique; the camera's wire ID wherever it is mounted; camera `cam<id>` must have id `<id>` | LAY | — |
@@ -598,10 +598,11 @@ having both is an error.
 | `cameras.cam3.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
 | `cameras.cam3.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; the camera's colour end to end (wire format, metadata pixel code, client decoding) | O | the Webots camera always renders colour; grayscale_app_level converts on the worker |
 | `cameras.cam3.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
-| `cameras.cam3.fov_horizontal_deg.fixed` | number; `8` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam3.fov_horizontal_deg.presets` | array; `[6,8,10]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam3.fov_horizontal_deg.default` | number; `8` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam3.fov_horizontal_deg.min` | number; `5` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam3.fov_horizontal_deg.max` | number; `10` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
-| `cameras.cam3.fov_commandable` | boolean; `false` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
+| `cameras.cam3.fov_commandable` | boolean; `true` | boolean; all three baseline true (gimbal state reports each active FOV); false needs `fixed` and no presets | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam3.mount.translation_m` | array; `[0.105,-0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam3.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `imus.vehicle_imu.frame` | string; `"vehicle"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
@@ -798,7 +799,7 @@ on the world's node and are not generated from YAML.
 | imus.vehicle_imu.mount | EoVehicleImu translation / rotation, vehicle frame |
 | tower_types.<type>.damping.pan_damping / tilt_damping | panJointDampingNms / tiltJointDampingNms |
 | tower_types.<type>.motors.pan_motor / tilt_motor max_torque_nm, max_velocity_rad_s | pan/tiltMotorMaxTorqueNm, pan/tiltMotorMaxVelocityRadS |
-| cameras.camN.fov_horizontal_deg default (cam3: fixed) / min / max | camNDefaultFovRad / camNMinFovRad / camNMaxFovRad (radians), slot N = the camera's id |
+| cameras.camN.fov_horizontal_deg default (fixed for a fixed camera) / min / max | camNDefaultFovRad / camNMinFovRad / camNMaxFovRad (radians), slot N = the camera's id |
 | towers.<tower>.cameras | cam1Present / cam2Present / cam3Present and camNName |
 | towers.<tower>.port_block | devicePrefix ("" in block 0, else `<tower>/`) |
 | tower_types.<type>.sensors.lrf_range.mount | lrfMountTranslation / Rotation, local to SENSOR_HEAD |

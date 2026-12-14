@@ -78,9 +78,9 @@ class MotorRateAdapter:
 
 
 class CameraFovAdapter:
-    """Applies raw FOV selections to the commandable cameras (1 and 2).
+    """Applies raw FOV selections to the commandable cameras.
 
-    Camera 3 is fixed for the whole run (docs/reference/requirements.md §2) and every
+    A camera with `fov_commandable: false` is fixed for the whole run, and every
     selection naming it is rejected here, at the device boundary.
     """
 
@@ -169,7 +169,7 @@ class CameraFovAdapter:
         External commands are still preset-only and go through `apply`. This
         narrower primitive exists for a finite-rate zoom actuator to traverse
         the configured envelope without redefining the FovCommand contract.
-        Camera 3 remains ineligible. The actual device value is returned so
+        A fixed camera remains ineligible. The actual device value is returned so
         metadata can report it rather than the target endpoint.
         """
         camera_config = self._camera_config(camera_name)
