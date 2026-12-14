@@ -15,6 +15,9 @@ Per case (one fault per run, plus a no-fault baseline):
    settled true error; each fault must be the top tracker finding (the drop case: no tracker
    finding, and the measurement coverage near 1 - P).
 
+With several towers it runs on the tower that carries camera 1: that tower's OP1 port
+and its analysis (`tracking_analysis_<tower>/` for a tower after the first).
+
 Writes OUTPUT/matrix.json and OUTPUT/matrix.md after every case. Resumable: a case with a
 result.json is skipped, an interrupted one gets a new attempt directory (output directories
 are never reused).
@@ -165,9 +168,34 @@ def markdown(results: list[dict[str, Any]], total_s: float | None) -> str:
 
 
 # ------------------------------------------------------------------ running
-def busy() -> str | None:
+@dataclass(frozen=True)
+class Tower:
+    """The tower the matrix runs on: the one that carries camera 1."""
+    name: str = "tower_a"
+    first: bool = True
+    port_block: int = 0
+    shift: int = 0
+    operator_port: int = 5800
+
+    @property
+    def started_line(self) -> str:
+        """The launcher's log line that says this tower's OP1 is listening."""
+        return "[operator] OP1 manual on" if self.first else f"[operator] {self.name}: OP1 manual on"
+
+
+def camera1_tower(root: Path = ROOT) -> Tower:
+    from eo_acquisition.config_loader import camera_tower, load_layout
+    from eo_network.config import load_network_config
+    spec = camera_tower(root, ["cam1"], "validate_tracking_debugger.py (the oracle runs on cam1)")
+    operator = json.loads((root / "config/operator.json").read_text(encoding="utf-8"))["port"]
+    ports = load_network_config(root).tower_ports(spec.port_block, int(operator))
+    return Tower(spec.name, spec.name == load_layout(root).towers[0].name, spec.port_block,
+                 ports.operator_port - int(operator), ports.operator_port)
+
+
+def busy(tower: Tower = Tower()) -> str | None:
     from run_tracking_smoke import busy_ports
-    ports = busy_ports()
+    ports = busy_ports(tower.shift)
     webots = []
     if sys.platform != "win32":
         # Process names only: a full-command-line match (pgrep -f) also finds any shell whose
@@ -195,11 +223,11 @@ def wait_traci_free(timeout_s: float = 120.0) -> None:
 
 
 def run_case(case: Case, directory: Path, *, duration_s: float, cycle_s: float, seed: int,
-             reacquire: bool = True) -> Path:
+             reacquire: bool = True, tower: Tower = Tower()) -> Path:
     """One simulator run with the oracle; returns the run directory (analysed)."""
     from client_common import OperatorPeer
     wait_traci_free()
-    problem = busy()
+    problem = busy(tower)
     if problem:
         raise SystemExit(f"refusing to launch {case.name}: {problem}")
     run_dir = directory / "run"
@@ -213,7 +241,7 @@ def run_case(case: Case, directory: Path, *, duration_s: float, cycle_s: float, 
         deadline, started = time.monotonic() + START_TIMEOUT_S, False
         while time.monotonic() < deadline and sim.poll() is None and not started:
             log = run_dir / "webots.log"
-            started = log.exists() and "[operator] OP1 manual on" in log.read_text(encoding="utf-8", errors="replace")
+            started = log.exists() and tower.started_line in log.read_text(encoding="utf-8", errors="replace")
             time.sleep(0.3)
         if not started:
             raise SystemExit(f"SIMULATOR DID NOT START ({case.name}; see {directory / 'launcher.txt'})")
@@ -226,7 +254,7 @@ def run_case(case: Case, directory: Path, *, duration_s: float, cycle_s: float, 
         oracle = subprocess.Popen(command, cwd=ROOT, stdout=(directory / "oracle.txt").open("w", encoding="utf-8"),
                                   stderr=subprocess.STDOUT)
         host = json.loads((ROOT / "config/operator.json").read_text(encoding="utf-8"))["bind_host"]
-        peer = OperatorPeer((host, 5800))
+        peer = OperatorPeer((host, tower.operator_port))
         events: list[dict[str, Any]] = []
         next_cycle, centring_since, next_ping = cycle_s, None, 0.0
         while oracle.poll() is None and sim.poll() is None:
@@ -267,7 +295,8 @@ def run_case(case: Case, directory: Path, *, duration_s: float, cycle_s: float, 
             sim.wait(30)
         launcher.close()
     from eo_debug.analysis.pipeline import analyse
-    analyse(run_dir)        # as a user would: the analysis does not know the intended target
+    # As a user would: the analysis does not know the intended target.
+    analyse(run_dir, tower=None if tower.first else tower.name)
     return run_dir
 
 
@@ -288,11 +317,12 @@ def main() -> int:
         return 0
     if args.output is None:
         parser.error("--output is required")
-    from eo_acquisition.config_loader import ConfigError, require_cameras
+    from eo_acquisition.config_loader import ConfigError
     try:
-        require_cameras(ROOT, ['cam1'], 'validate_tracking_debugger.py (the oracle runs on cam1)', first_tower=True)
+        tower = camera1_tower()
     except ConfigError as error:
         raise SystemExit(str(error)) from None
+    print(f"running on {tower.name} (port block {tower.port_block})", flush=True)
     names = [n.strip() for n in args.cases.split(",")] if args.cases else [c.name for c in all_cases]
     unknown = sorted(set(names) - {c.name for c in all_cases})
     if unknown:
@@ -315,15 +345,17 @@ def main() -> int:
         print(f"{case.name}: {', '.join(case.faults) or 'no fault'} on {case.world} -> {directory}", flush=True)
         try:
             run_dir = run_case(case, directory, duration_s=args.duration, cycle_s=args.cycle, seed=args.seed,
-                               reacquire=case.reacquire and not args.no_reacquire)
-            document = json.loads((run_dir / "tracking_analysis" / "findings.json").read_text(encoding="utf-8"))
+                               reacquire=case.reacquire and not args.no_reacquire, tower=tower)
+            from eo_debug.analysis.pipeline import output_dir
+            analysis = output_dir(run_dir, None if tower.first else tower.name)
+            document = json.loads((analysis / "findings.json").read_text(encoding="utf-8"))
             result = score(case, document)
         except RunRefused as error:
             result = {"case": case.name, "faults": list(case.faults), "expected": case.expected,
                       "top_tracker_finding": None, "tracker_findings": [], "verdict": f"run refused: {error}",
                       "true_error_rms_px": None, "steady_offset_px": None, "measurement_coverage": None,
                       "skipped": [], "checks": {"analysed": False}, "passed": False}
-        result.update({"attempt": attempt, "world": case.world, "target": case.target, "reacquire": case.reacquire,
+        result.update({"attempt": attempt, "tower": tower.name, "world": case.world, "target": case.target, "reacquire": case.reacquire,
                        "run_dir": str(directory / "run"), "wall_s": round(time.monotonic() - t0, 1)})
         case_dir.mkdir(parents=True, exist_ok=True)
         (case_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

@@ -408,19 +408,28 @@ def load_layout(project_root: Path) -> VehicleLayout:
         raise ConfigError(str(error)) from error
 
 
-def require_cameras(project_root: Path, names: Iterable[str], user: str,
-                    first_tower: bool = False) -> None:
-    """Refuse clearly when `user` (a script or scenario) needs cameras no tower carries.
-    `first_tower`: the cameras must be on the first tower (tools that measure there)."""
+def require_cameras(project_root: Path, names: Iterable[str], user: str) -> None:
+    """Refuse clearly when `user` (a script or scenario) needs cameras no tower carries."""
     layout = load_layout(project_root)
-    carried = layout.towers[0].cameras if first_tower else layout.placed_cameras()
+    carried = layout.placed_cameras()
     missing = [name for name in names if name not in carried]
     if missing:
-        where = (f"the first tower ({layout.towers[0].name}) in {TOWERS_FILE} carries" if first_tower
-                 else f"the towers in {TOWERS_FILE} carry")
         raise ConfigError(
-            f"{user} needs {', '.join(missing)}, but {where} {', '.join(carried)}. Add the camera "
-            f"to {'that' if first_tower else 'a'} tower or use a script that fits this layout.")
+            f"{user} needs {', '.join(missing)}, but the towers in {TOWERS_FILE} carry "
+            f"{', '.join(carried)}. Add the camera to a tower or use a script that fits this layout.")
+
+
+def camera_tower(project_root: Path, names: Sequence[str], user: str) -> TowerSpec:
+    """The tower that carries every camera in `names` (tools that measure on one
+    tower's cameras use that tower); ConfigError when no single tower does."""
+    layout = load_layout(project_root)
+    for spec in layout.towers:
+        if all(name in spec.cameras for name in names):
+            return spec
+    carried = "; ".join(f"{spec.name} carries {', '.join(spec.cameras)}" for spec in layout.towers)
+    raise ConfigError(
+        f"{user} needs {', '.join(names)} on one tower, but in {TOWERS_FILE} {carried}. Put "
+        f"{'them' if len(names) > 1 else 'it'} on one tower or use a script that fits this layout.")
 
 
 def select_tower(layout: VehicleLayout, tower: str | None) -> TowerSpec:

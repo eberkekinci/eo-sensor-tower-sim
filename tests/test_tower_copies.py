@@ -663,13 +663,97 @@ class ToolTests(unittest.TestCase):
         self.assertGreater(copied["pan_deg"], single["pan_deg"])
         self.assertAlmostEqual(copied["elevation_deg"], single["elevation_deg"], delta=0.1)
 
-    def test_first_tower_tools_refuse_a_camera_on_another_tower(self):
-        from eo_acquisition.config_loader import ConfigError, require_cameras
+    def test_a_tool_uses_the_tower_that_carries_its_cameras(self):
+        from eo_acquisition.config_loader import ConfigError, camera_tower, require_cameras
         root = dual_root(self)
         require_cameras(root, ["cam1", "cam3"], "a script")
-        require_cameras(root, ["cam1"], "a script", first_tower=True)
-        with self.assertRaisesRegex(ConfigError, "the first tower \\(tower_a\\).*carries cam1, cam2"):
-            require_cameras(root, ["cam1", "cam3"], "check_truth_alignment.py", first_tower=True)
+        self.assertEqual(camera_tower(root, ["cam1"], "a script").name, "tower_a")
+        self.assertEqual(camera_tower(root, ["cam3"], "a script").name, "tower_b")
+        with self.assertRaisesRegex(ConfigError, "cam1, cam3 on one tower.*tower_a carries cam1, cam2; "
+                                                 "tower_b carries cam3"):
+            camera_tower(root, ["cam1", "cam3"], "check_truth_alignment.py")
+
+
+def cameras_on_tower_b(test: unittest.TestCase) -> Path:
+    """The dual layout with cam1 and cam3 on tower_b (port block 1) and cam2 on tower_a."""
+    root = dual_root(test)
+    path = root / "config/towers.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["towers"]["tower_a"]["cameras"] = ["cam2"]
+    document["towers"]["tower_b"]["cameras"] = ["cam1", "cam3"]
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    return root
+
+
+class ValidationToolTests(unittest.TestCase):
+    """The validation tools measure on the tower that carries their cameras."""
+
+    def test_the_control_probe_uses_its_towers_ports(self):
+        from tools.validation import probe_moving_cars_control as probe
+        first, copied = probe.endpoints(0), probe.endpoints(1)
+        self.assertEqual((first["operator"][1], first["tracker"][1], first["gimbal_state"][1]), (5800, 5820, 5714))
+        self.assertEqual((copied["operator"][1], copied["tracker"][1], copied["gimbal_state"][1]),
+                         (6800, 6820, 6714))
+        self.assertEqual(copied["cam1_metadata"], first["cam1_metadata"])      # cameras keep their ports
+
+    def test_the_debugger_matrix_runs_on_camera_1s_tower(self):
+        from tools.validation import validate_tracking_debugger as matrix
+        self.assertEqual(matrix.camera1_tower(), matrix.Tower())
+        tower = matrix.camera1_tower(cameras_on_tower_b(self))
+        self.assertEqual((tower.name, tower.first, tower.shift, tower.operator_port), ("tower_b", False, 1000, 6800))
+        self.assertEqual(tower.started_line, "[operator] tower_b: OP1 manual on")
+
+    def test_the_truth_alignment_check_measures_on_cameras_1_and_3s_tower(self):
+        from tools.validation import check_truth_alignment as align
+        root = cameras_on_tower_b(self)
+        tower = align.Tower.from_layout(root)
+        self.assertEqual((tower.name, tower.first, tower.frame_prefix, tower.owned_ports),
+                         ("tower_b", False, "tower_b/", (6800, 6820)))
+        self.assertEqual(tower.truth_head, "tower_b_sensor_head")
+        self.assertEqual(tower.steps, "operator/tower_b/tracking_debug/steps.csv")
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory)
+        (directory / "tower.json").write_text(tower.to_json(), encoding="utf-8")
+        self.assertEqual(vars(align.Tower.from_json(directory / "tower.json")), vars(tower))
+        self.assertEqual(vars(align.Tower.from_json(directory / "missing.json")), vars(align.Tower()))
+        # The first tower keeps its aim (from 0.9 m above the vehicle origin); tower_b aims from its
+        # own camera 3, 0.28 m right of the centre line, so it pans one degree further left.
+        aim = lambda plan: [sum(1 for t, a, _ in plan if a == axis and t < 30) for axis in ("pan", "tilt")]
+        self.assertEqual(aim(align.nudge_plan()), [19, 16])
+        self.assertEqual(aim(align.nudge_plan(tower.frame_prefix, root)), [20, 16])
+        np.testing.assert_allclose(align.camera_mount(3, "tower_b/", root), align.camera_mount(3, "", ROOT))
+        np.testing.assert_allclose(align.base_rotation("tower_b/", root), np.eye(3), atol=1e-12)
+
+    def test_head_angles_are_taken_from_the_towers_base(self):
+        from tools.validation import check_truth_alignment as align
+        yaw = 0.3
+        base = np.array([[math.cos(yaw), -math.sin(yaw), 0], [math.sin(yaw), math.cos(yaw), 0], [0, 0, 1]])
+        pan = 0.2
+        head = base @ np.array([[math.cos(pan), -math.sin(pan), 0], [math.sin(pan), math.cos(pan), 0], [0, 0, 1]])
+        matrices = {"vehicle": np.eye(3), "h": head}
+        got = align.head_angles({}, lambda row, label: matrices[label], "h", base)
+        self.assertAlmostEqual(got[0], pan)
+        self.assertAlmostEqual(got[1], 0.0)
+
+    def test_trace_comparison_covers_every_tower(self):
+        from tools.validation import score_run_baseline as score
+        runs = []
+        for name, value in (("a", "0.1"), ("b", "0.2")):
+            run = Path(tempfile.mkdtemp())
+            self.addCleanup(shutil.rmtree, run)
+            for relative in ("operator/tracking_debug", "operator/tower_b/tracking_debug"):
+                (run / relative).mkdir(parents=True)
+                rows = ["pan_rad,tilt_rad", "0.0,0.0",
+                        f"{value if 'tower_b' in relative else '0.0'},0.0"]
+                (run / relative / "steps.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+            (run / "ground_truth.csv").write_text("sim_time_s,x\n0,1\n", encoding="utf-8")
+            runs.append(run)
+        traces = score.compare_traces(*runs)
+        self.assertEqual(traces["steps"]["differing_rows"], 0)
+        self.assertEqual(traces["steps_tower_b"]["differing_rows"], 1)
+        self.assertAlmostEqual(traces["steps_tower_b"]["max_abs_difference"], 0.1)
+        shutil.rmtree(runs[1] / "operator/tower_b")
+        self.assertEqual(score.compare_traces(*runs)["steps_tower_b"], "missing")
 
 
 class StackedTests(unittest.TestCase):

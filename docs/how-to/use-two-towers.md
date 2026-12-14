@@ -217,14 +217,16 @@ tower that carries the measured camera.
   camera 3. With `--truth-stream`, each tower gets its own truth copy (tower_b:
   port 6716).
 - `scripts/eo_net_monitor.py` listens to every tower's streams.
-- `tools/validation/run_tracking_smoke.py` uses the tower that carries camera 3.
+- The validation tools measure on the tower that carries the cameras they need,
+  on that tower's ports: `run_tracking_smoke.py` (camera 3),
+  `validate_tracking_debugger.py` and `probe_moving_cars_control.py` (camera 1),
+  and `check_truth_alignment.py` (cameras 1 and 3, which must be on one tower;
+  it checks that tower's truth columns and recording).
+- `tools/validation/score_run_baseline.py --traces RUN_A RUN_B` compares every
+  tower's recording (`steps`, `steps_tower_b`, ...).
 
 ## Limits
 
-- `check_truth_alignment.py`, `probe_moving_cars_control.py` and
-  `validate_tracking_debugger.py` measure on the first tower and refuse a layout
-  whose first tower lacks the cameras they need.
-- `score_run_baseline.py --traces` compares the first tower's recording.
 - Three cameras in total across all towers: the render budget (8 ms step,
   25 fps) is measured for three cameras
   ([change which cameras a tower carries](change-tower-cameras.md)). Camera IDs
@@ -233,7 +235,10 @@ tower that carries the measured camera.
 - A riding tower: nothing in the simulator undoes the lower tower's motion; the
   lower tilt motor carries the upper tower's moving parts; and for the upper
   tracker the lower motion is a disturbance. With the lower tower panning 0–12°
-  in nudges, the oracle on cam3 followed with 12.5 px RMS error (about 0.16°).
+  in 1° nudges five times a second, the oracle on cam3 settled to about 2 px RMS
+  error (1.2 px with the lower tower still); the rest is the nudge rhythm, which
+  the upper tower removes about three quarters of and the debugger reports as
+  forced by the base.
 - Brackets and spacers are visuals with no physics, and the placement check
   does not model the vehicle body.
 

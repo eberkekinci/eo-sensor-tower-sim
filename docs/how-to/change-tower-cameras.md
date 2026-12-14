@@ -92,8 +92,9 @@ The monitor listens only to the carried cameras' metadata. Then run the
 selected camera. A recording made with `--debug-tracking` analyses as usual
 ([debug tracking](debug-tracking.md)).
 
-Some validation tools need particular cameras, and refuse clearly when the
-tower doesn't carry them:
+Some validation tools need particular cameras. Each tool measures on the tower
+that carries them, and refuses clearly when no tower does (cameras 1 and 3 must
+share a tower for `check_truth_alignment.py`):
 
 | Tool | Needs |
 |---|---|

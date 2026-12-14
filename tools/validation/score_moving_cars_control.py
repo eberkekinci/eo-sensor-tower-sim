@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Score a live moving_cars measurement-control probe against operator and network logs."""
+"""Score a live moving_cars measurement-control probe against operator and network logs.
+
+The probe records the tower it probed; a copied tower's operator summary is
+operator/<tower>/operator_summary.json. The network counts are vehicle-wide sums,
+which only the probe feeds."""
 from __future__ import annotations
 
 import argparse
@@ -25,7 +29,9 @@ from eo_runtime.host import is_webots_command
 def score(run_dir: Path, probe_dir: Path) -> dict:
     identity = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     probe = json.loads((probe_dir / "control_probe.json").read_text(encoding="utf-8"))
-    operator = json.loads((run_dir / "operator/operator_summary.json").read_text(encoding="utf-8"))
+    copied = run_dir / "operator" / str(probe.get("tower", "")) / "operator_summary.json"
+    summary = copied if probe.get("tower") and copied.is_file() else run_dir / "operator/operator_summary.json"
+    operator = json.loads(summary.read_text(encoding="utf-8"))
     network = (run_dir / "operator/network_summary.txt").read_text(encoding="utf-8")
     policy = load_build_policy(ROOT)
 

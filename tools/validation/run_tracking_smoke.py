@@ -60,8 +60,8 @@ STATION_SECONDS = 50.0
 def camera_tower(root: Path = ROOT) -> tuple:
     """(tower spec, port shift) of the tower that carries camera 3."""
     import yaml
-    from eo_acquisition.config_loader import load_layout
-    tower = next(t for t in load_layout(root).towers if CAMERA in t.cameras)
+    from eo_acquisition.config_loader import camera_tower as carrying
+    tower = carrying(root, [CAMERA], "run_tracking_smoke.py (it tracks on cam3)")
     network = yaml.safe_load((root / "config/network.yaml").read_text(encoding="utf-8"))["network"]
     return tower, tower.port_block * int(network.get("port_block_step", 1000))
 

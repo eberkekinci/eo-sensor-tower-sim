@@ -31,8 +31,9 @@ SHA-256 to identify the exact snapshot you ran.
   oracle works on the tower that carries its camera, with a scene-truth copy per
   tower (port + block × 1000); the stream monitor listens to every tower; a
   copied tower's rejected tracker datagrams log as `tower_b/command_channel`.
-  `check_truth_alignment.py`, `probe_moving_cars_control.py` and
-  `validate_tracking_debugger.py` still measure on the first tower. A tower can
+  The validation tools measure on the tower that carries the cameras they need
+  (`check_truth_alignment.py` also checks that tower's truth columns), and
+  `score_run_baseline.py --traces` compares every tower's recording. A tower can
   ride on an earlier tower's sensor head (`mount.parent: tower_a/sensor_head`):
   the lower pan and tilt carry it, its own joints move only when commanded, the
   launcher nests it in the lower head (`EoSensorTower.headSlot`) and the
