@@ -61,6 +61,8 @@ def _explanations(ctx: Context) -> dict[str, str]:
     fov = next((f for f in ctx.findings if f.id == "tracker.fov_scale"), None)
     prediction = ctx.shared.get("loop_prediction")
     observed = ctx.shared.get("oscillation")
+    if observed is not None and observed.get("forced_by_base"):
+        observed = None
     if fov is not None:
         e = fov.evidence
         sentence = (f"the tracker used about {e['fov_used_deg']:.0f} deg FOV while camera "

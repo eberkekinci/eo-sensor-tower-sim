@@ -8,6 +8,10 @@ pixels of that camera. Per continuous tracking segment:
   the successive peak ratio of the band-passed error (sustained when the ratio
   is at least `sustained_decay_ratio`), confirmed and given an interval by
   separate windows of three cycles of `oscillation_min_hz` (10 s at 0.3 Hz);
+  an oscillation the tower's base also turns at (gyro minus the tower's own
+  joint rates, at boresight: the vehicle or a carrying tower), by at least the
+  error's own amplitude, is reported as forced by the base, not as a loop
+  oscillation;
 - steady offset: median error after settling, block-bootstrap interval;
 - settling: from acquisition until the error's envelope stays within the band
   (`settle_band_px`, or wider when the target's motion keeps the error moving) of
@@ -20,6 +24,7 @@ import math
 import numpy as np
 
 from ..estimators import block_bootstrap, contiguous, dominant_oscillation
+from ..truth import apparent_rate, rays_from_angles
 from . import Context, r, step_truth, time_window
 
 WINDOW_S = 4.0
@@ -189,16 +194,26 @@ def _oscillation(ctx: Context, px, segments, truth) -> None:
         ci = (osc.amplitude - ctx.z*se, osc.amplitude + ctx.z*se)
     sustained = osc.decay_ratio >= cfg["sustained_decay_ratio"]
     focal = float(np.nanmedian(truth["focal"][s]))
+    base = _base_motion(ctx, axis, s, osc.frequency_hz, window_s)
+    # Forced: the base turns at the error's frequency by at least the error's own
+    # amplitude, so the tower is rejecting a disturbance, not ringing by itself.
+    forced = base is not None and base["angle_rad"] >= osc.amplitude/focal
     shared = {"axis": axis, "frequency_hz": osc.frequency_hz, "amplitude_px": osc.amplitude,
               "amplitude_rad": osc.amplitude/focal, "sustained": sustained,
-              "decay_ratio": osc.decay_ratio, "band_fraction": osc.band_fraction}
+              "decay_ratio": osc.decay_ratio, "band_fraction": osc.band_fraction, "forced_by_base": forced}
     ctx.metrics.setdefault("outcome", {})["oscillation"] = {k: r(v) if not isinstance(v, (bool, str)) else v
                                                             for k, v in shared.items()}
     evidence = {"axis": axis, "frequency_hz": r(osc.frequency_hz), "amplitude_px": r(osc.amplitude),
                 "amplitude_ci_px": r(ci) if ci else None, "decay_ratio": r(osc.decay_ratio),
                 "log_decrement": r(osc.log_decrement), "band_fraction": r(osc.band_fraction),
-                "peaks": osc.peaks, "windows": len(amplitudes),
+                "peaks": osc.peaks, "windows": len(amplitudes), "forced_by_base": forced,
                 "time_window_s": time_window(ctx.run.steps["sim_time_s"][[s.start, s.stop - 1]])}
+    if base is not None:
+        rejected = 1 - (osc.amplitude/focal)/base["angle_rad"] if forced else None
+        evidence["base_motion"] = {"frequency_hz": r(base["frequency_hz"]),
+                                   "angle_amplitude_deg": r(math.degrees(base["angle_rad"])),
+                                   "rejected_share": r(rejected)}
+        ctx.metrics["outcome"]["oscillation"]["base_motion"] = evidence["base_motion"]
     ctx.chart("true_error_spectrum", oscillation_segment=s, oscillation_axis=axis)
     if not sustained:
         ctx.metrics["outcome"]["oscillation"]["note"] = "decaying (not sustained)"
@@ -209,7 +224,35 @@ def _oscillation(ctx: Context, px, segments, truth) -> None:
     graded = ctx.grade(osc.amplitude, ci, cfg["oscillation_amplitude_px"], len(amplitudes)*window)
     if graded is not None:
         ctx.shared["oscillation"] = {**shared, "graded": graded}
-    ctx.add("outcome.oscillation", graded,
-            f"The true error oscillates at {osc.frequency_hz:.2f} Hz with {osc.amplitude:.1f} px amplitude "
-            f"on {axis} (sustained: peak ratio {osc.decay_ratio:.2f}).",
-            evidence, ["true_error_spectrum", "true_error_timeseries"])
+    claim = (f"The true error oscillates at {osc.frequency_hz:.2f} Hz with {osc.amplitude:.1f} px amplitude "
+             f"on {axis} (sustained: peak ratio {osc.decay_ratio:.2f}).")
+    if forced:
+        claim += (f" The tower's base turns at {base['frequency_hz']:.2f} Hz by "
+                  f"{math.degrees(base['angle_rad']):.2f} deg (vehicle or carrying tower) and the tower removes "
+                  f"{rejected:.0%} of it: a disturbance it follows, not a loop oscillation.")
+    ctx.add("outcome.oscillation", graded, claim, evidence, ["true_error_spectrum", "true_error_timeseries"])
+
+
+def _base_motion(ctx: Context, axis: str, s: slice, frequency_hz: float,
+                 window_s: float) -> dict[str, float] | None:
+    """The base's rotation the tower sees on `axis` near `frequency_hz` (within
+    10%): the gyro minus the tower's own joint rates as a bearing rate at
+    boresight, its frequency and angle amplitude (rad). None without a peak there."""
+    steps = ctx.run.steps
+    names = [f"gyro_{a}_rad_s" for a in "xyz"]
+    if any(name not in steps for name in names):
+        return None
+    tilt, pan_rate, tilt_rate = (steps[n][s] for n in ("tilt_rad", "joint_pan_rate_rad_s", "joint_tilt_rate_rad_s"))
+    omega = (np.stack([steps[n][s] for n in names], axis=1)
+             - np.stack([-np.sin(tilt)*pan_rate, tilt_rate, np.cos(tilt)*pan_rate], axis=1))
+    finite = np.isfinite(omega).all(axis=1)
+    if np.count_nonzero(finite) < 0.9*finite.size:
+        return None
+    zeros = np.zeros(finite.size)
+    ux, uy = apparent_rate(rays_from_angles(zeros, zeros), np.where(finite[:, None], omega, 0.0))
+    rate = ux if axis == "x" else uy
+    found = dominant_oscillation(rate - np.median(rate), 1/ctx.run.step_s, segment_s=window_s,
+                                 min_hz=0.9*frequency_hz, max_hz=1.1*frequency_hz)
+    if found is None:
+        return None
+    return {"frequency_hz": found.frequency_hz, "angle_rad": found.amplitude/(2*math.pi*found.frequency_hz)}

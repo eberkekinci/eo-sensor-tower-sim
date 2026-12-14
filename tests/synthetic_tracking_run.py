@@ -104,6 +104,8 @@ class Faults:
     encoder_offset_rad: float = 0.0
     # target motion
     target_speed: float = 1.0
+    # vehicle: (amplitude rad, Hz) of a yaw sway of the base under the tower
+    base_sway: tuple[float, float] | None = None
     # recording
     incomplete: bool = False
 
@@ -212,7 +214,18 @@ def build_run(directory: Path, faults: Faults | None = None) -> Path:
     rel = p0 - hp
     pan = math.atan2(rel[1], rel[0]) + math.radians(f.initial_offset_deg[0])
     tilt = -math.atan2(rel[2], math.hypot(rel[0], rel[1])) + math.radians(f.initial_offset_deg[1])
-    head_rows = [head.pose(pan, tilt)]
+    def vehicle_rotation(time):
+        if not f.base_sway:
+            return np.eye(3)
+        a = f.base_sway[0]*math.sin(2*math.pi*f.base_sway[1]*time)
+        return np.array([[math.cos(a), -math.sin(a), 0.0], [math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]])
+
+    def head_pose(time):
+        p_, r_ = head.pose(pan, tilt)
+        v_ = vehicle_rotation(time)
+        return v_ @ p_, v_ @ r_
+
+    head_rows = [head_pose(0.0)]
     target_rows = {t: [target_position(t, 0.0, f.target_speed)] for t in TARGETS}
 
     def member_state(t_name, time):
@@ -225,7 +238,8 @@ def build_run(directory: Path, faults: Faults | None = None) -> Path:
 
     def truth_row(r, time):
         hp_, hr_ = head_rows[r]
-        truth_log.append(truth_values(time, [([0.0, 0.0, 0.0], identity), (list(hp_), hr_.ravel().tolist())],
+        truth_log.append(truth_values(time, [([0.0, 0.0, 0.0], vehicle_rotation(time).ravel().tolist()),
+                                             (list(hp_), hr_.ravel().tolist())],
                                       [member_state(t, time) for t in TARGETS], [], []))
     truth_row(0, 0.0)
 
@@ -261,7 +275,7 @@ def build_run(directory: Path, faults: Faults | None = None) -> Path:
         measured = [max(-m, min(m, a*y + (1 - a)*f.motor_gain*c)) for y, c, m in zip(measured, source, motors)]
         pan += measured[0]*STEP
         tilt += measured[1]*STEP
-        head_rows.append(head.pose(pan, tilt))
+        head_rows.append(head_pose(now))
         for t in TARGETS:
             target_rows[t].append(target_position(t, now, f.target_speed))
         truth_row(r, now)

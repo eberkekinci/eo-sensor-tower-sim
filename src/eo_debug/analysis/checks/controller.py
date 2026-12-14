@@ -6,7 +6,8 @@ Works for every controller from steps.csv alone:
   joint rates through the joint Jacobian at the held measurement's ray), against
   the error it was given (the held measurement's bearing minus the aim offset).
   A controller must push against its error: a significantly positive slope is a
-  sign error in the controller, independent of any tracker fault;
+  sign error in the controller, independent of any tracker fault. Inside the
+  controller's deadband (diagnostic or loop model) the error it acts on is zero;
 - errors: operator_summary.json controller_errors and controller_output_refused;
 - call time: 99th percentile of controller_call_ns against the step;
 - resets per minute of steady tracking (authority changes and acquisitions not counted).
@@ -93,6 +94,21 @@ def _rotation_since_capture(ctx: Context, held, use) -> tuple[np.ndarray, np.nda
     return sx, sy
 
 
+def _inside_deadband(ctx: Context, axis: str, error: np.ndarray, focal: np.ndarray) -> np.ndarray:
+    """Steps on which the controller was inside its deadband on `axis`: the
+    `deadband_<pan|tilt>` diagnostic when recorded, else the loop model's
+    `deadband_px` against the error (rad, compensated as the PID does); none if
+    the controller reports no deadband."""
+    flag = _diagnostic(ctx, f"deadband_{'pan' if axis == 'x' else 'tilt'}")
+    if flag is not None:
+        return np.nan_to_num(flag) > 0.5
+    band_px = (ctx.run.loop_model.model or {}).get("deadband_px")
+    if not band_px:
+        return np.zeros(ctx.run.steps.rows, bool)
+    with np.errstate(invalid="ignore"):
+        return np.abs(error) < np.arctan(band_px/focal)
+
+
 def direction(ctx: Context, called: np.ndarray) -> None:
     held = held_measurements(ctx)
     truth = step_truth(ctx)
@@ -135,9 +151,15 @@ def direction(ctx: Context, called: np.ndarray) -> None:
     for axis, u, e, ff, v, since in (("x", ux, held["ax"] - desired[0], held["ffx"], vx, sx),
                                      ("y", uy, held["ay"] - desired[1], held["ffy"], vy, sy)):
         p = e + since                         # the error now, but for the target's motion
+        # Inside a deadband the controller ignores the error by design: the error
+        # it acts on is zero there, so the fit uses that (mixed in unchanged, the
+        # ignored errors can tip the robust fit either way).
+        outside = ~_inside_deadband(ctx, axis, p + ff*age, focal)
         diff = lambda x: np.concatenate([[np.nan], np.diff(x)])
-        du, dp, dff, dffage, dv = diff(u), diff(p), diff(ff), diff(ff*age), diff(v)
-        keep = arrival & np.isfinite(du) & np.isfinite(dp)
+        du, dp, dff, dffage, dv = diff(u), diff(p*outside), diff(ff), diff(ff*age*outside), diff(v)
+        # Only arrivals that changed the error it acts on say anything about the
+        # sign; inside the deadband on both steps they would only outvote those.
+        keep = arrival & np.isfinite(du) & np.isfinite(dp) & (dp != 0)
         n = int(np.count_nonzero(keep))
         if n < ctx.min_samples or np.std(dp[keep]) == 0:
             continue
@@ -424,7 +446,7 @@ def deadband(ctx: Context) -> None:
     if best is None:
         return
     axis, amplitude, ratio, share, ci, n = best
-    periodic = oscillation is not None and oscillation["axis"] == axis
+    periodic = oscillation is not None and oscillation["axis"] == axis and not oscillation.get("forced_by_base")
     ctx.add("controller.deadband_limit_cycle", ctx.grade(amplitude, ci, levels, n),
             f"Once settled, the true {axis} error wanders +/-{amplitude:.1f} px, {ratio:.1f}x the controller's "
             f"{band_px:g} px deadband, inside which it does not correct (in the deadband on {share:.0%} of "

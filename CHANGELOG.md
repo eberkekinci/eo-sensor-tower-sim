@@ -40,6 +40,15 @@ SHA-256 to identify the exact snapshot you ran.
   can also stand fixed on an earlier tower's base (`tower_a/tower_base`), with a
   launcher-drawn bracket. The default single-tower layout is unchanged.
 
+- The tracking debugger's controller direction check fits against the error
+  the controller acts on: zero inside its deadband. Previously, arrivals
+  inside the deadband (most of them on a well-tracked axis) could tip the fit
+  to a false `controller.wrong_direction`. The reported response is now the
+  controller's gain (about −8/s for the default PID). An oscillation the
+  tower's base drives (the vehicle, or a carrying tower's nudges under a
+  riding one) is reported as forced by the base, with the share the tower
+  removed, instead of as a loop oscillation.
+
 - **Configurable towers, milestone 1:** the tower is now a configurable type in
   `config/towers.yaml`, and the vehicle layout lists the towers it carries (one in
   this release). A tower carries one to three of the catalog cameras (`cam1`,
