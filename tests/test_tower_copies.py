@@ -445,6 +445,74 @@ class PlacementTests(unittest.TestCase):
         self.assertFalse(box.meets_in_z(replace(other, z_min=1.0, z_max=2.0)))
 
 
+class VehiclePlacementTests(unittest.TestCase):
+    """The towers against the Pioneer 3-AT (placement.VEHICLE_PARTS), also for one tower."""
+
+    def single(self, translation: list[float], rotation: list[float] | None = None) -> Path:
+        root = dual_root(self, ROOT / "config/towers.yaml")
+        path = root / "config/towers.yaml"
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        document["towers"]["tower_a"]["mount"]["translation_m"] = translation
+        if rotation is not None:
+            document["towers"]["tower_a"]["mount"]["rotation_axis_angle"] = rotation
+        path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        return root
+
+    def test_the_shipped_base_stands_in_the_deck_as_a_mount(self):
+        layout = load_layout(ROOT)
+        base = placement.tower_parts(layout, layout.towers[0], geometry.load_tower_geometry(ROOT).frames)[0]
+        deck = next(part for part in placement.VEHICLE_PARTS if part.part == "front deck")
+        self.assertTrue(base.meets_in_z(deck) and base.gap(deck) < 0)      # 15 mm into the deck
+        self.assertEqual(placement.placement_problems(ROOT), [])
+        # 1 cm lower, the base's top (0.29 m) no longer covers the antennas (0.292 m).
+        problems = placement.placement_problems(self.single([0.0, 0.0, 0.27]))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("tower 'tower_a' is sunk into the vehicle: its base's top (z = 0.290 m) is not above "
+                      "the vehicle's left antenna", problems[0])
+
+    def test_a_tower_sunk_into_the_vehicle_is_refused(self):
+        problems = placement.placement_problems(self.single([0.0, 0.0, 0.20]))
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("its base's top (z = 0.220 m) is not above the vehicle's body (top z = 0.273 m)", problems[0])
+        self.assertIn("tower 'tower_a' can hit the vehicle: its mast and the vehicle's body", problems[1])
+        with self.assertRaisesRegex(ValueError, "sunk into the vehicle"):
+            placement.check_placement(self.single([0.0, 0.0, 0.20]))
+
+    def test_a_head_that_can_swing_into_the_vehicle_is_refused(self):
+        # Beside the vehicle on the ground: the tilt sweep (0.235 m) reaches over the front deck.
+        problems = placement.placement_problems(self.single([0.0, 0.40, 0.0]))
+        self.assertEqual(problems, [
+            "tower 'tower_a' can hit the vehicle: its tilt assembly and the vehicle's front deck overlap by "
+            "0.020 m (pan and tilt over their full range). Move it (config/towers.yaml towers.tower_a.mount."
+            "translation_m) up or onto the deck."])
+        self.assertEqual(placement.placement_problems(self.single([0.0, 0.50, 0.0])), [])   # clears the wheels too
+
+    def test_a_camera_that_sees_the_vehicle_at_home_is_refused(self):
+        # On the ground behind the vehicle, looking forward across it: the wide cameras see it
+        # (cam1 90 deg, cam2 55 deg), the narrow one (cam3, 10 deg) does not.
+        problems = placement.placement_problems(self.single([-0.55, 0.0, 0.02]))
+        self.assertEqual([p.split(" at home")[0] for p in problems],
+                         ["cam1 on tower 'tower_a' sees the vehicle's rear deck",
+                          "cam2 on tower 'tower_a' sees the vehicle's body"])
+
+    def test_a_lone_tilted_tower_is_checked_for_its_home_views_only(self):
+        root = self.single([0.0, 0.0, 0.28], [1.0, 0.0, 0.0, 0.2])
+        self.assertEqual(placement.placement_problems(root), [])
+        layout = load_layout(root)
+        with self.assertRaisesRegex(ValueError, "needs a vertical pan axis"):
+            placement.tower_parts(layout, layout.towers[0], geometry.load_tower_geometry(root).frames)
+
+    def test_the_view_cone_is_exact_near_the_camera(self):
+        # A deck edge 0.06 m ahead and 0.39 m below is 81 deg off the axis: outside a 45 deg cone,
+        # though inside the cone's 0.39 m spread where the axis passes over it.
+        deck = placement.Part("deck", -0.13, 0.0, -0.002, 0.0, radius=0.19)
+        ahead = placement.Part("mast", 1.0, 0.0, 0.3, 0.5, half_x=0.02, half_y=0.02)
+        origin, forward = (0.0, 0.0, 0.39), (1.0, 0.0, 0.0)
+        self.assertIsNone(placement._cone_hits(origin, forward, math.radians(45), [deck]))
+        self.assertIs(placement._cone_hits(origin, forward, math.radians(45), [deck, ahead]), ahead)
+        self.assertIs(placement._cone_hits(origin, (0.0, 0.0, -1.0), math.radians(10), [deck, ahead]), deck)
+
+
 class ClientTests(unittest.TestCase):
     TRACKER = ROOT / "example_apps/tracker/config/tracker.yaml"
 
@@ -779,7 +847,15 @@ class StackedTests(unittest.TestCase):
         root = self.stacked()
         self.assertEqual(geometry.tower_proto_fields(root)["tower_b"]["translation"], "0 0 0.98")
         text = launch_world(self, root)
-        self.assertEqual(text.count("DEF EO_TOWER_BRACKET_TOWER_B Pose"), 1)
+        self.assertEqual(text.count("DEF EO_TOWER_BRACKET_TOWER_B Solid"), 1)
+        bracket = text[text.index("DEF EO_TOWER_BRACKET_TOWER_B"):]
+        bracket = bracket[:bracket.index("physics Physics { density 2700 }") + 1]
+        # A Solid with a collision box per bar (post, arm), aluminium density, no joint.
+        self.assertIn('name "tower_b bracket"', bracket)
+        self.assertEqual(bracket.count("Box { size 0.04 0.04 0.66 }"), 2)
+        self.assertEqual(bracket.count("Box { size 0.315 0.04 0.04 }"), 2)
+        self.assertLess(bracket.index("children ["), bracket.index("boundingObject Group"))
+        self.assertNotIn("Joint", bracket)
         self.assertNotIn("EO_TOWER_BRACKET_TOWER_A", text)
         self.assertNotIn("EO_TOWER_BRACKET", launch_world(self, dual_root(self)))
 
@@ -845,7 +921,11 @@ class RidingTests(unittest.TestCase):
         first = text.index("DEF EO_SENSOR_TOWER EoSensorTower")
         slot = text.index("headSlot [", first)
         rider = text.index("DEF EO_SENSOR_TOWER_TOWER_B EoSensorTower", slot)
-        spacer = text.index("DEF EO_TOWER_SPACER_TOWER_B Pose { translation -0.06 0 0.065", rider)
+        spacer = text.index("DEF EO_TOWER_SPACER_TOWER_B Solid", rider)
+        body = text[spacer:text.index("physics Physics { density 2700 }", spacer)]
+        self.assertIn('name "tower_b spacer"', body)
+        self.assertEqual(body.count("Pose { translation -0.06 0 0.065 rotation 0 0 1 0 children [ "), 2)
+        self.assertIn("boundingObject Group", body)
         start, end = geometry._world_towers(text, Path("w.wbt"))["tower_a"]
         self.assertTrue(start < slot < rider < spacer < end)
         self.assertEqual(text.count("EoSensorTower {"), 2)

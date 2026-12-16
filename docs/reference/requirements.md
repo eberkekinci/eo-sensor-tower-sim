@@ -115,10 +115,13 @@ never move it) or on its sensor head (riding the lower pan and tilt; the upper
 joints move only on command and nothing undoes the lower motion); the first uses port
 block 0, and a tower in block k prefixes its device and frame names with
 `<tower>/` and shifts its own ports by k × 1000. Only the first tower's operator
-drives the wheels. Preflight refuses towers whose swept volumes can meet and
-cameras that look across another tower at home, and a riding tower that can
-hit its parent over the parent's tilt range; a tower on another's base gets a
-launcher-drawn bracket, a visual with no physics, that the check includes.
+drives the wheels. Preflight refuses towers whose swept volumes can meet each
+other or the vehicle (a base may stand in the deck but must rise above it),
+cameras that look across the vehicle or another tower at home, and a riding
+tower that can hit its parent over the parent's tilt range; a tower on another's
+base gets a launcher-drawn bracket that the check includes. Brackets and
+spacers are aluminium Solids with collision boxes whose mass joins the body
+that carries them.
 
 ## Frames and motion
 

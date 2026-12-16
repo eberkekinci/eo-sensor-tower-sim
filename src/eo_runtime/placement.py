@@ -1,6 +1,6 @@
-"""Placement preflight for layouts with more than one tower.
+"""Placement preflight: the towers against each other and against the vehicle.
 
-Two checks, from the same configuration the launcher writes into the world:
+Three checks, from the same configuration the launcher writes into the world:
 
 * **Swept volumes.** Each tower is modelled as vertical cylinders about its pan
   axis: the static base and mast, and what pan and tilt move (the pan body, and
@@ -8,14 +8,21 @@ Two checks, from the same configuration the launcher writes into the world:
   angle). Pan covers the full turn. Two towers whose cylinders overlap can run
   into each other. Webots does not collide the parts of one robot, so they
   would pass through each other and see each other's insides.
+* **The vehicle.** The same parts against the Pioneer 3-AT's collision shapes
+  (VEHICLE_PARTS). A tower's base, and a stacked tower's bracket post, stand on
+  the vehicle: they may sit into its deck, but their top must stay above every
+  vehicle part they meet. Everything else must clear the vehicle.
 * **Home views.** Each camera's view cone at home (pan and tilt zero, the
-  camera's widest FOV as a circular cone) must not hit another tower, also at
-  home (boxes for its base, mast, pan body, tilt body and sensor head).
+  camera's widest FOV as a circular cone) must not hit the vehicle or another
+  tower, also at home (boxes for its base, mast, pan body, tilt body and sensor
+  head).
 
-A single-tower layout has nothing to check.
+A tower whose pan axis is not vertical in the vehicle frame cannot be modelled
+this way: with other towers it is refused, alone only its home views are checked.
 """
 from __future__ import annotations
 
+import functools
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,9 +41,15 @@ PAN_BODY_LIFT_M: Final = 0.025
 MAST_CENTRE_M: Final = 0.165
 #: Added to every reach for the small head-mounted parts (camera bodies, LRF).
 MARGIN_M: Final = 0.02
-#: A stacked tower's bracket (a launcher-drawn visual): square post and arm section.
+#: A stacked tower's bracket (launcher-drawn): square post and arm section.
 BRACKET_SECTION_M: Final = 0.04
-_SAMPLE_STEP_M: Final = 0.002
+#: Brackets and spacers are solid aluminium bars: Webots computes their mass from
+#: this density and their collision boxes.
+MOUNT_DENSITY_KG_M3: Final = 2700.0
+#: Parts that stand on the vehicle (see the module docstring).
+MOUNT_PARTS: Final = frozenset({"base", "bracket post"})
+#: Surfaces are sampled this finely for the home-view check.
+_SURFACE_STEP_M: Final = 0.01
 _VERTICAL: Final = 1.0 - 1e-9
 
 
@@ -97,6 +110,34 @@ class Part:
                 separation = max(separation, max(min(spans[1]) - max(spans[0]),
                                                  min(spans[0]) - max(spans[1])))
         return separation
+
+
+def _vehicle_box(name: str, centre: Sequence[float], half: Sequence[float]) -> Part:
+    return Part(name, centre[0], centre[1], centre[2] - half[2], centre[2] + half[2], half_x=half[0], half_y=half[1])
+
+
+def _vehicle_disc(name: str, centre: Sequence[float], radius: float, height: float) -> Part:
+    return Part(name, centre[0], centre[1], centre[2] - height / 2, centre[2] + height / 2, radius=radius)
+
+
+#: The vehicle (Webots R2025a Pioneer3at.proto boundingObject) in the vehicle frame,
+#: the frame of its extensionSlot. Its vertical cylinders are kept; boxes and
+#: horizontal cylinders (axles, wheels) are their axis-aligned bounds.
+VEHICLE_PARTS: Final = (
+    _vehicle_box("body", (0.0, 0.0, 0.173), (0.201, 0.0985, 0.1)),
+    _vehicle_box("body", (0.0, 0.0, 0.173), (0.166, 0.132, 0.1)),
+    _vehicle_disc("front deck", (0.064, 0.0, 0.273), 0.19, 0.004),
+    _vehicle_disc("rear deck", (-0.0835, 0.0, 0.273), 0.17, 0.004),
+    _vehicle_disc("front ring", (0.106, 0.0, 0.247), 0.145, 0.05),
+    _vehicle_disc("rear ring", (-0.104, 0.0, 0.247), 0.145, 0.05),
+    _vehicle_disc("left antenna", (-0.0167, 0.0828, 0.284), 0.0058, 0.016),
+    _vehicle_disc("right antenna", (-0.017, -0.0855, 0.284), 0.0058, 0.016),
+    *(_vehicle_box("corner", (x, y, 0.148), (0.035, 0.035, 0.075))
+      for x, y in ((0.1758, 0.097), (0.1758, -0.097), (-0.1558, -0.097), (-0.1558, 0.098))),
+    *(_vehicle_box("axle", (x, 0.0, 0.111), (0.025, 0.2, 0.025)) for x in (0.134, -0.132)),
+    *(_vehicle_box("wheel", (x, y, 0.11), (0.11, 0.0475, 0.11))
+      for x in (0.1331, -0.1331) for y in (0.197, -0.197)),
+)
 
 
 def _half_diagonal(size: Sequence[float], axes: int = 3) -> float:
@@ -223,7 +264,7 @@ def home_parts(layout, tower, frames: Sequence[GeometryFrameValues]) -> list[Par
 #: Lower tilt angles are sampled this finely when a riding tower is checked.
 _TILT_SAMPLE_DEG: Final = 1.0
 _BOX_SAMPLE_M: Final = 0.02
-#: The spacer under a riding tower's base (a launcher-drawn visual), square section.
+#: The spacer under a riding tower's base (launcher-drawn, with physics), square section.
 SPACER_SECTION_M: Final = 0.04
 
 
@@ -406,31 +447,97 @@ def riding_envelope(layout, rider, frames: Sequence[GeometryFrameValues]) -> Par
     return Part("riding envelope", pan_t[0], pan_t[1], pan_t[2] + z_min, pan_t[2] + z_max, radius=radius)
 
 
+def _steps(low: float, high: float) -> list[float]:
+    """low..high inclusive, no coarser than _SURFACE_STEP_M."""
+    count = max(1, int(math.ceil((high - low) / _SURFACE_STEP_M)))
+    return [low + (high - low) * i / count for i in range(count + 1)]
+
+
+@functools.lru_cache(maxsize=None)
+def _surface_points(part: Part) -> tuple[tuple[float, float, float], ...]:
+    """Points on `part`'s surface, no farther apart than _SURFACE_STEP_M. A view cone
+    that reaches a convex part from outside reaches its surface."""
+    zs = _steps(part.z_min, part.z_max)
+    if part.is_box:
+        c, s = math.cos(part.yaw), math.sin(part.yaw)
+        us, vs = _steps(-part.half_x, part.half_x), _steps(-part.half_y, part.half_y)
+        local = {(u, v, z) for u in us for v in vs for z in (part.z_min, part.z_max)}
+        local |= {(u, v, z) for u in us for v in (-part.half_y, part.half_y) for z in zs}
+        local |= {(u, v, z) for u in (-part.half_x, part.half_x) for v in vs for z in zs}
+        return tuple((part.x + c * u - s * v, part.y + s * u + c * v, z) for u, v, z in local)
+    count = max(8, int(math.ceil(2 * math.pi * part.radius / _SURFACE_STEP_M)))
+    rim = [(math.cos(2 * math.pi * i / count), math.sin(2 * math.pi * i / count)) for i in range(count)]
+    points = {(part.x + part.radius * a, part.y + part.radius * b, z) for a, b in rim for z in zs}
+    grid = _steps(-part.radius, part.radius)
+    points |= {(part.x + u, part.y + v, z) for u in grid for v in grid if math.hypot(u, v) <= part.radius
+               for z in (part.z_min, part.z_max)}
+    return tuple(points)
+
+
 def _cone_hits(origin, direction, half_angle: float, parts: Sequence[Part]) -> Part | None:
-    """The first part a circular view cone hits, sampled out past the farthest one."""
-    tangent = math.tan(half_angle)
-    farthest = max(math.hypot(p.x - origin[0], p.y - origin[1]) + max(p.radius, p.half_x + p.half_y)
-                   + max(abs(p.z_min - origin[2]), abs(p.z_max - origin[2])) for p in parts)
-    for step in range(1, int(farthest / _SAMPLE_STEP_M) + 2):
-        t = step * _SAMPLE_STEP_M
-        point = tuple(o + t * d for o, d in zip(origin, direction))
-        spread = t * tangent
-        for part in parts:
-            if (part.distance_to_point(point[0], point[1]) < spread
-                    and part.z_min - spread < point[2] < part.z_max + spread):
-                return part
-    return None
+    """The nearest part with a surface point inside a circular view cone (the cone's
+    axis `direction`, a unit vector; its half angle `half_angle`)."""
+    cos_half = math.cos(half_angle)
+    nearest, hit = math.inf, None
+    for part in parts:
+        centre = (part.x, part.y, (part.z_min + part.z_max) / 2)
+        bound = math.hypot(part.radius or math.hypot(part.half_x, part.half_y), (part.z_max - part.z_min) / 2)
+        offset = tuple(c - o for c, o in zip(centre, origin))
+        distance = _norm(offset)
+        if distance > bound:    # skip a part whose bounding sphere lies outside the cone
+            along = sum(a * b for a, b in zip(offset, direction)) / distance
+            if math.acos(max(-1.0, min(1.0, along))) - math.asin(bound / distance) > half_angle:
+                continue
+        for point in _surface_points(part):
+            ray = tuple(p - o for p, o in zip(point, origin))
+            length = _norm(ray)
+            if 0.0 < length < nearest and sum(a * b for a, b in zip(ray, direction)) >= length * cos_half:
+                nearest, hit = length, part
+    return hit
+
+
+def vehicle_problems(tower_name: str, parts: Sequence[Part], on_vehicle: bool) -> list[str]:
+    """Why a tower's parts (tower_parts, or a riding tower's envelope) can hit the
+    vehicle. A tower on the vehicle stands on its base, a stacked tower on its
+    bracket post: these may sit into the deck but must rise above it."""
+    problems = []
+    for part in parts:
+        mount = part.part in MOUNT_PARTS and (on_vehicle or part.part == "bracket post")
+        for body in VEHICLE_PARTS:
+            gap = part.gap(body)
+            if not (part.meets_in_z(body) and gap < 0):
+                continue
+            if mount and part.z_max > body.z_max:
+                continue
+            if mount:
+                problems.append(
+                    f"tower {tower_name!r} is sunk into the vehicle: its {part.part}'s top (z = "
+                    f"{part.z_max:.3f} m) is not above the vehicle's {body.part} (top z = {body.z_max:.3f} m). "
+                    f"Raise it (config/towers.yaml towers.{tower_name}.mount.translation_m).")
+            else:
+                problems.append(
+                    f"tower {tower_name!r} can hit the vehicle: its {part.part} and the vehicle's "
+                    f"{body.part} overlap by {-gap:.3f} m (pan and tilt over their full range). Move it "
+                    f"(config/towers.yaml towers.{tower_name}.mount.translation_m) up or onto the deck.")
+            break   # one problem per tower part is enough to act on
+    return problems
 
 
 def placement_problems(root: Path) -> list[str]:
     """Why the configured towers' placement is unsafe; empty when it is fine."""
     layout = geo._layout(root)
-    if len(layout.towers) < 2:
-        return []
     frames = geo.load_tower_geometry(root).frames
-    parts = {tower.name: ([riding_envelope(layout, tower, frames)] if tower.mount.rides
-                          else tower_parts(layout, tower, frames)) for tower in layout.towers}
     problems = []
+    parts: dict[str, list[Part]] = {}
+    for tower in layout.towers:
+        try:
+            parts[tower.name] = ([riding_envelope(layout, tower, frames)] if tower.mount.rides
+                                 else tower_parts(layout, tower, frames))
+        except ValueError:
+            if len(layout.towers) > 1:
+                raise
+            continue    # a lone tilted tower: only its home views are checked
+        problems += vehicle_problems(tower.name, parts[tower.name], layout.parent_tower(tower) is None)
     for tower in layout.towers:
         if tower.mount.rides:
             problems += riding_problems(layout, tower, frames)
@@ -450,20 +557,25 @@ def placement_problems(root: Path) -> list[str]:
                             f"range). Move them apart (config/towers.yaml towers.<name>.mount."
                             f"translation_m) or to different heights.")
     poses = _poses(frames)
-    at_home = {tower.name: home_parts(layout, tower, frames) for tower in layout.towers}
+    at_home = ({tower.name: home_parts(layout, tower, frames) for tower in layout.towers}
+               if len(layout.towers) > 1 else {})
+    vehicle = [(None, part) for part in VEHICLE_PARTS]
     for tower in layout.towers:
-        others = [(other, part) for other, items in at_home.items() if other != tower.name for part in items]
+        others = vehicle + [(other, part) for other, items in at_home.items() if other != tower.name
+                            for part in items]
         for camera in tower.cameras:
             origin, rotation = poses[f"{tower.frame_prefix}{camera}"]
             direction = geo.rotate(rotation, (1.0, 0.0, 0.0))
             _, _, widest = geo._fov(layout.cameras[camera].section, camera)
             hit = _cone_hits(origin, direction, widest / 2.0, [part for _, part in others])
-            if hit is not None:
-                owner = next(other for other, part in others if part is hit)
-                problems.append(
-                    f"{camera} on tower {tower.name!r} sees tower {owner!r}'s {hit.part} at home "
-                    f"({math.degrees(widest):.1f} deg widest FOV). Move the towers so no camera "
-                    f"looks across another tower at pan and tilt zero.")
+            if hit is None:
+                continue
+            owner = next(other for other, part in others if part is hit)
+            seen = f"the vehicle's {hit.part}" if owner is None else f"tower {owner!r}'s {hit.part}"
+            problems.append(
+                f"{camera} on tower {tower.name!r} sees {seen} at home "
+                f"({math.degrees(widest):.1f} deg widest FOV). Move the towers so no camera "
+                f"looks across the vehicle or another tower at pan and tilt zero.")
     return problems
 
 

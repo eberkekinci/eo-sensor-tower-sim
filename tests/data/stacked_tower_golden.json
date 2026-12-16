@@ -600,11 +600,19 @@
  "launch_worlds": {
   "dual_drone": {
    "brackets": [
-    "DEF EO_TOWER_BRACKET_TOWER_B Pose {",
+    "DEF EO_TOWER_BRACKET_TOWER_B Solid {",
+    "name \"tower_b bracket\"",
     "children [",
     "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.04 0.04 0.66 } } ] }",
     "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.315 0.04 0.04 } } ] }",
     "]",
+    "boundingObject Group {",
+    "children [",
+    "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Box { size 0.04 0.04 0.66 } ] }",
+    "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Box { size 0.315 0.04 0.04 } ] }",
+    "]",
+    "}",
+    "physics Physics { density 2700 }",
     "}"
    ],
    "tower_a": [
@@ -700,11 +708,19 @@
   },
   "moving_cars": {
    "brackets": [
-    "DEF EO_TOWER_BRACKET_TOWER_B Pose {",
+    "DEF EO_TOWER_BRACKET_TOWER_B Solid {",
+    "name \"tower_b bracket\"",
     "children [",
     "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.04 0.04 0.66 } } ] }",
     "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.315 0.04 0.04 } } ] }",
     "]",
+    "boundingObject Group {",
+    "children [",
+    "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Box { size 0.04 0.04 0.66 } ] }",
+    "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Box { size 0.315 0.04 0.04 } ] }",
+    "]",
+    "}",
+    "physics Physics { density 2700 }",
     "}"
    ],
    "tower_a": [
@@ -800,11 +816,19 @@
   },
   "multi_drone": {
    "brackets": [
-    "DEF EO_TOWER_BRACKET_TOWER_B Pose {",
+    "DEF EO_TOWER_BRACKET_TOWER_B Solid {",
+    "name \"tower_b bracket\"",
     "children [",
     "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.04 0.04 0.66 } } ] }",
     "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.315 0.04 0.04 } } ] }",
     "]",
+    "boundingObject Group {",
+    "children [",
+    "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Box { size 0.04 0.04 0.66 } ] }",
+    "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Box { size 0.315 0.04 0.04 } ] }",
+    "]",
+    "}",
+    "physics Physics { density 2700 }",
     "}"
    ],
    "tower_a": [
@@ -900,11 +924,19 @@
   },
   "single_drone": {
    "brackets": [
-    "DEF EO_TOWER_BRACKET_TOWER_B Pose {",
+    "DEF EO_TOWER_BRACKET_TOWER_B Solid {",
+    "name \"tower_b bracket\"",
     "children [",
     "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.04 0.04 0.66 } } ] }",
     "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry Box { size 0.315 0.04 0.04 } } ] }",
     "]",
+    "boundingObject Group {",
+    "children [",
+    "Pose { translation -0.275 0 0.59 rotation 0 0 1 0 children [ Box { size 0.04 0.04 0.66 } ] }",
+    "Pose { translation -0.1375 0 0.94 rotation 0 0 1 0 children [ Box { size 0.315 0.04 0.04 } ] }",
+    "]",
+    "}",
+    "physics Physics { density 2700 }",
     "}"
    ],
    "tower_a": [

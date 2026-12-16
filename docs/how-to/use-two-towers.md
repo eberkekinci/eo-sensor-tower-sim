@@ -75,8 +75,16 @@ Before launch, the run preflight refuses a layout where:
 - two towers can run into each other. Pan covers the full turn and tilt its
   whole range, so the check uses each sensor head's full swept volume. At the
   same height, two standard towers need their pan axes about 0.47 m apart.
-- a camera at home (pan and tilt zero, its widest FOV) looks across another
-  tower.
+- a tower can hit the vehicle (the Pioneer 3-AT's collision shapes: body,
+  deck, rings, antennas, wheels). A tower's base stands on the deck and may
+  sit into it, as the shipped tower's does by 15 mm, but its top must stay
+  above every vehicle part it meets; everything else must clear the vehicle.
+- a camera at home (pan and tilt zero, its widest FOV) looks across the
+  vehicle or another tower.
+
+The vehicle checks apply to a single tower too. A tower whose pan axis is not
+vertical cannot be modelled: alone, only its home views are checked; with other
+towers it is refused.
 
 The message names the parts and the distances. Move the towers apart or to
 different heights (`mount.translation_m`).
@@ -115,7 +123,9 @@ standard towers, at least 0.65 m above the lower base. The placement check
 refuses a lower stack. The launcher draws a bracket for the upper tower: a post
 standing behind the lower tower, clear of its head, and an arm under the upper
 base. The lower tower's cameras see the post only when they pan towards the
-rear. The bracket is only a visual; it has no physics.
+rear. The bracket is a solid aluminium bar Solid (2700 kg/m³, about 4.2 kg for
+this example) with collision boxes; Webots merges its mass into the vehicle.
+Its post is a mount like a tower base: it may stand in the deck.
 
 In `sensor_geometry`, the upper base's parent is the lower tower's
 `tower_base`, so the frames chain through it. Everything else is as for any
@@ -161,7 +171,8 @@ The placement check tests the upper tower against the lower tower's base, mast
 and pan body over the lower tilt range, and its own head sweep against the
 lower head. A tower that rides a head cannot carry another tower, and a head
 carries at most one tower. When the upper base is above the head, the launcher
-draws a small spacer between them (visual only, no physics).
+draws a small aluminium spacer between them. It has collision boxes, and its
+mass joins the lower tilt assembly.
 
 The lower tower carries the upper tower's moving parts, so its tilt motor works
 harder than with nothing on top.
@@ -230,8 +241,8 @@ tower that carries the measured camera.
 - Three cameras in total across all towers: the render budget (8 ms step,
   25 fps) is measured for three cameras
   ([change which cameras a tower carries](change-tower-cameras.md)). Camera IDs
-  on the wire stay 1–3, and gimbal state reports the active FOV only for cameras
-  1 and 2 (NaN when the tower does not carry them).
+  on the wire stay 1–3; gimbal state reports each camera's active FOV (NaN for
+  a camera the tower does not carry).
 - A riding tower: nothing in the simulator undoes the lower tower's motion; the
   lower tilt motor carries the upper tower's moving parts; and for the upper
   tracker the lower motion is a disturbance. With the lower tower panning 0–12°
@@ -239,8 +250,9 @@ tower that carries the measured camera.
   error (1.2 px with the lower tower still); the rest is the nudge rhythm, which
   the upper tower removes about three quarters of and the debugger reports as
   forced by the base.
-- Brackets and spacers are visuals with no physics, and the placement check
-  does not model the vehicle body.
+- A tower's base and mast have no mass in the simulation (only its pan body
+  and tilt assembly do), so a riding tower loads the lower tilt with its moving
+  parts and its spacer, not with its base and mast.
 
 Restore the shipped layout when you are done, for example with
 `git checkout -- config/towers.yaml`.

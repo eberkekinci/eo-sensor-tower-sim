@@ -150,7 +150,8 @@ has no stream.
 A layout lists one to three towers. The first tower uses port block 0; the
 launcher adds a copy of the world's tower node for each later tower
 (`DEF EO_SENSOR_TOWER_<NAME>`), and preflight refuses towers that can run into
-each other or a camera that looks across another tower at home
+each other or the vehicle, or a camera that looks across the vehicle or another
+tower at home
 ([run two towers](../how-to/use-two-towers.md)).
 
 A tower may mount on an earlier tower instead of the vehicle (`mount.parent`):
@@ -160,7 +161,8 @@ pan and tilt, and the launcher nests its node in the lower node's `headSlot`
 (with a spacer when its base is above the head). Its translation and rotation
 are in the parent frame. A riding tower carries no tower, and a head carries at
 most one. Preflight also refuses a riding tower that can hit its parent over the
-parent's tilt range. Brackets and spacers are visuals with no physics.
+parent's tilt range. Brackets and spacers are aluminium Solids (2700 kg/m³)
+with collision boxes; their mass joins the vehicle or the lower tilt assembly.
 
 At run time each tower has its own devices, safety layer, operator and track
 controller, tracker input and OP1 port; the vehicle IMU, sensor geometry and the

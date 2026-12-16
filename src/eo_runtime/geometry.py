@@ -538,10 +538,8 @@ def _add_tower_copies(text: str, world: Path, root: Path) -> str:
             parent_start, _ = _world_towers(text, world)[tower.mount.parent_tower]
             inner = pad + "    "
             spacer = placement.spacer_box(layout, tower, frames)
-            shape = "" if spacer is None else (
-                f"\n{inner}DEF {spacer_def(tower.name)} Pose {{ translation {_sfvec(spacer[0])} children [ Shape {{ "
-                f"appearance PBRAppearance {{ baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 }} "
-                f"geometry Box {{ size {_sfvec(spacer[1])} }} }} ] }}")
+            shape = "" if spacer is None else _mount_solid(
+                spacer_def(tower.name), f"{tower.name} spacer", [(spacer[0], 0.0, spacer[1])], inner)
             slot = f"\n{pad}  headSlot [{node(index, tower, inner)}{shape}\n{pad}  ]"
             text = text[:parent_start] + slot + text[parent_start:]
     return text
@@ -557,9 +555,28 @@ def bracket_def(name: str) -> str:
     return f"EO_TOWER_BRACKET_{name.upper()}"
 
 
+def _mount_solid(def_name: str, name: str, boxes: Sequence[tuple], pad: str) -> str:
+    """A launcher-drawn mount (bracket or spacer) as a Solid: aluminium boxes, each
+    (centre, yaw, size) in the carrying frame, with matching collision boxes. With no
+    joint, Webots merges its mass into the body that carries it (the vehicle, or a
+    lower tower's tilt assembly)."""
+    def placed(box: tuple, inner: str) -> str:
+        centre, yaw, size = box
+        geometry = f"Box {{ size {_sfvec(size)} }}"
+        return (f"Pose {{ translation {_sfvec(centre)} rotation 0 0 1 {yaw:.12g} children [ "
+                f"{f'{inner}{geometry} }}' if inner else geometry} ] }}")
+    look = "Shape { appearance PBRAppearance { baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 } geometry "
+    shapes = "".join(f"\n{pad}    {placed(box, look)}" for box in boxes)
+    bounds = "".join(f"\n{pad}      {placed(box, '')}" for box in boxes)
+    from eo_runtime.placement import MOUNT_DENSITY_KG_M3
+    return (f"\n{pad}DEF {def_name} Solid {{\n{pad}  name \"{name}\"\n{pad}  children [{shapes}\n{pad}  ]"
+            f"\n{pad}  boundingObject Group {{\n{pad}    children [{bounds}\n{pad}    ]\n{pad}  }}"
+            f"\n{pad}  physics Physics {{ density {MOUNT_DENSITY_KG_M3:g} }}\n{pad}}}")
+
+
 def _add_brackets(text: str, world: Path, root: Path) -> str:
-    """Draw each stacked tower's bracket (placement.bracket_parts) after the last
-    tower node: visual boxes in the vehicle frame, no physics."""
+    """Add each stacked tower's bracket (placement.bracket_parts) after the last tower
+    node: a Solid in the vehicle frame (_mount_solid)."""
     from eo_runtime import placement
 
     layout = _layout(root)
@@ -573,13 +590,9 @@ def _add_brackets(text: str, world: Path, root: Path) -> str:
         parts = placement.bracket_parts(layout, tower, frames)
         if not parts:
             continue
-        shapes = "".join(
-            f"\n{pad}    Pose {{ translation {_sfvec((part.x, part.y, (part.z_min + part.z_max) / 2))} "
-            f"rotation 0 0 1 {part.yaw:.12g} children [ Shape {{ appearance PBRAppearance {{ "
-            f"baseColor 0.22 0.25 0.28 roughness 0.55 metalness 0.4 }} geometry Box {{ size "
-            f"{_sfvec((2 * part.half_x, 2 * part.half_y, part.z_max - part.z_min))} }} }} ] }}"
-            for part in parts)
-        nodes += f"\n{pad}DEF {bracket_def(tower.name)} Pose {{\n{pad}  children [{shapes}\n{pad}  ]\n{pad}}}"
+        nodes += _mount_solid(bracket_def(tower.name), f"{tower.name} bracket", [
+            ((part.x, part.y, (part.z_min + part.z_max) / 2), part.yaw,
+             (2 * part.half_x, 2 * part.half_y, part.z_max - part.z_min)) for part in parts], pad)
     return text[:end + 1] + nodes + text[end + 1:]
 
 

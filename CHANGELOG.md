@@ -59,6 +59,14 @@ SHA-256 to identify the exact snapshot you ran.
   a camera fixed for the run. The scripted scenario steps camera 3's presets
   too.
 
+- The placement check models the vehicle (the Pioneer 3-AT's collision
+  shapes), also for a single tower: it refuses a tower sunk into the vehicle
+  (a base may stand in the deck, but its top must rise above it), a head that
+  can swing into it and a camera that sees it at home. The home-view test is
+  now exact near the camera. Brackets and spacers are aluminium Solids with
+  collision boxes; Webots merges their mass into the vehicle or the lower tilt
+  assembly (a stacked example's bracket adds about 4.2 kg to the vehicle).
+
 - **Configurable towers, milestone 1:** the tower is now a configurable type in
   `config/towers.yaml`, and the vehicle layout lists the towers it carries (one in
   this release). A tower carries one to three of the catalog cameras (`cam1`,
