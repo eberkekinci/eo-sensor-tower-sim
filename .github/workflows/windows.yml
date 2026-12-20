@@ -4,10 +4,19 @@
 # Webots and running the project's setup on it is webots-windows.yml.
 name: windows
 
+# Changes that touch only documentation do not run it (docs tests run locally).
+# A docs-only push to a pull request that also changes code still runs, because
+# GitHub filters pull requests on their whole diff; such commits carry [skip ci].
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
 
 permissions:
