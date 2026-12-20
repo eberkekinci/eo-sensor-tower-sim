@@ -7,7 +7,6 @@ import itertools
 import math
 import os
 import sys
-from pathlib import Path
 from typing import Final
 
 from controller import Supervisor

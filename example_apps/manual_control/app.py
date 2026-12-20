@@ -3,9 +3,7 @@
 from __future__ import annotations
 import argparse
 import socket
-import sys
 import time
-from pathlib import Path
 
 from eo_runtime.host import enable_ansi_console, ignore_udp_connreset
 from eo_runtime.paths import project_root

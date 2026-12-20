@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import math
 import socket
-import sys
 import tempfile
 import time
 from pathlib import Path

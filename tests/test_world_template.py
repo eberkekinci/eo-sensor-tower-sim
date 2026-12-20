@@ -1,7 +1,6 @@
 """Checks for the copyable new-world template and scaffold command."""
 from __future__ import annotations
 
-import sys
 import unittest
 from pathlib import Path
 

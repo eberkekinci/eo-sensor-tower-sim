@@ -1,8 +1,7 @@
 """Bounded EOT1 camera metadata receiver, joined to video by RTP timestamp."""
 from __future__ import annotations
-import selectors, socket, sys, threading
+import selectors, socket, threading
 from dataclasses import dataclass
-from pathlib import Path
 from eo_network import wire  # noqa: E402
 
 @dataclass(frozen=True)

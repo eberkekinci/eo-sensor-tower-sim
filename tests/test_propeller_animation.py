@@ -3,7 +3,6 @@ import hashlib
 import json
 import math
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 from world_fixtures import BUILTIN_WORLD_NAMES
@@ -11,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 from eo_runtime.paths import set_project_root
 set_project_root(ROOT)
 from eo_scenarios.propeller_animation import load_propeller_animation, ROTORS, PropellerAnimation
-from eo_scenarios.animated_mavic import SOURCE_URL, SOURCE_SHA256, transform
+from eo_scenarios.animated_mavic import SOURCE_SHA256, transform
 
 
 class AnimationTest(unittest.TestCase):

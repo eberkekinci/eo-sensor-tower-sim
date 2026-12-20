@@ -2,11 +2,9 @@
 from __future__ import annotations
 
 import socket
-import sys
 import threading
 from collections import deque
 from dataclasses import dataclass
-from pathlib import Path
 
 from eo_network import wire  # noqa: E402
 

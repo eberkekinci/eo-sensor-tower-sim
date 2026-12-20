@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Final, Iterable, Mapping
+from typing import Any, Final, Iterable
 
 from eo_acquisition.diagnostics import DiagnosticLog
 

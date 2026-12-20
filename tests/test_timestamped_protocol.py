@@ -5,7 +5,6 @@ import math
 from pathlib import Path
 import socket
 import struct
-import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]

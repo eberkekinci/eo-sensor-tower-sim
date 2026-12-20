@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 from pathlib import Path
-import sys
 from eo_runtime.paths import project_root
 ROOT = project_root()
 from eo_scenarios.propeller_animation import ROTORS

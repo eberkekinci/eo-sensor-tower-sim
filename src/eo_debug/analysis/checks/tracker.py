@@ -10,8 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from ..estimators import (block_bootstrap, least_squares, robust_least_squares, robust_line,
-                          robust_scale)
+from ..estimators import block_bootstrap, least_squares, robust_least_squares, robust_line
 from ..associate import SCALE_SPREAD_FACTOR
 from ..truth import apparent_rate, camera_angular_rate, los_rates, rays_from_angles, true_bearings
 from . import Context, r, time_window, wilson
