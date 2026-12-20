@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Final, Iterable, Mapping
+from typing import Any, Final, Iterable, Mapping, Sequence
 
 from eo_acquisition import device_table as dt
 from eo_acquisition.diagnostics import DiagnosticLog
@@ -18,10 +18,11 @@ from .backends import (
     SOURCE_GRAY8,
     DatagramSender,
     TransportBackend,
+    TransportStats,
     VideoSender,
     VideoStreamConfig,
 )
-from .config import NetworkConfig, VideoStreamSettings, telemetry_where
+from .config import Endpoint, NetworkConfig, VideoStreamSettings, telemetry_where
 from .protocols.eot1 import (  # re-exported: the EOT1 enum tables live with EOT1 now
     LIMIT_STATE_CODES,
     SAFETY_STATE_CODES,
@@ -33,13 +34,8 @@ from .rtp_clock import RtpClock, sim_time_ns
 EVENT_SEND_ERROR: Final = "network_send_error"
 EVENT_STREAM_OPENED: Final = "network_stream_opened"
 
-#: Which cameras carry a commandable FOV. Camera 3 is fixed for a whole run
-#: (`docs/reference/requirements.md` §2), so its metadata always reports the configured
-#: fixed value rather than a live one.
-COMMANDABLE_FOV_CAMERA_IDS: Final = (1, 2)
-
 __all__ = [
-    "ActiveFovRegistry", "ChannelRouter", "GimbalStateSender", "NetworkOutputs",
+    "ActiveFovRegistry", "ChannelRouter", "FanOutSender", "GimbalStateSender", "NetworkOutputs",
     "TelemetrySender", "VideoStreamSender", "build_network_outputs",
     "LIMIT_STATE_CODES", "SAFETY_STATE_CODES", "UNKNOWN_ENUM_CODE",
     "verify_enum_coverage", "TELEMETRY_RECORD_KINDS", "GIMBAL_STATE_STREAM",
@@ -98,6 +94,30 @@ class ChannelRouter:
 
     def close(self) -> None:
         for sender in self._senders.values():
+            sender.close()
+
+
+class FanOutSender:
+    """One stream's datagrams sent unchanged to several endpoints, in order.
+
+    vehicle_imu is encoded once and sent to the vehicle port and to each further
+    tower's shifted port.
+    """
+
+    def __init__(self, senders: Sequence[DatagramSender]) -> None:
+        self.senders = tuple(senders)
+
+    def send(self, data: bytes) -> None:
+        for sender in self.senders:
+            sender.send(data)
+
+    def stats(self) -> TransportStats:
+        parts = [sender.stats() for sender in self.senders]
+        return TransportStats(packets=sum(p.packets for p in parts), bytes=sum(p.bytes for p in parts),
+                              errors=sum(p.errors for p in parts))
+
+    def close(self) -> None:
+        for sender in self.senders:
             sender.close()
 
 
@@ -233,8 +253,10 @@ class TelemetrySender(ConsumerBase):
     def __init__(self, stream: str, kind: str, sender: DatagramSender, clock: RtpClock,
                  diagnostics: DiagnosticLog,
                  telemetry_protocol: proto.TelemetryProtocol | None = None,
-                 router: ChannelRouter | None = None) -> None:
+                 router: ChannelRouter | None = None, wire_stream: str | None = None) -> None:
         self.stream = stream
+        #: The stream name records carry (a copied tower's `stream` is "<tower>/<name>").
+        self.wire_stream = wire_stream or stream
         self.kind = kind
         self.sender = sender
         self.clock = clock
@@ -247,7 +269,7 @@ class TelemetrySender(ConsumerBase):
         meta = sample.meta
         nanoseconds = sim_time_ns(meta.sim_time_s)
         record = proto.TelemetryRecord(
-            kind=self.kind, stream=self.stream, seq=meta.seq,
+            kind=self.kind, stream=self.wire_stream, seq=meta.seq,
             sim_time_ns=nanoseconds, rtp_timestamp=self.clock.ticks_for_ns(nanoseconds),
             values=self._values(sample),
         )
@@ -302,6 +324,7 @@ class GimbalStateSender(ConsumerBase):
                 command_age_s=report.command_age_s,
                 active_fov_cam1_rad=report.active_fov_cam1_rad,
                 active_fov_cam2_rad=report.active_fov_cam2_rad,
+                active_fov_cam3_rad=report.active_fov_cam3_rad,
                 # The control domain owns these strings; mapping them onto wire codes is the
                 # protocol's decision, not this adapter's.
                 pan_limit_state=_enum_value(report.pan_limit_state),
@@ -320,20 +343,31 @@ class GimbalStateSender(ConsumerBase):
 
 @dataclass(frozen=True)
 class SensorGeometrySample:
-    """One scheduled publication of the configured frame tree."""
+    """One scheduled publication of the configured frame tree.
+
+    `values` is port block 0's tree; `copies` holds each further tower's tree,
+    in the order of the sender's copy endpoints.
+    """
 
     sim_timestamp: float
     values: proto.SensorGeometryValues
+    copies: tuple[proto.SensorGeometryValues, ...] = ()
 
 
 class SensorGeometrySender(ConsumerBase):
-    'The tower frame tree, repeated at a low rate so late clients receive it.'
+    """The tower frame tree, repeated at a low rate so late clients receive it.
+
+    `copies` are each further tower's geometry endpoints; each gets that tower's
+    tree from the sample (`SensorGeometrySample.copies`) with the same header.
+    """
 
     def __init__(self, sender: DatagramSender, clock: RtpClock,
                  diagnostics: DiagnosticLog,
                  telemetry_protocol: proto.TelemetryProtocol | None = None,
-                 router: ChannelRouter | None = None) -> None:
-        self.sender = sender
+                 router: ChannelRouter | None = None,
+                 copies: Sequence[DatagramSender] = ()) -> None:
+        self._targets = (sender, *copies)
+        self.sender = FanOutSender(self._targets) if copies else sender
         self.clock = clock
         self.diagnostics = diagnostics
         self.protocol = telemetry_protocol or _default_protocol()
@@ -344,11 +378,15 @@ class SensorGeometrySender(ConsumerBase):
     def consume(self, sample: SensorGeometrySample) -> None:
         nanoseconds = sim_time_ns(sample.sim_timestamp)
         self._seq += 1
-        record = proto.TelemetryRecord(
-            kind=proto.KIND_SENSOR_GEOMETRY, stream=SENSOR_GEOMETRY_STREAM, seq=self._seq,
-            sim_time_ns=nanoseconds, rtp_timestamp=self.clock.ticks_for_ns(nanoseconds),
-            values=sample.values)
-        self.sent += _dispatch(self.protocol, record, self.sender, self.router)
+        trees = (sample.values, *sample.copies)
+        if len(trees) != len(self._targets):
+            raise ValueError(f"sensor_geometry: {len(trees)} frame trees for {len(self._targets)} port blocks")
+        for target, values in zip(self._targets, trees):
+            record = proto.TelemetryRecord(
+                kind=proto.KIND_SENSOR_GEOMETRY, stream=SENSOR_GEOMETRY_STREAM, seq=self._seq,
+                sim_time_ns=nanoseconds, rtp_timestamp=self.clock.ticks_for_ns(nanoseconds),
+                values=values)
+            self.sent += _dispatch(self.protocol, record, target, self.router)
 
     def close(self) -> None:
         self.sender.close()
@@ -418,9 +456,19 @@ class NetworkOutputs:
 def build_network_outputs(backend: TransportBackend, config: NetworkConfig,
                           initial_fov_rad: Mapping[str, float],
                           diagnostics: DiagnosticLog,
-                          telemetry_protocol: proto.TelemetryProtocol | None = None
+                          telemetry_protocol: proto.TelemetryProtocol | None = None,
+                          tower_telemetry: Mapping[str, Mapping[str, Endpoint]] | None = None,
+                          vehicle_copies: Sequence[Mapping[str, Endpoint]] = (),
                           ) -> NetworkOutputs:
-    """Open every outbound stream. Fails loudly if any one of them cannot open."""
+    """Open every outbound stream. Fails loudly if any one of them cannot open.
+
+    `tower_telemetry` maps each copied tower's stream prefix ("<tower>/") to its
+    shifted tower endpoints (`NetworkConfig.tower_ports`). Its senders are keyed
+    prefix + stream and send the same records as port block 0's on those ports.
+    `vehicle_copies` holds each copied tower's endpoints for the copied vehicle
+    streams (`TowerPorts.vehicle`), in layout order: vehicle_imu's datagrams also
+    go there, and each gets its tower's sensor_geometry tree.
+    """
     if telemetry_protocol is None:
         telemetry_protocol = proto.load_telemetry_protocol(config.protocol)
     fov = ActiveFovRegistry(initial_fov_rad)
@@ -471,16 +519,24 @@ def build_network_outputs(backend: TransportBackend, config: NetworkConfig,
                            f"RFC 4175 to {settings.endpoint}, {metadata_text}, "
                            f"ssrc 0x{settings.ssrc:08X}")
 
+    def open_stream(stream: str) -> list[DatagramSender]:
+        """The stream's sender, then one per further tower's copy endpoint."""
+        endpoint = config.telemetry[stream]
+        copies = [ports[stream] for ports in vehicle_copies if stream in ports]
+        senders = [backend.open_datagram_sender(where.host, where.port) for where in (endpoint, *copies)]
+        shown = ", ".join(str(where) for where in (endpoint, *copies))
+        diagnostics.record(0.0, stream, EVENT_STREAM_OPENED, f"{description} to {shown}")
+        return senders
+
     for stream, kind in TELEMETRY_RECORD_KINDS.items():
         if stream not in config.telemetry_enabled:
             disabled_consumers[stream] = DisabledStreamConsumer(stream)
             continue
-        endpoint = config.telemetry[stream]
-        sender = backend.open_datagram_sender(endpoint.host, endpoint.port)
+        opened = open_stream(stream)
+        sender = FanOutSender(opened) if len(opened) > 1 else opened[0]
         telemetry_senders[stream] = TelemetrySender(
             stream, kind, sender, config.clock, diagnostics, telemetry_protocol, router)
         router.add(stream, sender)
-        diagnostics.record(0.0, stream, EVENT_STREAM_OPENED, f"{description} to {endpoint}")
 
     if GIMBAL_STATE_STREAM in config.telemetry_enabled:
         endpoint = config.telemetry[GIMBAL_STATE_STREAM]
@@ -495,16 +551,28 @@ def build_network_outputs(backend: TransportBackend, config: NetworkConfig,
             GIMBAL_STATE_STREAM)
 
     if SENSOR_GEOMETRY_STREAM in config.telemetry_enabled:
-        endpoint = config.telemetry[SENSOR_GEOMETRY_STREAM]
-        sender = backend.open_datagram_sender(endpoint.host, endpoint.port)
+        first, *copies = open_stream(SENSOR_GEOMETRY_STREAM)
         telemetry_senders[SENSOR_GEOMETRY_STREAM] = SensorGeometrySender(
-            sender, config.clock, diagnostics, telemetry_protocol, router)
-        router.add(SENSOR_GEOMETRY_STREAM, sender)
-        diagnostics.record(0.0, SENSOR_GEOMETRY_STREAM, EVENT_STREAM_OPENED,
-                           f"{description} to {endpoint}")
+            first, config.clock, diagnostics, telemetry_protocol, router, copies)
+        router.add(SENSOR_GEOMETRY_STREAM, first)
     else:
         disabled_consumers[SENSOR_GEOMETRY_STREAM] = DisabledStreamConsumer(
             SENSOR_GEOMETRY_STREAM)
+
+    for prefix, endpoints in (tower_telemetry or {}).items():
+        for stream, endpoint in endpoints.items():
+            key = prefix + stream
+            if stream not in config.telemetry_enabled:
+                disabled_consumers[key] = DisabledStreamConsumer(key)
+                continue
+            sender = backend.open_datagram_sender(endpoint.host, endpoint.port)
+            telemetry_senders[key] = (
+                GimbalStateSender(sender, config.clock, diagnostics, telemetry_protocol, router)
+                if stream == GIMBAL_STATE_STREAM else
+                TelemetrySender(key, TELEMETRY_RECORD_KINDS[stream], sender, config.clock, diagnostics,
+                                telemetry_protocol, router, wire_stream=stream))
+            router.add(key, sender)
+            diagnostics.record(0.0, key, EVENT_STREAM_OPENED, f"{description} to {endpoint}")
 
     return NetworkOutputs(
         backend=backend, config=config, fov=fov,

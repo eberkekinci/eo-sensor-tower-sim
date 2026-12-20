@@ -102,7 +102,8 @@ mismatch with `actual_fov_rad`.
 
 Controller class and settings, the shared tracking configuration, camera models,
 motor rate envelope and joint limits, timing profile, step, the published sensor
-geometry (version and frames), the truth timing rule id, the controller's
+geometry (version and frames), the tower (`tower`, its `frame_prefix` in that
+geometry and its sensor-head truth label `truth_head`), the truth timing rule id, the controller's
 diagnostic field names, each file's columns and, at shutdown, `recording`: per
 file the rows appended and written, drops, writer errors and the append cost
 (mean and maximum ns), plus `complete`. A recording with drops, a writer error or
@@ -216,8 +217,15 @@ about 90 s and writes `alignment.json` with `matches_recorded_rule`.
 ## Analysis
 
 ```shell
-python scripts/analyze_tracking.py RUN_DIR [--target ID] [--config PATH] [--force] [--no-html] [--compare RUN_B [--compare-target ID]]
+python scripts/analyze_tracking.py RUN_DIR [--target ID] [--config PATH] [--force] [--no-html] [--compare RUN_B [--compare-target ID]] [--tower NAME | --all-towers]
 ```
+
+With more than one tower, `--tower NAME` analyses that tower: its recording in
+`RUN_DIR/operator/NAME/tracking_debug/`, its own frames (`NAME/sensor_head`,
+`NAME/cam3`, ...) and its `NAME_sensor_head_*` truth columns, into
+`RUN_DIR/tracking_analysis_NAME/`. `--all-towers` analyses every recorded tower,
+each against the target it followed most. Without either, the first tower is
+analysed into `RUN_DIR/tracking_analysis/`, as before.
 
 `RUN_DIR` is the `--output` of a `--debug-tracking` run. The analysis runs fully
 offline (NumPy only) and writes `RUN_DIR/tracking_analysis/`, refusing to replace
@@ -275,10 +283,10 @@ The tracked target is the one followed most, or `--target`.
 | Tracker velocity | `tracker.ff_units`, `tracker.ff_scale`, `tracker.ff_sign`, `tracker.ff_lag`, `tracker.ff_camera_rotation` | Robust least squares of the reported feedforward on the true line-of-sight rate, its derivative (lag) and the camera's apparent rotation rate from truth. A ratio near 1/57.3 is rad/s sent as deg/s, near f pi/180 px/s. Rotation left in is judged only from rotation independent of the target (operator slews, acquisition); while the camera follows the target the two are collinear |
 | Tracker input | `tracker.refusals` | Refused tracker packets plus undecodable datagrams (`operator/diagnostics.csv`), Wilson interval |
 | Simulator | `simulator.gyro_mismatch`, `simulator.encoder_mismatch` | Payload gyro against the sensor head's truth angular velocity (scale and bias, best lag 0..2 steps); encoder angles through the frame tree against the truth head attitude (median mrad) |
-| Controller (any) | `controller.wrong_direction`, `controller.errors`, `controller.slow_call`, `controller.reset_storm` | Direction: at each new measurement, the change of the demanded bearing rate against the change of the error (held error plus the camera's rotation since capture), with the feedforward and vehicle-rotation changes as regressors; a stabilising controller is negative. Errors and refused outputs from `operator_summary.json`; call time p99 against the step; resets per minute of steady tracking (resets on a step where the tower was not in TRACKER on that step and the one before, and each tracking segment's first new-source reset, are operator actions or acquisitions: listed in the evidence as `not_counted`, not counted) |
+| Controller (any) | `controller.wrong_direction`, `controller.errors`, `controller.slow_call`, `controller.reset_storm` | Direction: at each new measurement, the change of the demanded bearing rate against the change of the error (held error plus the camera's rotation since capture), with the feedforward and vehicle-rotation changes as regressors; a stabilising controller is negative. Inside the controller's deadband (its `deadband_pan`/`deadband_tilt` diagnostics, else the loop model's `deadband_px`) the error it acts on is zero, and only arrivals that change that error are fitted. Errors and refused outputs from `operator_summary.json`; call time p99 against the step; resets per minute of steady tracking (resets on a step where the tower was not in TRACKER on that step and the one before, and each tracking segment's first new-source reset, are operator actions or acquisitions: listed in the evidence as `not_counted`, not counted) |
 | Controller (hooks) | `controller.compensation_error`, `controller.saturation`, `controller.deadband_limit_cycle` | `error_pan/tilt` against the true error now mapped through the tracker's fitted geometry, without the tracker's own feedforward error times age and (without gyro compensation) without the camera rotation since capture; RMS beyond the tracker noise. `saturated` share of calls. Deadband: settled error excursion ((p95 - p5)/2) between 0.5 and 2 times `deadband_px`, at least the oscillation warning, inside the deadband on most calls |
 | Motors | `motors.lag`, `motors.gain`, `motors.saturation` | Commanded (after safety) against measured joint rate: grid of pure delay (whole steps) and first-order time constant with least-squares gain; intervals from the four quarters of the run. A healthy plant shows one step of delay. Share of tracking steps at the motor envelope |
-| Outcome | `outcome.oscillation`, `outcome.steady_offset`, `outcome.slow_settling` | True error during TRACKER, in px. Welch spectrum (Hann, linear trend removed) over windows of three cycles of `oscillation_min_hz`; only a genuine peak counts, sustained when the band-passed peak ratio is at least `sustained_decay_ratio`, confirmed by two windows. Steady offset = median after settling. Settling ends when the error's 2 s envelope enters the band around its settled value |
+| Outcome | `outcome.oscillation`, `outcome.steady_offset`, `outcome.slow_settling` | True error during TRACKER, in px. Welch spectrum (Hann, linear trend removed) over windows of three cycles of `oscillation_min_hz`; only a genuine peak counts, sustained when the band-passed peak ratio is at least `sustained_decay_ratio`, confirmed by two windows. When the tower's base turns at the same frequency (gyro minus the tower's own joint rates, within 10%) by at least the error's amplitude, the oscillation is forced by the vehicle or a carrying tower: the claim says so with the share the tower removed (`forced_by_base`, `base_motion`), and the loop and deadband checks do not take it as the loop's own. Steady offset = median after settling. Settling ends when the error's 2 s envelope enters the band around its settled value |
 | Loop | `loop.low_phase_margin`, `loop.tracker_gain_destabilizes` | From `loop_model()`: per axis, the controller exactly in discrete time (PID as `TrackingPid` computes it, or the given transfer function), a zero-order-hold plant (identified motor gain, time constant and fractional delay, integrator) and the tracker scale k with a measurement delay: with gyro compensation 0..1 step (own motion is fed back through the gyro), otherwise the measured age. Phase margin at gain crossover; closed-loop poles. Low margin with an ideal tracker (k = 1) is the controller or plant; adequate ideal but low measured margin is the tracker scale |
 
 ### Grading and verdict
@@ -456,7 +464,9 @@ everything else and adds the note "report.html not written: ...".
 Supervisor also send each step's truth row as EOT1 type 8 on
 `network.outbound.telemetry.vehicle.scene_truth` (port 5716) in the configured telemetry
 format. Layout, start rules and the custom-codec record are in the
-[protocol reference](protocols.md#scene-truth-debug-only). It is off by default;
+[protocol reference](protocols.md#scene-truth-debug-only). Each further tower gets a
+copy with its own sensor head on that port plus its port block × 1000 (one worker
+sends them all). It is off by default;
 a configuration with `enabled: true` is refused without the flag. The tower never
 opens or reads it (a test checks that no tower-side module names it).
 
@@ -478,7 +488,8 @@ Its cost is in [Performance evidence](#truth-stream-cost).
 
 `scripts/run_oracle_tracker.py` ([README](../../example_apps/oracle_tracker/README.md))
 is a debug tracker fed by the truth stream, the sensor_geometry stream and the
-selected camera's metadata. Per frame it computes, with this analysis's own
+selected camera's metadata. It works on the tower that carries `--camera`: that
+tower's truth copy, frames and tracker port. Per frame it computes, with this analysis's own
 `eo_debug.analysis.truth` code on a short window of streamed rows
 (`Truth.from_arrays`, so the timing rule is the same), the true bearing of the
 target's box centre at the frame's capture time and the true line-of-sight rate

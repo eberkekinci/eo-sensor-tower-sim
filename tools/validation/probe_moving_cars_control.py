@@ -13,6 +13,9 @@ Timeline (simulation seconds):
   7     EOT1 FOV request: Camera 1 to 60 degrees
   8     exactly one measurement with an unsupported bearing (refused)
   11    OP1 STOP: final mode MANUAL
+
+With several towers it probes the tower that carries camera 1, on that tower's
+OP1, tracker and gimbal-state ports (its port block).
 """
 from __future__ import annotations
 
@@ -39,7 +42,7 @@ ROOT = project_root()
 import yaml  # noqa: E402
 
 from eo_network import wire  # noqa: E402
-from eo_network.config import telemetry_entries  # noqa: E402
+from eo_network.config import load_network_config  # noqa: E402
 from eo_network.command_source import encode_command_datagram  # noqa: E402
 from eo_network.protocols.eot1 import SAFETY_STATE_CODES  # noqa: E402
 from eo_operator.protocol import OperatorRequest, decode_status, encode  # noqa: E402
@@ -54,22 +57,23 @@ UNSUPPORTED_BEARING_DEG = 89.0
 TIMEOUT_DECAY = SAFETY_STATE_CODES["timeout_decay"]
 
 
-def endpoints() -> dict[str, tuple[str, int]]:
-    net = yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))["network"]
-    operator = json.loads((ROOT / "config/operator.json").read_text(encoding="utf-8"))
-    host = net["outbound"]["host"]
-    channel = net["inbound"]["command_channel"]
+def endpoints(port_block: int = 0, root: Path = ROOT) -> dict[str, tuple[str, int]]:
+    """The probe's endpoints for the tower in `port_block` (camera metadata is not shifted)."""
+    net = yaml.safe_load((root / "config/network.yaml").read_text(encoding="utf-8"))["network"]
+    operator = json.loads((root / "config/operator.json").read_text(encoding="utf-8"))
+    ports = load_network_config(root).tower_ports(port_block, int(operator["port"]))
+    gimbal = ports.telemetry["gimbal_state"]
     return {
-        "gimbal_state": (host, telemetry_entries(net)["gimbal_state"]["port"]),
-        "cam1_metadata": (host, net["outbound"]["video_metadata"]["cam1"]["port"]),
-        "tracker": (channel["bind_host"], channel["port"]),
-        "operator": (operator["bind_host"], operator["port"]),
+        "gimbal_state": (gimbal.host, gimbal.port),
+        "cam1_metadata": (net["outbound"]["host"], net["outbound"]["video_metadata"]["cam1"]["port"]),
+        "tracker": (net["inbound"]["command_channel"]["bind_host"], ports.command_port),
+        "operator": (operator["bind_host"], ports.operator_port),
     }
 
 
-def probe(output: Path, timeout_s: float) -> dict:
+def probe(output: Path, timeout_s: float, port_block: int = 0, tower: str = "tower_a") -> dict:
     output.mkdir(parents=True, exist_ok=False)
-    points = endpoints()
+    points = endpoints(port_block)
     telemetry = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     telemetry.bind(points["gimbal_state"])
     metadata_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -184,6 +188,7 @@ def probe(output: Path, timeout_s: float) -> dict:
                              and decay_observed and settled_peak < 0.01
                              and abs(zoomed[-1]["active_fov_cam1_rad"] - math.radians(60)) < 0.01
                              and rows[-1]["accepted_commands"] > 0) else "FAIL",
+        "tower": tower,
         "input": "EOM2 measurements (synthetic pixel, live Camera 1 metadata)",
         "synthetic_pixel": list(SYNTHETIC_PIXEL),
         "last_sim_s": sim_s, "gimbal_samples": len(rows), "operator_modes": sorted(modes),
@@ -210,12 +215,13 @@ def main() -> int:
     parser.add_argument("output", type=Path)
     parser.add_argument("--timeout", type=float, default=50.0)
     args = parser.parse_args()
-    from eo_acquisition.config_loader import ConfigError, require_cameras
+    from eo_acquisition.config_loader import ConfigError, camera_tower
     try:
-        require_cameras(ROOT, ['cam1'], 'probe_moving_cars_control.py (it measures on cam1)')
+        tower = camera_tower(ROOT, ['cam1'], 'probe_moving_cars_control.py (it measures on cam1)')
     except ConfigError as error:
         raise SystemExit(str(error)) from None
-    result = probe(args.output, args.timeout)
+    print(f"probing {tower.name} (port block {tower.port_block})", flush=True)
+    result = probe(args.output, args.timeout, tower.port_block, tower.name)
     print(json.dumps(result, indent=2))
     return 0 if result["status"] == "PASS" else 1
 

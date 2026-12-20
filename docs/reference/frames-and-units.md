@@ -43,6 +43,28 @@ The rigid vehicle IMU is its own EoVehicleImu node in the vehicle's
 extensionSlot, shared by every tower; its mount is the vehicle-relative 0.34 m above.
 All listed sensor mount rotations are parent-to-child identity axis-angle
 (0,0,1,0). Device lookup constants live in `eo_acquisition.device_table`.
+## More than one tower
+
+A tower in port block k > 0 prefixes its frame and device names with `<tower>/`
+(`tower_b/sensor_head`, `tower_b/pan_motor`, `tower_b/cam3`); the first tower
+keeps the plain names above. Each tower's sensor_geometry, on its own port
+block, carries its frames, the frames up its chain to `vehicle` and
+`vehicle_imu`. A tower's `tower_base` hangs from its mount parent:
+
+- `vehicle`, for a tower on the vehicle;
+- the lower tower's `tower_base`, for a tower fixed on it (static to the vehicle);
+- the lower tower's `sensor_head`, for a tower riding it: its chain to the
+  vehicle runs through the lower tower's `tilt` and `pan` joints.
+
+Each joint turns by the angle on its own tower's pan_tilt_state (tower_b's on
+tower_b's port), and each encoder reports only its own joint. To place a riding
+tower's camera in the vehicle frame, compose up the parents with both towers'
+angles. Its payload gyro measures the head's real rotation, which includes the
+lower tower's motion. The simulator does not undo that motion; a client that
+wants the upper camera still commands the upper joints itself.
+
+## Boresight and pixels
+
 Camera/LRF boresight is **local +X**, image right is -Y, image down is -Z.
 Camera planes share orientation but have distinct origins: finite-range parallax
 exists. Do not use vehicle gyro directly as camera gyro or treat cameras as one

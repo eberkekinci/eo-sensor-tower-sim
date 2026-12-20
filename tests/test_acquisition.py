@@ -25,6 +25,7 @@ from eo_acquisition.config_loader import (  # noqa: E402
     load_acquisition_config,
     load_documents,
 )
+from camera_fixtures import fix_camera  # noqa: E402
 from eo_acquisition.diagnostics import (  # noqa: E402
     EVENT_DUPLICATE_FRAME,
     EVENT_INTERPOLATION_UNAVAILABLE,
@@ -158,9 +159,14 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config.lrf.sampling_period_ms, 40)                       # 25 Hz
         self.assertEqual(config.joint_state.sampling_period_ms, 8)                # 125 Hz
 
-    def test_camera3_is_fixed_and_has_no_presets(self) -> None:
-        config = load_acquisition_config(ROOT)
-        camera3 = config.cameras[dt.STREAM_CAM3]
+    def test_camera3_zooms_through_its_presets_from_8_degrees(self) -> None:
+        camera3 = load_acquisition_config(ROOT).cameras[dt.STREAM_CAM3]
+        self.assertTrue(camera3.fov_commandable)
+        self.assertEqual([round(math.degrees(p), 9) for p in camera3.fov_presets_rad], [6, 8, 10])
+        self.assertAlmostEqual(math.degrees(camera3.initial_fov_rad), 8.0)
+
+    def test_a_fixed_camera_has_no_presets(self) -> None:
+        camera3 = self.rebuild(lambda sensors, _g, _s: fix_camera(sensors)).cameras[dt.STREAM_CAM3]
         self.assertFalse(camera3.fov_commandable)
         self.assertEqual(camera3.fov_presets_rad, ())
         self.assertAlmostEqual(math.degrees(camera3.initial_fov_rad), 8.0)
@@ -194,14 +200,12 @@ class ConfigTest(unittest.TestCase):
             self.rebuild(mutate)
         self.assertIn("is not one of its presets", str(caught.exception))
 
-    def test_commandable_camera3_is_rejected(self) -> None:
+    def test_a_fixed_camera_may_not_declare_presets(self) -> None:
         def mutate(sensors, _gimbal, _simulation):
-            sensors["cameras"]["cam3"]["fov_commandable"] = True
-            sensors["cameras"]["cam3"]["fov_horizontal_deg"]["presets"] = [8]
-            sensors["cameras"]["cam3"]["fov_horizontal_deg"]["default"] = 8
+            fix_camera(sensors)["cameras"]["cam3"]["fov_horizontal_deg"]["presets"] = [8]
         with self.assertRaises(ConfigError) as caught:
             self.rebuild(mutate)
-        self.assertIn("fixed during a run", str(caught.exception))
+        self.assertIn("must not declare presets", str(caught.exception))
 
     def test_frozen_resolution_is_enforced(self) -> None:
         def mutate(sensors, _gimbal, _simulation):
@@ -508,19 +512,27 @@ class CameraFovAdapterTest(unittest.TestCase):
         }
         self.adapter = CameraFovAdapter(self.cameras, self.config, self.log)
 
-    def test_only_cameras_one_and_two_are_commandable(self) -> None:
-        self.assertEqual(self.adapter.commandable_cameras(), (dt.STREAM_CAM1, dt.STREAM_CAM2))
+    def fixed_camera3_adapter(self) -> CameraFovAdapter:
+        sensors, gimbal, simulation = load_documents(ROOT)
+        config = build_config(fix_camera(copy.deepcopy(sensors)), gimbal, simulation)
+        return CameraFovAdapter(self.cameras, config, self.log)
+
+    def test_every_shipped_camera_is_commandable(self) -> None:
+        self.assertEqual(self.adapter.commandable_cameras(),
+                         (dt.STREAM_CAM1, dt.STREAM_CAM2, dt.STREAM_CAM3))
+        self.assertEqual(self.fixed_camera3_adapter().commandable_cameras(),
+                         (dt.STREAM_CAM1, dt.STREAM_CAM2))
 
     def test_every_configured_preset_is_applied(self) -> None:
         for name in self.adapter.commandable_cameras():
             for preset in self.adapter.presets_rad(name):
                 self.adapter.apply(FovSelection(1.0, name, preset))
                 self.assertAlmostEqual(self.adapter.active_fov_rad(name), preset)
-        self.assertEqual(self.adapter.applied_selections, 6)
+        self.assertEqual(self.adapter.applied_selections, 9)
 
-    def test_camera3_selection_is_rejected(self) -> None:
+    def test_a_fixed_camera3_selection_is_rejected(self) -> None:
         with self.assertRaises(AdapterError) as caught:
-            self.adapter.apply(FovSelection(1.0, dt.STREAM_CAM3, math.radians(9)))
+            self.fixed_camera3_adapter().apply(FovSelection(1.0, dt.STREAM_CAM3, math.radians(9)))
         self.assertIn("not FOV-commandable", str(caught.exception))
         self.assertEqual(self.cameras[dt.STREAM_CAM3].set_fov_calls, [])
 
@@ -536,7 +548,7 @@ class CameraFovAdapterTest(unittest.TestCase):
 
     def test_internal_runtime_value_cannot_slew_fixed_camera3(self) -> None:
         with self.assertRaisesRegex(AdapterError, "cannot be slewed"):
-            self.adapter.apply_runtime_value(dt.STREAM_CAM3, math.radians(7))
+            self.fixed_camera3_adapter().apply_runtime_value(dt.STREAM_CAM3, math.radians(7))
 
     def test_finite_rate_actuator_traverses_intermediate_fovs_and_lands_exactly(self) -> None:
         actuator = FiniteRateFovActuator(

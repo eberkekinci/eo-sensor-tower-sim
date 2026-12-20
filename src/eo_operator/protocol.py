@@ -29,7 +29,7 @@ def decode(data: bytes) -> OperatorRequest:
                        for sign in ("-1", "1") for tier in ("fine", "fast")),
         "DRIVE": tuple((axis, sign, tier) for axis in ("throttle", "turn")
                        for sign in ("-1", "1") for tier in ("fine", "fast")),
-        "ZOOM": tuple((camera, sign) for camera in ("1", "2") for sign in ("-1", "1")),
+        "ZOOM": tuple((camera, sign) for camera in ("1", "2", "3") for sign in ("-1", "1")),
     }
     if verb not in legal or tuple(args) not in legal[verb]:
         raise ValueError(f"invalid OP1 {verb} arguments")

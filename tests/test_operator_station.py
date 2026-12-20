@@ -273,18 +273,16 @@ class StationTests(unittest.TestCase):
         self.assertEqual(self.console.requests[-1], ("STOP",))
         self.assertEqual(self.station.operator_stops, 3)
 
-    def test_camera_selection_drives_zoom_and_camera_three_is_refused(self):
+    def test_camera_selection_drives_zoom_on_every_camera(self):
+        # A fixed camera's refusal is covered in test_camera_layouts.StationTests.
         self.press("2")
         self.press("+")
         self.assertEqual(self.console.camera, 2)
         self.assertEqual(self.console.requests[-1], ("ZOOM", "2", "1"))
         self.press("3")
         self.press("-")
-        self.assertEqual(self.station.selected, 3)
-        self.assertEqual(self.console.requests[-1], ("ZOOM", "2", "1"))  # nothing new sent
-        self.assertEqual(self.notes[-1][0], "warning")
-        self.assertIn("fixed FOV", self.notes[-1][1])
-        self.assertEqual(self.rows[-1]["reason"], "refused_fixed_fov")
+        self.assertEqual((self.station.selected, self.console.camera), (3, 3))
+        self.assertEqual(self.console.requests[-1], ("ZOOM", "3", "-1"))
 
     def test_camera_change_clears_the_track_and_the_stale_image(self):
         self.track()
@@ -575,6 +573,19 @@ class LrfRowTests(unittest.TestCase):
         with patch.object(preflight, "check_tracker"), patch.object(preflight, "require_free_endpoints") as free:
             preflight.check_station(ROOT, config, headless=True)
         free.assert_called_once_with([("127.0.0.1", 5712), ("127.0.0.1", 5715)])
+
+    def test_station_preflight_refuses_a_held_geometry_port(self):
+        import socket
+        config = ROOT / "example_apps/tracker/config/tracker.yaml"
+        holder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(holder.close)
+        try:
+            holder.bind(("127.0.0.1", 5715))
+        except OSError:
+            self.skipTest("port 5715 is in use")
+        # Each tower has its own geometry copy, so a held port is a real conflict.
+        with patch.object(preflight, "check_tracker"), self.assertRaisesRegex(ValueError, "5715"):
+            preflight.check_station(ROOT, config, headless=True)
 
 
 class _Output(io.StringIO):

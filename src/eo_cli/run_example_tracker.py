@@ -21,6 +21,8 @@ def main() -> int:
     parser.add_argument("--headless-seconds", type=float, default=0,
                         help="Existing measurement smoke mode; uses the graphics stack but does not show frames.")
     parser.add_argument("--headless-idle", action="store_true")
+    parser.add_argument("--tower", default=None,
+                        help="Tower of config/towers.yaml to track with (default: the first tower).")
     args = parser.parse_args()
     if args.headless_seconds < 0 or not __import__("math").isfinite(args.headless_seconds):
         parser.error("--headless-seconds must be finite and nonnegative")
@@ -28,7 +30,7 @@ def main() -> int:
         parser.error("--headless-idle requires --headless-seconds")
     try:
         from eo_runtime.preflight import check_tracker
-        check_tracker(root, args.config.resolve(), args.timing_profile)
+        check_tracker(root, args.config.resolve(), args.timing_profile, tower=args.tower)
     except (ValueError, OSError, RuntimeError, KeyError, TypeError, yaml.YAMLError) as error:
         parser.exit(2, f"Tracker preflight failed: {error}\n")
     # Optional import is delayed so base setup and --help do not require OpenCV.
@@ -40,7 +42,7 @@ def main() -> int:
         parser.exit(2, f'Install the optional tracker with {venv_python_hint()} -m pip install -e ".[tracker]"\n')
     try:
         from tracker.config import load_config
-        load_config(args.config.resolve(), root, args.timing_profile)
+        load_config(args.config.resolve(), root, args.timing_profile, args.tower)
         config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
         output = (args.output or root / "outputs" / (
             f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_tracker_{uuid.uuid4().hex[:8]}")).resolve()
@@ -68,6 +70,8 @@ def main() -> int:
         argv += ["--headless-seconds", str(args.headless_seconds)]
     if args.headless_idle:
         argv += ["--headless-idle"]
+    if args.tower:
+        argv += ["--tower", args.tower]
     print(f"Tracker: measurements; {args.timing_profile}; outputs: {output}", flush=True)
     previous = sys.argv
     try:

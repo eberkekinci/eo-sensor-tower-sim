@@ -86,7 +86,11 @@ class TruthStreamSender:
     """The worker and its statistics; `offer` is the simulation thread's only call."""
 
     def __init__(self, layout: RowLayout, descriptors: Sequence[tuple[str, str, Any, Any]],
-                 protocol: Any, host: str, port: int, channel: str = "scene_truth") -> None:
+                 protocol: Any, host: str, port: int, channel: str = "scene_truth",
+                 copies: Sequence[tuple[str, tuple[str, int]]] = ()) -> None:
+        """`copies`: (sensor-head truth label, address) of each further tower. Every
+        row is also sent to that address with that tower's head as `sensor_head`, so an
+        oracle on any tower reads the same message; `host:port` carries `sensor_head`."""
         from eo_network import protocol as proto
         if len(descriptors) != layout.members + layout.planar:
             raise ValueError(f"truth stream: {len(descriptors)} target descriptors for "
@@ -97,6 +101,10 @@ class TruthStreamSender:
         self.protocol = protocol
         self.channel = channel
         self.address = (host, port)
+        self.heads: tuple[tuple[str, tuple[str, int]], ...] = (("sensor_head", self.address), *copies)
+        missing = [label for label, _ in self.heads if label not in layout.pose_offsets]
+        if missing:
+            raise ValueError(f"truth stream: the truth rows have no {', '.join(missing)} pose")
         self._rows: deque = deque(maxlen=CAPACITY)
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._stop = False
@@ -115,7 +123,7 @@ class TruthStreamSender:
         self._rows.append((row, states))
 
     # -- worker ------------------------------------------------------------------
-    def values(self, row: tuple, states: Sequence[Any]) -> Any:
+    def values(self, row: tuple, states: Sequence[Any], head: str = "sensor_head") -> Any:
         proto, layout = self._proto, self.layout
         if len(row) != layout.length:
             raise ValueError(f"truth row has {len(row)} values, layout expects {layout.length}")
@@ -137,7 +145,7 @@ class TruthStreamSender:
                 target_id, target_class, tuple(row[offset:offset + 3]),
                 (math.radians(row[offset + 3]), 0.0, 0.0), None, centre, half))
             offset += 4
-        return proto.SceneTruthValues(poses.get("vehicle"), poses.get("sensor_head"), tuple(targets))
+        return proto.SceneTruthValues(poses.get("vehicle"), poses.get(head), tuple(targets))
 
     def _send(self, row: tuple, states: Sequence[Any]) -> None:
         now = row[0]
@@ -146,15 +154,16 @@ class TruthStreamSender:
             self.dropped += step - self._last_step - 1
         self._last_step = step
         sim_time_ns = round(now * 1e9)
-        record = self._proto.TelemetryRecord(self._proto.KIND_SCENE_TRUTH, self.channel, step,
-                                             sim_time_ns, 0, self.values(row, states))
-        for datagram in self.protocol.encode(record):
-            try:
-                self._socket.sendto(datagram.payload, self.address)
-                self.datagrams_sent += 1
-            except OSError as error:   # counted; a consumer coming and going is normal
-                self.send_errors += 1
-                self.last_send_error = f"{type(error).__name__}: {error}"
+        for head, address in self.heads:
+            record = self._proto.TelemetryRecord(self._proto.KIND_SCENE_TRUTH, self.channel, step,
+                                                 sim_time_ns, 0, self.values(row, states, head))
+            for datagram in self.protocol.encode(record):
+                try:
+                    self._socket.sendto(datagram.payload, address)
+                    self.datagrams_sent += 1
+                except OSError as error:   # counted; a consumer coming and going is normal
+                    self.send_errors += 1
+                    self.last_send_error = f"{type(error).__name__}: {error}"
         self.rows_sent += 1
 
     def _run(self) -> None:
@@ -185,16 +194,23 @@ class TruthStreamSender:
 
 def open_truth_stream(root: Any, layout: RowLayout, records: Sequence[dict[str, Any]],
                       timing_profile: str) -> TruthStreamSender:
-    """Startup only: the configured endpoint and telemetry protocol, then the worker."""
-    from eo_acquisition.config_loader import load_acquisition_config
+    """Startup only: the configured endpoint and telemetry protocol, then the worker.
+    Each tower after the first gets a copy on the scene_truth port shifted by its port block."""
+    from eo_acquisition.config_loader import carried_cameras, load_layout, load_tower_acquisitions
+    from eo_debug.ground_truth import sensor_head_label
     from eo_network import protocol as proto
     from eo_network.config import SCENE_TRUTH_CHANNEL, load_network_config
-    acquisition = load_acquisition_config(root, timing_profile)
-    network = load_network_config(root, acquisition.cameras)
+    from eo_operator.config import load_operator_config
+    network = load_network_config(root, carried_cameras(load_tower_acquisitions(root, timing_profile)))
     endpoint = network.telemetry.get(SCENE_TRUTH_CHANNEL)
     if endpoint is None:
         raise RuntimeError(f"--truth-stream needs network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL} "
                            "in config/network.yaml")
     protocol = proto.load_telemetry_protocol(network.protocol)
+    operator_port = load_operator_config(root).port
+    copies = []
+    for tower in load_layout(root).towers[1:]:
+        truth = network.tower_ports(tower.port_block, operator_port).scene_truth
+        copies.append((sensor_head_label(tower.name, False), (truth.host, truth.port)))
     return TruthStreamSender(layout, target_descriptors(records), protocol, endpoint.host, endpoint.port,
-                             SCENE_TRUTH_CHANNEL)
+                             SCENE_TRUTH_CHANNEL, copies)

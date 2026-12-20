@@ -23,7 +23,6 @@ import os
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from eo_acquisition import device_table as dt
 from eo_network.rtp_clock import sim_time_ns
 
 from .record_log import RecordLog
@@ -69,7 +68,6 @@ FRAME_COLUMNS: tuple[tuple[str, Any], ...] = (
 FRAME_METADATA_COLUMNS: tuple[tuple[str, Any], ...] = (
     ("camera_id", "d"), ("frame_seq", "d"), ("capture_ns", "d"), ("metadata_fov_rad", _POS),
 )
-_CAMERAS = tuple(enumerate(dt.CAMERA_NAMES, start=1))
 _NO_MEASUREMENT = (None, None, None, None, None)
 
 
@@ -113,6 +111,8 @@ class TrackingDebugRecorder:
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=False)
         self.operator = operator
+        #: (camera id, stream) of the cameras this recorder's tower carries.
+        self.cameras = tuple((camera.camera_id, name) for name, camera in operator.acquisition.cameras.items())
         self.fov_registry = fov_registry
         self.diagnostic_fields = tuple(str(name) for name in operator.controller.DIAGNOSTIC_FIELDS)
         self.diagnostic_count = len(self.diagnostic_fields)
@@ -149,7 +149,7 @@ class TrackingDebugRecorder:
         `producers.poll` runs before this step's FOV update, so the registry still
         holds the FOV the frame was rendered with (a cached value, no Webots call).
         """
-        for camera_id, stream in _CAMERAS:
+        for camera_id, stream in self.cameras:
             sample = samples.get(stream)
             if sample is not None:
                 meta = sample.meta
@@ -234,14 +234,23 @@ def _plain(value: Any) -> Any:
 
 
 def tower_identity(*, operator: Any, geometry: Any, timing_profile: str, step_s: float,
-                   example: str, results_dir: Path) -> dict[str, Any]:
-    """The run.json identity: what the analyser needs to interpret the recording."""
+                   example: str, results_dir: Path, tower: str = "tower_a",
+                   frame_prefix: str = "") -> dict[str, Any]:
+    """The run.json identity: what the analyser needs to interpret the recording.
+
+    `tower`, `frame_prefix` and `truth_head` say which tower this is: its frames in
+    `sensor_geometry` start with `frame_prefix`, and its sensor-head truth columns
+    with `truth_head` (recordings without them are the first tower's)."""
     from eo_debug import TRUTH_TIMING_RULE
+    from eo_debug.ground_truth import sensor_head_label
     from eo_tracking.controller import describe_loop_model
     setup = getattr(operator.controller, "setup", None)
     loop_model, loop_model_error = describe_loop_model(operator.controller)
     return {
         "example": example,
+        "tower": tower,
+        "frame_prefix": frame_prefix,
+        "truth_head": sensor_head_label(tower, not frame_prefix),
         "results_dir": str(results_dir),
         "timing_profile": timing_profile,
         "step_s": step_s,

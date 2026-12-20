@@ -34,6 +34,11 @@ image-measured drone rule without imaging cars, which the city scene makes
 unreliable (cars move along the line of sight, queue beside the tower and do not
 fit camera 3's view).
 
+With several towers it measures on the tower that carries cameras 1 and 3: that
+tower's OP1 port, truth columns (`<tower>_sensor_head_*`), recording
+(`operator/<tower>/tracking_debug/`) and camera mounts. The tower is written to
+OUTPUT/tower.json for `--analyse`.
+
 Usage:
   python tools/validation/check_truth_alignment.py --output outputs/<new_dir>
   python tools/validation/check_truth_alignment.py --analyse outputs/<dir>
@@ -67,7 +72,50 @@ DETECTION_FIELDS = ("camera_id", "frame_seq", "capture_ns", "fov_rad", "u_px", "
 #: Detection gate around the offset-0 prediction. Neighbouring offsets differ by
 #: under 1 px on camera 1 and about 7 px on camera 3 at the pass's top speed.
 GATE_PX = {1: 15.0, 3: 80.0}
-OWNED_PORTS = (5800, 5820)  # OP1 manual and tracker ports the tower binds
+
+class Tower:
+    """The measured tower: the one that carries cameras 1 and 3."""
+
+    def __init__(self, name: str = "tower_a", first: bool = True, frame_prefix: str = "",
+                 operator_port: int = 5800, command_port: int = 5820) -> None:
+        self.name, self.first, self.frame_prefix = name, first, frame_prefix
+        self.operator_port, self.command_port = operator_port, command_port
+
+    @classmethod
+    def from_layout(cls, root: Path = ROOT) -> "Tower":
+        from eo_acquisition.config_loader import camera_tower, load_layout
+        from eo_network.config import load_network_config
+        spec = camera_tower(root, [CAMERAS[c] for c in sorted(CAMERAS)],
+                            "check_truth_alignment.py (it detects the drone on cam1 and cam3)")
+        operator = int(json.loads((root / "config/operator.json").read_text(encoding="utf-8"))["port"])
+        ports = load_network_config(root).tower_ports(spec.port_block, operator)
+        return cls(spec.name, spec.name == load_layout(root).towers[0].name, spec.frame_prefix,
+                   ports.operator_port, ports.command_port)
+
+    @classmethod
+    def from_json(cls, path: Path) -> "Tower":
+        """The tower a check directory measured (the first tower before tower.json existed)."""
+        return cls(**json.loads(path.read_text(encoding="utf-8"))) if path.is_file() else cls()
+
+    def to_json(self) -> str:
+        return json.dumps(vars(self), indent=2) + "\n"
+
+    @property
+    def owned_ports(self) -> tuple[int, int]:
+        """OP1 manual and tracker ports the tower binds."""
+        return self.operator_port, self.command_port
+
+    @property
+    def started_line(self) -> str:
+        return "[operator] OP1 manual on" if self.first else f"[operator] {self.name}: OP1 manual on"
+
+    @property
+    def truth_head(self) -> str:
+        return "sensor_head" if self.first else f"{self.name}_sensor_head"
+
+    @property
+    def steps(self) -> str:
+        return "operator/tracking_debug/steps.csv" if self.first else f"operator/{self.name}/tracking_debug/steps.csv"
 
 
 # -- detection (NumPy only) --------------------------------------------------------
@@ -153,9 +201,9 @@ def write_png(path: Path, gray: np.ndarray) -> None:
 
 
 # -- live run --------------------------------------------------------------------
-def ports_free() -> list[int]:
+def ports_free(tower: Tower) -> list[int]:
     busy = []
-    for port in OWNED_PORTS:
+    for port in tower.owned_ports:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             sock.bind(("127.0.0.1", port))
@@ -166,13 +214,13 @@ def ports_free() -> list[int]:
     return busy
 
 
-def record(output: Path, duration_s: float) -> None:
+def record(output: Path, duration_s: float, tower: Tower) -> None:
     import yaml
     from client_common import FrameJoin, OperatorPeer, UdpInputs, wire
     from tracker.config import load_config
     from tracker.video_receiver import VideoReceiverWorker
 
-    busy = ports_free()
+    busy = ports_free(tower)
     if busy:
         raise SystemExit(f"ports {busy} are in use: another simulator or client is running")
     run_dir = output / "run"
@@ -181,7 +229,7 @@ def record(output: Path, duration_s: float) -> None:
         [sys.executable, "scripts/run_example.py", "single_drone", "--headless", "--quit",
          "--duration", f"{duration_s:g}", "--debug-tracking", "--output", str(run_dir)],
         cwd=ROOT, stdout=launcher, stderr=subprocess.STDOUT)
-    cfg = load_config(ROOT / "example_apps/tracker/config/tracker.yaml", ROOT)
+    cfg = load_config(ROOT / "example_apps/tracker/config/tracker.yaml", ROOT, tower=tower.name)
     network = yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))["network"]
     host = network["outbound"]["host"]
     endpoints = {name + "_metadata": (host, value["port"])
@@ -196,7 +244,7 @@ def record(output: Path, duration_s: float) -> None:
         started = False
         while time.monotonic() < deadline and sim.poll() is None and not started:
             log = run_dir / "webots.log"
-            started = log.exists() and "[operator] OP1 manual on" in log.read_text(encoding="utf-8", errors="replace")
+            started = log.exists() and tower.started_line in log.read_text(encoding="utf-8", errors="replace")
             time.sleep(0.3)
         if not started:
             raise SystemExit("SIMULATOR DID NOT START")
@@ -207,8 +255,8 @@ def record(output: Path, duration_s: float) -> None:
         for worker in workers:
             worker.start()
         join = FrameJoin([c for c in cfg.cameras if c.camera_id in CAMERAS], cfg.payload_type)
-        peer = OperatorPeer((cfg_manual_host(), 5800))
-        plan = nudge_plan()
+        peer = OperatorPeer((cfg_manual_host(), tower.operator_port))
+        plan = nudge_plan(tower.frame_prefix)
         next_ping, saved = 0.0, set()
         backgrounds = {camera_id: Background() for camera_id in CAMERAS}
         settle_until = 0.5
@@ -272,15 +320,22 @@ def cfg_manual_host() -> str:
 
 
 #: Camera 3 aim: a point of the pass near its +y end (x, y, z in m), where the
-#: target decelerates into its dwell. Head height is about 0.9 m.
+#: target decelerates into its dwell.
 CAMERA3_AIM_M = (24.0, 8.3, 8.0)
+#: The first tower's head height the aim was chosen with (m); a tower whose
+#: head stands elsewhere aims from its own camera 3 at home.
+HEAD_HEIGHT_M = 0.9
 
 
-def nudge_plan() -> list[tuple[float, str, str]]:
+def nudge_plan(frame_prefix: str = "", root: Path = ROOT) -> list[tuple[float, str, str]]:
     """(sim time s, axis, sign) fast 1-degree nudges. OP1 pan +1 is left, tilt -1 up."""
-    x, y, z = CAMERA3_AIM_M
+    origin = (0.0, 0.0, HEAD_HEIGHT_M)
+    if frame_prefix:
+        from eo_runtime.geometry import home_poses, load_tower_geometry
+        origin = home_poses(load_tower_geometry(root).frames)[frame_prefix + CAMERAS[3]][0]
+    x, y, z = (a - o for a, o in zip(CAMERA3_AIM_M, origin))
     pan = math.degrees(math.atan2(y, x))
-    elevation = math.degrees(math.atan2(z - 0.9, math.hypot(x, y)))
+    elevation = math.degrees(math.atan2(z, math.hypot(x, y)))
     moves = [("pan", "1")] * round(pan) + [("tilt", "-1")] * round(elevation)
     plan = [(22.0 + 0.2 * i, axis, sign) for i, (axis, sign) in enumerate(moves)]
     t = 61.0
@@ -306,43 +361,54 @@ def load_truth(run_dir: Path):
     return index, matrix, vector
 
 
-def camera_mount(camera_id: int) -> np.ndarray:
+def camera_mount(camera_id: int, frame_prefix: str = "", root: Path = ROOT) -> np.ndarray:
     from eo_runtime.geometry import load_tower_geometry
-    for frame in load_tower_geometry(ROOT).frames:
-        if frame.name == CAMERAS[camera_id]:
-            if frame.parent != "sensor_head" or frame.rotation_xyzw != (0.0, 0.0, 0.0, 1.0):
+    name = frame_prefix + CAMERAS[camera_id]
+    for frame in load_tower_geometry(root).frames:
+        if frame.name == name:
+            if frame.parent != frame_prefix + "sensor_head" or frame.rotation_xyzw != (0.0, 0.0, 0.0, 1.0):
                 raise ValueError("this check assumes an unrotated camera on the sensor head")
             return np.array(frame.translation_m)
-    raise KeyError(CAMERAS[camera_id])
+    raise KeyError(name)
 
 
-def project(row, matrix, vector, mount, fov, width=640, height=512):
-    rotation = matrix(row, "sensor_head")
-    camera = vector(row, "sensor_head") + rotation @ mount
+def base_rotation(frame_prefix: str = "", root: Path = ROOT) -> np.ndarray:
+    """The tower base's rotation in the vehicle frame at home (identity for an
+    unrotated mount; a riding tower's carrier stays home during this check)."""
+    from eo_runtime.geometry import home_poses, load_tower_geometry, rotate
+    q = home_poses(load_tower_geometry(root).frames)[frame_prefix + "tower_base"][1]
+    return np.array([rotate(q, axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]).T
+
+
+def project(row, matrix, vector, mount, fov, width=640, height=512, head="sensor_head"):
+    rotation = matrix(row, head)
+    camera = vector(row, head) + rotation @ mount
     d = rotation.T @ (vector(row, MEMBER) - camera)  # x forward, y left, z up
     focal = width / (2 * math.tan(fov / 2))
     return ((width - 1) / 2 + focal * (-d[1] / d[0]), (height - 1) / 2 + focal * (-d[2] / d[0]))
 
 
-def head_angles(row, matrix):
-    """Sensor-head pan/tilt relative to the vehicle: R = Rz(pan) Ry(tilt)."""
-    r = matrix(row, "vehicle").T @ matrix(row, "sensor_head")
+def head_angles(row, matrix, head="sensor_head", base=np.eye(3)):
+    """Sensor-head pan/tilt relative to the tower base (`base`: its rotation in
+    the vehicle frame): R = Rz(pan) Ry(tilt)."""
+    r = (matrix(row, "vehicle") @ base).T @ matrix(row, head)
     return math.atan2(r[1, 0], r[0, 0]), math.atan2(-r[2, 0], math.hypot(r[0, 0], r[1, 0]))
 
 
 def analyse(output: Path) -> dict:
     run_dir = output / "run"
+    tower = Tower.from_json(output / "tower.json")
     truth, matrix, vector = load_truth(run_dir)
     with (output / "detections.csv").open(newline="", encoding="utf-8") as handle:
         detections = list(csv.DictReader(handle))
-    steps_path = run_dir / "operator/tracking_debug/steps.csv"
+    steps_path = run_dir / tower.steps
     with steps_path.open(newline="", encoding="utf-8") as handle:
         steps = {round(float(r["sim_time_s"]) / STEP_S): r for r in csv.DictReader(handle)}
-    report = {"step_s": STEP_S, "cameras": {}, "head_vs_encoder": None}
+    report = {"step_s": STEP_S, "tower": tower.name, "cameras": {}, "head_vs_encoder": None}
     windows = {1: ((0.5, 21.5), (31.0, 60.0)), 3: ((31.0, 60.0),)}
     margins = {1: 10.0, 3: 45.0}  # keep the whole target inside the image
     for camera_id in CAMERAS:
-        mount = camera_mount(camera_id)
+        mount = camera_mount(camera_id, tower.frame_prefix)
         samples, rejected = [], 0
         for det in detections:
             if int(det["camera_id"]) != camera_id:
@@ -360,7 +426,7 @@ def analyse(output: Path) -> dict:
             moving = float(row[f"{MEMBER}_speed_m_s"]) > 0.1
             measured = np.array([float(det["u_px"]), float(det["v_px"])])
             predicted = {j: np.array(project(truth[k + j], matrix, vector, mount,
-                                             float(det["fov_rad"]))) for j in OFFSETS}
+                                             float(det["fov_rad"]), head=tower.truth_head)) for j in OFFSETS}
             # Gate out other moving things (the target's shadow on the ground) and
             # frames without the target. The gate is many times wider than the
             # spacing between neighbouring offsets, so it cannot favour one.
@@ -375,7 +441,8 @@ def analyse(output: Path) -> dict:
         report["cameras"][str(camera_id)] = {**camera_report(samples),
                                              "gate_px": GATE_PX[camera_id],
                                              "rejected_outside_gate": rejected}
-    report["head_vs_encoder"] = head_report(truth, matrix, steps)
+    report["head_vs_encoder"] = head_report(truth, matrix, steps, tower.truth_head,
+                                            base_rotation(tower.frame_prefix))
     report["readback"] = readback_report(truth, matrix, vector)
     report["rule"] = choose_rule(report)
     return report
@@ -416,7 +483,7 @@ def camera_report(samples) -> dict:
     return result
 
 
-def head_report(truth, matrix, steps) -> dict:
+def head_report(truth, matrix, steps, head="sensor_head", base=np.eye(3)) -> dict:
     keys = sorted(k for k in steps if k - 2 in truth and k + 2 in truth)
     moving = [k for k in keys if steps[k]["measured_pan_rate_rad_s"]
               and abs(float(steps[k]["measured_pan_rate_rad_s"])) > 0.05]
@@ -426,7 +493,7 @@ def head_report(truth, matrix, steps) -> dict:
     for j in OFFSETS:
         pan_err, tilt_err = [], []
         for k in moving:
-            pan, tilt = head_angles(truth[k + j], matrix)
+            pan, tilt = head_angles(truth[k + j], matrix, head, base)
             pan_err.append(math.remainder(pan - float(steps[k]["pan_rad"]), math.tau))
             tilt_err.append(tilt - float(steps[k]["tilt_rad"]))
         pan_err, tilt_err = np.array(pan_err), np.array(tilt_err)
@@ -523,14 +590,16 @@ def main() -> int:
     parser.add_argument("--duration", type=float, default=75.0)
     args = parser.parse_args()
     if args.output is not None:
-        from eo_acquisition.config_loader import ConfigError, require_cameras
+        from eo_acquisition.config_loader import ConfigError
         try:
-            require_cameras(ROOT, ['cam1', 'cam3'], 'check_truth_alignment.py (it detects the drone on cam1 and cam3)')
+            tower = Tower.from_layout()
         except ConfigError as error:
             raise SystemExit(str(error)) from None
         output = args.output.resolve()
         output.mkdir(parents=True, exist_ok=False)
-        record(output, args.duration)
+        (output / "tower.json").write_text(tower.to_json(), encoding="utf-8")
+        print(f"measuring on {tower.name}", flush=True)
+        record(output, args.duration, tower)
     else:
         output = args.analyse.resolve()
     report = analyse(output)

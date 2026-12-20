@@ -54,10 +54,13 @@ class NetworkCommandSource:
     def __init__(self, receiver: DatagramReceiver, diagnostics: DiagnosticLog,
                  queue_capacity: int = 64, validate_crc: bool = True,
                  max_commands_per_step: int = 32,
-                 command_protocol: proto.CommandProtocol | None = None) -> None:
+                 command_protocol: proto.CommandProtocol | None = None,
+                 stream: str = "command_channel") -> None:
         if queue_capacity < 1:
             raise ValueError("queue_capacity must be at least 1.")
         self.receiver = receiver
+        #: Diagnostics stream name; a copied tower's is prefixed (tower_b/command_channel).
+        self.stream = stream
         self.diagnostics = diagnostics
         self.validate_crc = validate_crc
         if command_protocol is None:
@@ -93,7 +96,7 @@ class NetworkCommandSource:
                 # from a silent sender, and the difference matters for safety.
                 with self._lock:
                     self.stats.receiver_errors += 1
-                self.diagnostics.record(0.0, "command_channel", EVENT_RECEIVER_ERROR, str(error))
+                self.diagnostics.record(0.0, self.stream, EVENT_RECEIVER_ERROR, str(error))
                 continue
             if datagram is None:
                 continue                      # timeout; re-check the stop flag
@@ -107,7 +110,7 @@ class NetworkCommandSource:
                 self.stats.datagrams += 1
                 self.stats.malformed += 1
                 self.stats.reasons[error.reason] += 1
-            self.diagnostics.record(0.0, "command_channel", EVENT_COMMAND_REJECTED,
+            self.diagnostics.record(0.0, self.stream, EVENT_COMMAND_REJECTED,
                                     f"{error.reason}: {error.detail}")
             return
         except Exception as error:
@@ -119,7 +122,7 @@ class NetworkCommandSource:
                 self.stats.malformed += 1
                 self.stats.reasons["protocol_exception"] += 1
             self.diagnostics.record(
-                0.0, "command_channel", EVENT_COMMAND_REJECTED,
+                0.0, self.stream, EVENT_COMMAND_REJECTED,
                 f"protocol_exception: {proto.describe(self.protocol)} raised "
                 f"{type(error).__name__}: {error}")
             return
@@ -143,7 +146,7 @@ class NetworkCommandSource:
         # receiver thread.
         if overflowed == 1:
             self.diagnostics.record(
-                0.0, "command_channel", EVENT_COMMAND_OVERFLOW,
+                0.0, self.stream, EVENT_COMMAND_OVERFLOW,
                 f"inbound queue full at {self._pending.maxlen}; dropping oldest. The "
                 f"simulation loop drains this each step, so this means the sender is "
                 f"emitting faster than the step rate.")

@@ -57,7 +57,7 @@ class Console:
             self.send("STOP")
         elif name in ("c", "5", "x", "r"):
             self.send({"c": "CENTER", "5": "FREEZE", "x": "HALT", "r": "OFFSET_RESET"}[name])
-        elif name in ("1", "2"):
+        elif name in ("1", "2", "3"):
             self.camera = int(name)
         elif name in ("+", "=", "-", "_"):
             self.send("ZOOM", str(self.camera), "1" if name in ("+", "=") else "-1")

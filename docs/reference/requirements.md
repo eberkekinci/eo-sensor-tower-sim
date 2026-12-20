@@ -62,7 +62,7 @@ checks separately.
 | Physics | 8 ms step |
 | Camera 1 (`cam1`) | 640 × 512 color, 25 fps, 60° / 70° / 80° presets |
 | Camera 2 (`cam2`) | 640 × 512 application grayscale, 25 fps, 30° / 40° / 50° presets |
-| Camera 3 (`cam3`) | 640 × 512 application grayscale, 25 fps, fixed 8° per run; configurable 5°–10° |
+| Camera 3 (`cam3`) | 640 × 512 application grayscale, 25 fps, 6° / 8° / 10° presets; envelope 5°–10° |
 | Payload and vehicle full IMUs | Separate frames/devices, 8 ms / 125 Hz each |
 | Pan/tilt feedback and gimbal state | 8 ms / 125 Hz |
 | Scalar LRF | 40 ms / 25 Hz |
@@ -70,10 +70,10 @@ checks separately.
 
 The camera rows are the shipped camera catalog on the default single tower
 ([towers and cameras](#towers-and-cameras)). All present cameras stream
-simultaneously without handover. Cameras with commandable FOV (1 and 2 by
+simultaneously without handover. Cameras with commandable FOV (all three by
 default) slew internally at 10°/s; metadata publishes actual intermediate
-horizontal FOV. A camera without commandable FOV (camera 3 by default) stays
-fixed during a run. Camera anti-aliasing and graphics-only propeller animation
+horizontal FOV. A camera configured without commandable FOV stays fixed during
+a run. Camera anti-aliasing and graphics-only propeller animation
 are enabled in the examples.
 
 `baseline_25fps` is the default. The opt-in `camera_50fps` profile uses 4 ms
@@ -101,14 +101,27 @@ to three catalog cameras and a camera sits on at most one tower. A catalog
 camera on no tower is not rendered, has no stream, and commands naming its ID
 are refused. A layout has at most three cameras: the default profile is
 validated with three 640 × 512 renders and the wire carries camera IDs 1–3.
-Only cameras 1 and 2 may have commandable FOV, because gimbal state reports
-their active FOV in fixed fields; a field whose camera is absent reports NaN.
+Any camera may have commandable FOV: gimbal state reports the active FOV of
+cameras 1, 2 and 3 in fixed fields (EOT1 version 2); a field whose camera is
+absent reports NaN.
 
 Port block 0 keeps the shipped ports and unprefixed device and frame names
 (`pan_motor`, `sensor_head`, `cam1`). The default layout is one tower,
 `tower_a`, of type `standard`, carrying all three cameras; it is the reference
-for every published timing result. This release supports one tower per layout,
-and the loader refuses more.
+for every published timing result. A layout carries one to three towers (each
+carries at least one camera), each mounted on the vehicle or on an earlier
+tower: on its base (fixed to the vehicle, so the lower tower's pan and tilt
+never move it) or on its sensor head (riding the lower pan and tilt; the upper
+joints move only on command and nothing undoes the lower motion); the first uses port
+block 0, and a tower in block k prefixes its device and frame names with
+`<tower>/` and shifts its own ports by k × 1000. Only the first tower's operator
+drives the wheels. Preflight refuses towers whose swept volumes can meet each
+other or the vehicle (a base may stand in the deck but must rise above it),
+cameras that look across the vehicle or another tower at home, and a riding
+tower that can hit its parent over the parent's tilt range; a tower on another's
+base gets a launcher-drawn bracket that the check includes. Brackets and
+spacers are aluminium Solids with collision boxes whose mass joins the body
+that carries them.
 
 ## Frames and motion
 

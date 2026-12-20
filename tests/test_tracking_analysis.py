@@ -103,6 +103,34 @@ class SyntheticFaults(_Runs):
         self.assertIn("loop", skipped)
         self.assertEqual(document["run"]["loop_model"], "none")
 
+    def test_direction_uses_the_error_the_controller_acts_on_inside_its_deadband(self):
+        # The PID ignores errors inside its deadband; fitted against the raw error,
+        # those arrivals drowned its response (about 0/s here, either sign on live
+        # runs). Against the deadbanded error the response is the PID's -kp.
+        document = pipeline.analyse(self.run_dir(bias_px=(10.0, 0.0), pid={"deadband_px": 3.0}), html=False)
+        self.assertNotIn("controller.wrong_direction", [f["id"] for f in document["findings"]])
+        response = document["metrics"]["controller"]["direction_slope_per_s"]["x"]["response_to_new_measurement"]
+        self.assertLess(response, -7.0)
+        self.assertGreater(response, -9.5)
+
+    def test_an_oscillation_the_base_drives_is_reported_as_forced(self):
+        # The vehicle yaws 1.1 deg at 4 Hz under the tower (as a carrying tower's
+        # nudges do to a riding one): the tower removes most of it, and what is
+        # left is the base's motion, not the loop ringing.
+        document = pipeline.analyse(self.run_dir("sway", base_sway=(0.02, 4.0)), html=False)
+        self.assertEqual([f["id"] for f in document["findings"]], ["outcome.oscillation"])
+        evidence = document["findings"][0]["evidence"]
+        self.assertTrue(evidence["forced_by_base"])
+        self.assertAlmostEqual(evidence["base_motion"]["frequency_hz"], 4.0, delta=0.1)
+        self.assertGreater(evidence["base_motion"]["rejected_share"], 0.5)
+        self.assertIn("not a loop oscillation", document["findings"][0]["claim"])
+        # The loop's own oscillation (high gain, no gyro) is not blamed on the base.
+        document = pipeline.analyse(self.run_dir("ringing", pid={"kp": [26.0, 26.0]}, gyro_enabled=False),
+                                    html=False)
+        ringing = next(f for f in document["findings"] if f["id"] == "outcome.oscillation")
+        self.assertFalse(ringing["evidence"]["forced_by_base"])
+        self.assertIsNone(ringing["evidence"]["base_motion"]["rejected_share"])
+
 
 def _fault_test(finding, faults, target):
     def test(self):

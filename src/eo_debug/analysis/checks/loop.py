@@ -196,6 +196,8 @@ def check(ctx: Context) -> None:
            for name, res in results.items()}}
     levels = cfg["phase_margin_deg"]
     observed = ctx.shared.get("oscillation")
+    if observed is not None and observed.get("forced_by_base"):
+        observed = None           # the base's motion, not the loop's own
 
     def margin(case):
         if not case["stable"]:

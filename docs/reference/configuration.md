@@ -58,7 +58,7 @@ are explicit without repeating them hundreds of times.
 | AN | src/eo_scenarios/propeller_animation.py → common scene Supervisor each tick | restart rig; test_propeller_animation + visual blade-motion check; graphics speed is not physical RPM |
 | SC | src/eo_scenarios/targets.py load_fleet/build_fleet → scene Supervisor scripted pose writes | restart rig; test_targets/test_single_drone/test_scenario_authoring, check_scenario_run + GUI; scenario tutorial owns motion meanings |
 | CITY | eo_scenarios.paths.declares_city_scene, eo_cli.run_example.load/apply_traffic_settings, moving_cars.load/apply_pedestrians → temporary world fields/stock SUMO and pedestrian controllers | restart rig; test_moving_cars_traffic/test_moving_cars_pedestrians/test_scenario_authoring; actual active pose/gait evidence required; copied names supported |
-| LAY | src/eo_acquisition/layout.py build_layout via config_loader.load_layout → acquisition, policy, geometry and tracker configuration (one tower's values in the pre-layout shapes); restart rig and apps | test_layout and test_tower_layout_golden; one tower on the vehicle in this release; a catalog camera on no tower is not rendered |
+| LAY | src/eo_acquisition/layout.py build_layout via config_loader.load_layout → acquisition, policy, geometry and tracker configuration (one tower's values in the pre-layout shapes); restart rig and apps | test_layout, test_tower_copies and the layout, dual, stacked and riding goldens; one to three towers; a catalog camera on no tower is not rendered |
 | APP | example_apps/tracker/config.py load_config → existing tracker UI/receivers/sender; restart tracker | test_tracker_*; optional OpenCV, endpoint cross-checks with network.yaml; no Webots mirror |
 
 ## Mirrors and frames that need special care
@@ -67,7 +67,7 @@ Camera resolution is checked against Webots but never resized by YAML. Each
 carried camera's default FOV and Zoom min/max are written into the run's world
 from YAML (GEO), and set again at startup; discovery still checks that the
 actual envelope contains the configured one. A camera with `fov_commandable: false`
-(cam3 as shipped) stays fixed per run. A camera's `output` sets its colour end to
+stays fixed per run at its `fixed` FOV (every shipped camera zooms). A camera's `output` sets its colour end to
 end: the wire format (`rgb` streams colour, `grayscale_app_level` streams
 monochrome), the metadata pixel code and the client decoding. The network
 `source_format` keys are optional; if present they must agree with `output`.
@@ -147,10 +147,28 @@ not built (`cam<n>Present FALSE`). A catalog camera is named `cam<id>`; it keeps
 its id, SSRC and ports on whichever tower carries it, and a camera on no tower
 has no stream.
 
+A layout lists one to three towers. The first tower uses port block 0; the
+launcher adds a copy of the world's tower node for each later tower
+(`DEF EO_SENSOR_TOWER_<NAME>`), and preflight refuses towers that can run into
+each other or the vehicle, or a camera that looks across the vehicle or another
+tower at home
+([run two towers](../how-to/use-two-towers.md)).
+
+A tower may mount on an earlier tower instead of the vehicle (`mount.parent`):
+`<tower>/tower_base` fixes it on that tower's base, and the launcher draws a
+bracket behind the lower tower; `<tower>/sensor_head` makes it ride that tower's
+pan and tilt, and the launcher nests its node in the lower node's `headSlot`
+(with a spacer when its base is above the head). Its translation and rotation
+are in the parent frame. A riding tower carries no tower, and a head carries at
+most one. Preflight also refuses a riding tower that can hit its parent over the
+parent's tilt range. Brackets and spacers are aluminium Solids (2700 kg/m³)
+with collision boxes; their mass joins the vehicle or the lower tilt assembly.
+
 At run time each tower has its own devices, safety layer, operator and track
 controller, tracker input and OP1 port; the vehicle IMU, sensor geometry and the
 step loop are one per vehicle (port table in the
-[protocol reference](protocols.md)).
+[protocol reference](protocols.md)). A copied tower writes its operator results
+under `operator/<tower>/`.
 
 ## Key-by-key audit
 
@@ -167,7 +185,7 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
 | `towers.tower_a.type` | string; `"standard"` | name of a tower type under tower_types | LAY | — |
-| `towers.tower_a.mount.parent` | string; `"vehicle"` | `vehicle` only in this release (stacked towers are refused) | LAY | — |
+| `towers.tower_a.mount.parent` | string; `"vehicle"` | `vehicle`, `<tower>/tower_base` (fixed on an earlier tower's base) or `<tower>/sensor_head` (riding an earlier tower's pan and tilt); translation and rotation in that frame | LAY | — |
 | `towers.tower_a.mount.translation_m` | array; `[0.0,0.0,0.28]` | metres vec3; finite, checked at preflight; sizes positive | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `towers.tower_a.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | axis-angle [unit axis,radians]; finite, checked at preflight | GEO | see mechanical mirror table below; base/mast mass has no node |
 | `towers.tower_a.cameras` | array; `["cam1","cam2","cam3"]` | one to three catalog camera names; a camera on at most one tower; three cameras per layout at most | LAY | camera slots present in the tower's EoSensorTower |
@@ -287,9 +305,9 @@ accepts them. The tutorials use the supplied rates, physics and limits.
 | `network.outbound.video_metadata.cam3.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
 | `network.outbound.video_metadata.cam3.port` | number; `5605` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.telemetry.vehicle.vehicle_imu.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false | N | — |
-| `network.outbound.telemetry.vehicle.vehicle_imu.port` | number; `5711` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.telemetry.vehicle.vehicle_imu.port` | number; `5711` | integer UDP 1024..65535, all outbound streams distinct, including each further tower's copy at port + block × `port_block_step`; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.telemetry.vehicle.sensor_geometry.enabled` | boolean; `true` | boolean; network and every carried camera's video must be true; metadata/telemetry may be false (clients then draw no laser mark) | N | — |
-| `network.outbound.telemetry.vehicle.sensor_geometry.port` | number; `5715` | integer UDP 1024..65535, all outbound streams distinct; coordinate inbound/OP1/clients | N | — |
+| `network.outbound.telemetry.vehicle.sensor_geometry.port` | number; `5715` | integer UDP 1024..65535, all outbound streams distinct, including each further tower's copy at port + block × `port_block_step`; coordinate inbound/OP1/clients | N | — |
 | `network.outbound.telemetry.vehicle.sensor_geometry.period_s` | number; `1.0` | simulation seconds 0.1..60, a whole number of physics steps; static tree repeated for late clients | N | — |
 | `network.outbound.telemetry.vehicle.scene_truth.enabled` | boolean; `false` | must stay false: `run_example.py --truth-stream` is the debug truth stream's only switch, and preflight refuses `true` without it | N | — |
 | `network.outbound.telemetry.vehicle.scene_truth.port` | number; `5716` | integer UDP 1024..65535, distinct from every other endpoint; the scene Supervisor sends to it and the oracle tracker binds it ([scene truth](protocols.md#scene-truth-debug-only)); optional, needed only for `--truth-stream` | N | — |
@@ -400,6 +418,33 @@ Scenarios live in grouped `config/scenarios/NAME.yaml` files ([create a
 world](../tutorials/create-a-world.md), [copy a city](../how-to/copy-a-city.md)).
 A legacy `config/NAME.yaml` is accepted only when the grouped file is absent;
 having both is an error.
+
+### config/scenarios/dual_drone.yaml
+
+| Key | Type; default | Units / valid domain | Application | Webots mirror |
+|---|---|---|---|---|
+| `air_targets.schema_version` | number; `1` | integer 1 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.duration_s` | number; `600.0` | seconds >0 fallback only; launcher --duration / world customData override | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.max_bank_deg` | number; `75.0` | degrees (0,90] | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.max_pitch_deg` | number; `75.0` | degrees (0,90] | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.attitude_min_airspeed_m_s` | number; `2.5` | m/s >0 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.defaults.attitude_diff_dt_s` | number; `0.001` | seconds >0 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].id` | string; `"wide_target"` | unique nonempty string; prefer snake_case truth prefix | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].def` | string; `"DRONE_WIDE_TARGET"` | unique nonempty string matching one top-level DEF | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].description` | string; `"A nearby lateral pass for the wide cameras (tower_a: cam1, cam2)."` | string display label | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.mode` | string; `"linear_pass"` | supported enum; see scenario tutorial | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.start_m` | array; `[24.0,-10.0,8.0]` | finite vec3 metres; distinct from end | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.end_m` | array; `[24.0,10.0,8.0]` | finite vec3 metres; distinct from start | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.speed_m_s` | number; `3.0` | m/s >0 average for eased legs | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[0].motion.dwell_s` | number; `1.0` | seconds ≥0 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].id` | string; `"narrow_target"` | unique nonempty string; prefer snake_case truth prefix | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].def` | string; `"DRONE_NARROW_TARGET"` | unique nonempty string matching one top-level DEF | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].description` | string; `"A distant, slower pass the other way for the narrow camera (tower_b: cam3)."` | string display label | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.mode` | string; `"linear_pass"` | supported enum; see scenario tutorial | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.start_m` | array; `[70.0,6.0,12.0]` | finite vec3 metres; distinct from end | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.end_m` | array; `[70.0,-6.0,12.0]` | finite vec3 metres; distinct from start | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.speed_m_s` | number; `1.5` | m/s >0 average for eased legs | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
+| `air_targets.fleet[1].motion.dwell_s` | number; `2.0` | seconds ≥0 | SC | target translation/rotation set automatically each tick; initial world pose is a separate mirror |
 
 ### config/scenarios/moving_cars.yaml
 
@@ -533,7 +578,7 @@ having both is an error.
 | `cameras.cam1.fov_horizontal_deg.default` | number; `70` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam1.fov_horizontal_deg.min` | number; `50` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam1.fov_horizontal_deg.max` | number; `90` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam1DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
-| `cameras.cam1.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
+| `cameras.cam1.fov_commandable` | boolean; `true` | boolean; all three baseline true (gimbal state reports each active FOV); false needs `fixed` and no presets | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam1.mount.translation_m` | array; `[0.105,0.0,0.03]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam1.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam2.id` | number; `2` | integer 1–3, unique; the camera's wire ID wherever it is mounted; camera `cam<id>` must have id `<id>` | LAY | — |
@@ -546,7 +591,7 @@ having both is an error.
 | `cameras.cam2.fov_horizontal_deg.default` | number; `40` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam2.fov_horizontal_deg.min` | number; `25` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam2.fov_horizontal_deg.max` | number; `55` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam2DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
-| `cameras.cam2.fov_commandable` | boolean; `true` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
+| `cameras.cam2.fov_commandable` | boolean; `true` | boolean; all three baseline true (gimbal state reports each active FOV); false needs `fixed` and no presets | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam2.mount.translation_m` | array; `[0.105,0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam2.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam3.id` | number; `3` | integer 1–3, unique; the camera's wire ID wherever it is mounted; camera `cam<id>` must have id `<id>` | LAY | — |
@@ -555,10 +600,11 @@ having both is an error.
 | `cameras.cam3.resolution` | array; `[640,512]` | pixels [width,height]; frozen [640,512] only | A | cameraWidthPx / cameraHeightPx; checked, not applied |
 | `cameras.cam3.output` | string; `"grayscale_app_level"` | string rgb or grayscale_app_level; the camera's colour end to end (wire format, metadata pixel code, client decoding) | O | the Webots camera always renders colour; grayscale_app_level converts on the worker |
 | `cameras.cam3.sampling_period_ms` | number; `40` | ms; integer >0, multiple of selected step; baseline/profile mirrors required | A | device.enable(period), no static sampling field |
-| `cameras.cam3.fov_horizontal_deg.fixed` | number; `8` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam3.fov_horizontal_deg.presets` | array; `[6,8,10]` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
+| `cameras.cam3.fov_horizontal_deg.default` | number; `8` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam3.fov_horizontal_deg.min` | number; `5` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
 | `cameras.cam3.fov_horizontal_deg.max` | number; `10` | degrees; 0<min<max, each preset/default/fixed within envelope; default in presets; Camera 3 approved 5..10 | F, GEO | cam3DefaultFovRad and Zoom min/max (rad), written by the launcher; initial setFov; presets have no field |
-| `cameras.cam3.fov_commandable` | boolean; `false` | boolean; Camera 3 must be false; Cameras 1/2 baseline true | F | Camera Zoom envelope, runtime policy |
+| `cameras.cam3.fov_commandable` | boolean; `true` | boolean; all three baseline true (gimbal state reports each active FOV); false needs `fixed` and no presets | F | Camera Zoom envelope, runtime policy |
 | `cameras.cam3.mount.translation_m` | array; `[0.105,-0.04,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `cameras.cam3.mount.rotation_axis_angle` | array; `[0,0,1,0.0]` | metres vec3 / axis-angle [unit axis, radians]; finite, checked at preflight; preserve frame parent | GEO | see explicit mount table below |
 | `imus.vehicle_imu.frame` | string; `"vehicle"` | string frozen node_type/frame/units; mostly unchecked; IMU frame is stored, device types/names come from device_table | D | actual node type/name/parent; labels do not configure them |
@@ -742,7 +788,8 @@ on the world's node and are not generated from YAML.
 
 | YAML path under tower_types.<type>.structure, towers.<tower>.mount or a sensor mount | Actual field(s) |
 |---|---|
-| towers.<tower>.mount.translation_m / rotation_axis_angle | translation / rotation |
+| towers.<tower>.mount.translation_m / rotation_axis_angle | translation / rotation (vehicle frame; for a tower fixed on another's base, its vehicle-frame home pose; for a riding tower, in the lower sensor head) |
+| towers.<tower>.mount.parent: `<tower>/sensor_head` | the lower tower's headSlot holds this tower's node (launcher-filled) |
 | tower_base.size_m / mast.size_m | towerBaseSize / mastSize (visuals only) |
 | tower_base.mass_kg,inertia_matrix_kg_m2 / mast.mass_kg,inertia_matrix_kg_m2 | no Physics node; not applied |
 | pan_body.size_m,mass_kg,inertia_matrix_kg_m2 | panBodySize, panBodyMassKg, panBodyInertiaMatrix |
@@ -754,7 +801,7 @@ on the world's node and are not generated from YAML.
 | imus.vehicle_imu.mount | EoVehicleImu translation / rotation, vehicle frame |
 | tower_types.<type>.damping.pan_damping / tilt_damping | panJointDampingNms / tiltJointDampingNms |
 | tower_types.<type>.motors.pan_motor / tilt_motor max_torque_nm, max_velocity_rad_s | pan/tiltMotorMaxTorqueNm, pan/tiltMotorMaxVelocityRadS |
-| cameras.camN.fov_horizontal_deg default (cam3: fixed) / min / max | camNDefaultFovRad / camNMinFovRad / camNMaxFovRad (radians), slot N = the camera's id |
+| cameras.camN.fov_horizontal_deg default (fixed for a fixed camera) / min / max | camNDefaultFovRad / camNMinFovRad / camNMaxFovRad (radians), slot N = the camera's id |
 | towers.<tower>.cameras | cam1Present / cam2Present / cam3Present and camNName |
 | towers.<tower>.port_block | devicePrefix ("" in block 0, else `<tower>/`) |
 | tower_types.<type>.sensors.lrf_range.mount | lrfMountTranslation / Rotation, local to SENSOR_HEAD |

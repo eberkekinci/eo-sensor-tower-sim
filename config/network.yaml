@@ -46,9 +46,9 @@ network:
       cam2: { enabled: true, port: 5603 }
       cam3: { enabled: true, port: 5605 }
     telemetry:
-      vehicle:                        # one per vehicle, shared by every tower
+      vehicle:                        # one per vehicle; vehicle_imu and sensor_geometry are also sent to each further tower's block
         vehicle_imu:    { enabled: true, port: 5711 }
-        sensor_geometry: { enabled: true, port: 5715, period_s: 1.0 }  # static frame tree (every tower), repeated for late clients
+        sensor_geometry: { enabled: true, port: 5715, period_s: 1.0 }  # static frame tree (each block: its tower's), repeated for late clients
         # Debug only: scene truth for the oracle tracker, sent by the scene Supervisor
         # (never the tower). Turned on per run by run_example.py --truth-stream; keep false.
         scene_truth:    { enabled: false, port: 5716 }

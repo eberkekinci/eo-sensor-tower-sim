@@ -29,7 +29,7 @@ from eo_acquisition.timing_profiles import (  # noqa: E402
     timing_profile_name_from_argv,
 )
 from eo_runtime.world_settings import world_run_settings  # noqa: E402
-from eo_debug.ground_truth import truth_values  # noqa: E402
+from eo_debug.ground_truth import sensor_head_label, truth_values  # noqa: E402
 from eo_runtime.wall_pacer import (  # noqa: E402
     NS_PER_MS,
     AbsoluteDeadlinePacer,
@@ -108,10 +108,15 @@ class SceneSupervisor(Supervisor):
         # Ground truth covers "drone, vehicle, and sensor-head poses"
         # whenever those nodes exist in the example world.
         self.vehicle = self.getFromDef("PIONEER_3AT")
-        tower = self.getFromDef("EO_SENSOR_TOWER")
-        self.sensor_head = tower.getFromProtoDef("SENSOR_HEAD") if tower is not None else None
-        if tower is not None:
-            self._verify_tower_geometry(tower)
+        # Every tower's node (the launcher adds the copies) and its sensor head, as
+        # (truth label, node): "sensor_head" for the first tower, "<tower>_sensor_head" after.
+        self.sensor_heads: list[tuple[str, object]] = []
+        towers = self._tower_nodes()
+        for index, (name, tower) in enumerate(towers.items()):
+            label = sensor_head_label(name, index == 0)
+            self.sensor_heads.append((label, tower.getFromProtoDef("SENSOR_HEAD")))
+        if towers:
+            self._verify_tower_geometry(towers)
         # Every SUMO pool slot a car can occupy. Webots' SUMO interface registers
         # only the first maxVehicles SUMO_VEHICLE<i> slots (sumo_supervisor
         # get_initial_vehicles) and never creates more once that limit is reached,
@@ -174,7 +179,31 @@ class SceneSupervisor(Supervisor):
                 return int(node.getField("maxVehicles").getSFInt32())
         return None
 
-    def _verify_tower_geometry(self, tower) -> None:
+    def _tower_nodes(self) -> dict:
+        """Each layout tower's node by tower name, in layout order; none in a world without towers."""
+        from eo_acquisition.config_loader import load_layout
+        from eo_runtime.geometry import tower_def
+
+        first = self.getFromDef("EO_SENSOR_TOWER")
+        if first is None:
+            return {}
+        towers = load_layout(PROJECT_ROOT).towers
+        nodes = {}
+        for index, spec in enumerate(towers):
+            node = first if index == 0 else self.getFromDef(tower_def(index, spec.name))
+            if node is None and spec.mount.rides and spec.mount.parent_tower in nodes:
+                # A riding tower's node sits in its parent's headSlot.
+                slot = nodes[spec.mount.parent_tower].getField("headSlot")
+                node = next((child for child in (slot.getMFNode(i) for i in range(slot.getCount()))
+                             if child.getTypeName() == "EoSensorTower"), None) if slot is not None else None
+            if node is None:
+                raise RuntimeError(
+                    f"tower {spec.name!r} of config/towers.yaml has no DEF {tower_def(index, spec.name)} "
+                    f"node in this world. Launch through scripts/run_example.py, which adds it.")
+            nodes[spec.name] = node
+        return nodes
+
+    def _verify_tower_geometry(self, towers: dict) -> None:
         """The scene must be the structure the simulator publishes (config owns it).
 
         The launcher writes the configured geometry into the world it runs; a
@@ -193,10 +222,10 @@ class SceneSupervisor(Supervisor):
                 return getattr(field, f"get{kind}")()
             return read
 
-        # Milestone 1: the world's one tower is DEF EO_SENSOR_TOWER (session 07 finds every tower).
-        name = tower.getField("towerName").getSFString()
         imu = self.getFromDef("EO_VEHICLE_IMU")
-        problems = geometry_mismatches(PROJECT_ROOT, {name: reader(tower, "EoSensorTower")},
+        scene = {node.getField("towerName").getSFString(): reader(node, "EoSensorTower")
+                 for node in towers.values()}
+        problems = geometry_mismatches(PROJECT_ROOT, scene,
                                        reader(imu, "EoVehicleImu") if imu is not None else None)
         if problems:
             raise RuntimeError(
@@ -209,7 +238,7 @@ class SceneSupervisor(Supervisor):
         from eo_debug import RecordLog, load_logging_bounds
         from eo_debug.ground_truth import truth_layout
         self.truth_pose_nodes = [(label, node) for label, node in
-                                 (("vehicle", self.vehicle), ("sensor_head", self.sensor_head))
+                                 (("vehicle", self.vehicle), *self.sensor_heads)
                                  if node is not None]
         fields, formats = truth_layout(
             [label for label, _ in self.truth_pose_nodes],
@@ -250,8 +279,9 @@ class SceneSupervisor(Supervisor):
             self.truth_stream_sender = open_truth_stream(PROJECT_ROOT, layout, records,
                                                          self.timing_profile.name)
             self.truth_stream = self.truth_stream_sender.offer
-            print(f"[scene] debug truth stream to {self.truth_stream_sender.address[0]}:"
-                  f"{self.truth_stream_sender.address[1]} ({len(records)} targets)", flush=True)
+            ports = ", ".join(f"{address[0]}:{address[1]}" + ("" if head == "sensor_head" else f" ({head})")
+                              for head, address in self.truth_stream_sender.heads)
+            print(f"[scene] debug truth stream to {ports} ({len(records)} targets)", flush=True)
 
     def _write_truth_targets(self) -> list:
         """truth_targets.json: each truth target's collision-shape box (startup only)."""

@@ -70,6 +70,10 @@ For an unscored measurement smoke, pass `--headless-seconds 8`, optionally
 OpenCV's window machinery, so use a working display or Xvfb. It checks transport
 and measurements, not intended target identity or GUI acceptance.
 
+With more than one tower, `--tower NAME` tracks with that tower: its cameras,
+its tracker port and its payload IMU stream
+([run two towers](../../docs/how-to/use-two-towers.md)).
+
 `measurement_app.py` is the measurement loop.
 `opencv_tracker.py` handles appearance processing, `ui.py` draws the window,
 `video_receiver.py` uses the GIL-releasing native bridge, metadata reception

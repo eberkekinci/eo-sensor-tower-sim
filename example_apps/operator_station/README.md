@@ -38,7 +38,7 @@ lost to focus. Closing the window also requests STOP and exits.
 | Arrows or I/J/K/L; Shift for large | Manual: finite head nudge. Tracker: persistent image offset |
 | W/A/S/D; Shift for fast | Bounded vehicle drive/turn pulse |
 | 1 / 2 / 3 | Select the camera that is viewed, tracked and zoomed; clears the track. A camera the tower does not carry is refused |
-| + / - | Slew the selected camera's FOV; refused on a fixed camera (Camera 3 as shipped) |
+| + / - | Slew the selected camera's FOV; refused on a fixed camera (none as shipped) |
 | Enter | Acquire the centred acquisition box |
 | Backspace | Clear the track |
 | [ / ] | Shrink / grow the acquisition box; clears the track |
@@ -137,6 +137,13 @@ holds the intended target: in `single_drone` at the home pose the drone is not i
 camera 1's centred box, so the station tracks scenery.
 `tools/validation/run_tracking_smoke.py` aims camera 3 at the drone first
 ([debug tracking](../../docs/how-to/debug-tracking.md#real-run-smoke)).
+
+With more than one tower, `--tower NAME` picks the tower to operate: its
+cameras, its OP1 and tracker ports and its LRF stream follow its port block.
+`initial_selected_camera` must be one of that tower's cameras
+([run two towers](../../docs/how-to/use-two-towers.md)). The laser mark uses
+that tower's frames (`tower_b/cam3`, `tower_b/lrf_range`), received on that
+tower's copy of the geometry stream (5715 + block × 1000).
 
 `app.py` wires the loop, `station.py` maps keys and records events, `session.py`
 is the measurement loop of `tracker/measurement_app.py` as an object, `keys.py`

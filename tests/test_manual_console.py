@@ -109,6 +109,14 @@ class ControlTest(unittest.TestCase):
     def fov_selections(self):
         return [round(math.degrees(s.fov_rad), 6) for s in self.op.safety.take_pending_fov_selections()]
 
+    def test_op1_zoom_steps_camera_three_through_its_presets(self):
+        # request() runs the OP1 grammar, which once accepted only cameras 1 and 2.
+        self.tick([request(1, "ZOOM", "3", "1")])
+        self.assertEqual(self.fov_selections(), [6.0])
+        self.tick([request(2, "ZOOM", "3", "-1")])
+        self.tick([request(3, "ZOOM", "3", "-1")])
+        self.assertEqual(self.fov_selections(), [8.0, 10.0])
+
     def test_mode_change_discards_tracker_batch_then_accepts_new_packet(self):
         self.tick([request(1, "MODE", "TRACKER")], [FovCommand(.008, 1, 1, math.radians(60))])
         self.assertEqual(self.fov_selections(), [])

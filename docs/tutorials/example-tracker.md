@@ -82,3 +82,7 @@ Skipped optional tests do not check tracker operation. Missing cv2 → install t
 extra; bind error → inspect endpoint owners; no valid FF → check gyro ON and
 simulation coverage, sequence gaps and FOV transitions; unexpected motion →
 console STOP before diagnosis. No baseline config/gain change is required.
+
+With more than one tower ([run two towers](../how-to/use-two-towers.md)), `run_example_tracker.py
+--tower NAME` tracks with that tower's cameras and ports. Its
+`initial_selected_camera` must be a camera that tower carries.

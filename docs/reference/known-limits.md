@@ -126,6 +126,9 @@ Scripted aircraft motion does not model flight control, and the propeller
 animation does not represent physical RPM. Long-range objects encounter pixel-resolution limits.
 An optional existing OpenCV client is packaged under `example_apps/tracker`;
 no automatic target selection or camera handover is bundled.
+Layouts with several, stacked or riding towers have their own limits (three
+cameras in total, no compensation of a carrying tower's motion, no base or mast
+mass); see [use two towers](../how-to/use-two-towers.md#limits).
 
 The legacy `example_compact` codec intentionally omits timestamps and camera
 metadata and wraps its counter at 16 bits. It demonstrates wire-layout freedom;

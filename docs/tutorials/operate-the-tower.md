@@ -17,7 +17,7 @@ python scripts/manual_console.py
 
 Wait for connected, advancing simulation feedback and actual runtime/world
 identity. In Manual, one arrow nudges 0.15° (Shift 1°), then stops renewing when
-complete; C centers; Space STOP. WASD gives bounded wheel pulses. Camera 1/2
+complete; C centers; Space STOP. WASD gives bounded wheel pulses. Camera 1/2/3
 selection and +/- changes lens FOV through the finite-rate actuator. T requests
 Tracker and M Manual. In Tracker, arrows adjust persistent image offsets instead
 of requesting a manual absolute destination; R resets offsets. Without valid
@@ -44,3 +44,8 @@ webots.log); the console creates no separate evidence log. No config restoration
 is needed. A disconnected console → inspect rig log/5800 ownership and restart
 only your own processes. [First run](../getting-started/first-run.md) explains
 pause/quit/retry semantics.
+
+With more than one tower ([run two towers](../how-to/use-two-towers.md)), each tower has its own OP1
+port: block k adds k × 1000, so tower_b's console is
+`python scripts/manual_console.py --port 6800`. Only the first tower drives the
+wheels.

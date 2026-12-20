@@ -67,14 +67,50 @@ class LayoutTest(unittest.TestCase):
                 self.tower["cameras"] = cameras
                 self.refused(fragment)
 
-    def test_more_than_one_tower_is_refused(self):
+    def test_copied_towers_get_prefixes_and_blocks(self):
         self.towers["towers"]["tower_b"] = dict(copy.deepcopy(self.tower), cameras=["cam3"], port_block=1)
         self.tower["cameras"] = ["cam1", "cam2"]
-        self.refused("supports 1")
+        layout = build_layout(self.towers, self.sensors)
+        self.assertEqual([(t.name, t.port_block, t.device_prefix, t.frame_prefix) for t in layout.towers],
+                         [("tower_a", 0, "", ""), ("tower_b", 1, "tower_b/", "tower_b/")])
+        self.assertEqual(layout.placed_cameras(), ("cam1", "cam2", "cam3"))
+        with self.assertRaisesRegex(LayoutError, "exactly one tower, found 2"):
+            layout.only_tower()
 
-    def test_stacked_mount_is_refused(self):
-        self.tower["mount"]["parent"] = "tower_a/pan"
-        self.refused("Stacked towers")
+    def test_more_than_three_towers_are_refused(self):
+        for name, block in (("tower_b", 1), ("tower_c", 2), ("tower_d", 3)):
+            self.towers["towers"][name] = dict(copy.deepcopy(self.tower), cameras=["cam3"], port_block=block)
+        self.refused("lists 4 towers; at most 3")
+
+    def test_mount_parent_is_the_vehicle_or_an_earlier_towers_frame(self):
+        for parent in ("tower_a/pan", "tower_a", "tower_a/tower_base", "tower_z/sensor_head"):
+            self.tower["mount"]["parent"] = parent      # tower_a is the first tower: nothing before it
+            self.refused("must be 'vehicle' or '<tower>/tower_base'")
+
+    def add(self, name: str, parent: str, cameras: list[str], block: int) -> None:
+        self.towers["towers"][name] = dict(copy.deepcopy(self.tower), cameras=cameras, port_block=block)
+        self.towers["towers"][name]["mount"]["parent"] = parent
+
+    def test_stacked_mounts_name_their_parent_frame(self):
+        self.tower["cameras"] = ["cam1"]
+        self.add("tower_b", "tower_a/tower_base", ["cam3"], 1)
+        self.add("tower_c", "tower_b/sensor_head", ["cam2"], 2)
+        layout = build_layout(self.towers, self.sensors)
+        self.assertEqual([layout.mount_frame(t) for t in layout.towers],
+                         ["vehicle", "tower_base", "tower_b/sensor_head"])
+        self.assertEqual([t.mount.rides for t in layout.towers], [False, False, True])
+        self.assertEqual([getattr(layout.parent_tower(t), "name", None) for t in layout.towers],
+                         [None, "tower_a", "tower_b"])
+
+    def test_a_riding_tower_carries_nothing_and_a_head_carries_one(self):
+        self.tower["cameras"] = ["cam1"]
+        self.add("tower_b", "tower_a/sensor_head", ["cam3"], 1)
+        self.add("tower_c", "tower_b/tower_base", ["cam2"], 2)
+        self.refused("rides another tower's sensor head; a riding tower cannot carry another tower")
+        self.towers["towers"]["tower_c"]["mount"]["parent"] = "tower_a/sensor_head"
+        self.refused("'tower_a/sensor_head', which already carries a tower")
+        self.towers["towers"]["tower_c"]["mount"]["parent"] = "tower_a/tower_base"
+        build_layout(self.towers, self.sensors)
 
     def test_mount_shape(self):
         self.tower["mount"]["translation_m"] = [0.0, 0.0]
@@ -107,9 +143,9 @@ class LayoutTest(unittest.TestCase):
         self.sensors["cameras"]["cam2"]["id"] = 4
         self.refused("must be one of [1, 2, 3]")
 
-    def test_only_cameras_one_and_two_may_change_fov(self):
-        self.sensors["cameras"]["cam3"]["fov_commandable"] = True
-        self.refused("may be true only for cameras [1, 2]")
+    def test_every_camera_may_change_fov(self):
+        cameras = build_layout(self.towers, self.sensors).cameras
+        self.assertTrue(all(spec.section["fov_commandable"] for spec in cameras.values()))
 
     def test_overrides_merge_over_the_type(self):
         self.tower["overrides"] = {"motors": {"pan_motor": {"max_velocity_rad_s": 3.0}},

@@ -10,7 +10,8 @@ from enum import IntEnum
 from typing import Any, Final
 
 MAGIC: Final = b"EOT1"
-VERSION: Final = 1
+#: Version 2 added camera 3's active FOV to gimbal state (type 5).
+VERSION: Final = 2
 HEADER_BYTES: Final = 32
 
 #: `!` is big-endian with no padding: 4s magic, B version, B type, H length,
@@ -134,9 +135,9 @@ _PAN_TILT_STRUCT: Final = struct.Struct("!2d")
 #: camera_id, pixel format code, width, height, active horizontal FOV, RTP ssrc,
 #: payload type. `frame_seq` lives in the header's seq field.
 _CAMERA_META_STRUCT: Final = struct.Struct("!BBHHdIB")
-#: 9 doubles, 3 enum bytes, a presence bitmask, last accepted seq, and the
+#: 10 doubles, 3 enum bytes, a presence bitmask, last accepted seq, and the
 #: accepted/rejected counters.
-_GIMBAL_STATE_STRUCT: Final = struct.Struct("!9d4BqII")
+_GIMBAL_STATE_STRUCT: Final = struct.Struct("!10d4BqII")
 #: kind, camera id, then the three float fields. Unused fields are zero.
 _COMMAND_STRUCT: Final = struct.Struct("!BBH3d")
 #: Sensor geometry is variable length: a version and frame count, then per frame
@@ -217,6 +218,7 @@ def encode_gimbal_state(pan_position_rad: float, tilt_position_rad: float,
                         tilt_rate_meas_rad_s: float | None,
                         command_age_s: float | None,
                         active_fov_cam1_rad: float, active_fov_cam2_rad: float,
+                        active_fov_cam3_rad: float,
                         pan_limit_state: int, tilt_limit_state: int, safety_state: int,
                         last_accepted_seq: int | None,
                         accepted_commands: int, rejected_commands: int) -> bytes:
@@ -230,7 +232,7 @@ def encode_gimbal_state(pan_position_rad: float, tilt_position_rad: float,
     return _GIMBAL_STATE_STRUCT.pack(
         pan_position_rad, tilt_position_rad, pan_rate_cmd_rad_s, tilt_rate_cmd_rad_s,
         pan_rate_meas_rad_s or 0.0, tilt_rate_meas_rad_s or 0.0, command_age_s or 0.0,
-        active_fov_cam1_rad, active_fov_cam2_rad,
+        active_fov_cam1_rad, active_fov_cam2_rad, active_fov_cam3_rad,
         pan_limit_state, tilt_limit_state, safety_state, present,
         # -1 is a sentinel only in the presence of "no command accepted yet";
         # the field is signed so it cannot collide with a real sequence number.
@@ -241,7 +243,7 @@ def encode_gimbal_state(pan_position_rad: float, tilt_position_rad: float,
 
 def decode_gimbal_state(payload: bytes) -> dict[str, Any]:
     values = _unpack(_GIMBAL_STATE_STRUCT, payload, "gimbal_state")
-    present = values[12]
+    present = values[13]
     return {
         "pan_position_rad": values[0], "tilt_position_rad": values[1],
         "pan_rate_cmd_rad_s": values[2], "tilt_rate_cmd_rad_s": values[3],
@@ -249,10 +251,11 @@ def decode_gimbal_state(payload: bytes) -> dict[str, Any]:
         "tilt_rate_meas_rad_s": values[5] if present & GIMBAL_PRESENT_TILT_RATE_MEAS else None,
         "command_age_s": values[6] if present & GIMBAL_PRESENT_COMMAND_AGE else None,
         "active_fov_cam1_rad": values[7], "active_fov_cam2_rad": values[8],
-        "pan_limit_state": values[9], "tilt_limit_state": values[10],
-        "safety_state": values[11],
-        "last_accepted_seq": None if values[13] < 0 else values[13],
-        "accepted_commands": values[14], "rejected_commands": values[15],
+        "active_fov_cam3_rad": values[9],
+        "pan_limit_state": values[10], "tilt_limit_state": values[11],
+        "safety_state": values[12],
+        "last_accepted_seq": None if values[14] < 0 else values[14],
+        "accepted_commands": values[15], "rejected_commands": values[16],
     }
 
 

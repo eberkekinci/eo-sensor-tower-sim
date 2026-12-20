@@ -107,7 +107,7 @@ def static_information(context: DisplayContext) -> list[str]:
         f"Endpoints: OP1 {context.manual_endpoint} | tracker {context.tracker_endpoint}",
         authority,
         "Aim: arrows/IJKL nudge (Manual) or move image offset (Tracker); Shift = large",
-        "Vehicle: WASD; Shift fast; X stop | Optics: 1/2 view; +/- zoom; R reset",
+        "Vehicle: WASD; Shift fast; X stop | Optics: 1/2/3 view; +/- zoom; R reset",
         "Stop: Space/Esc/5 | Centre: C | Quit: Q | Overrides: M/T | Help: H",
     ]
 

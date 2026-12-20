@@ -16,7 +16,7 @@ cameras:
       default: 70
       min: 50                         # min/maxFieldOfView must bracket all presets (0.8727 rad)
       max: 90                         # 1.5708 rad
-    fov_commandable: true             # runtime FOV presets allowed (Cameras 1 & 2 only)
+    fov_commandable: true             # runtime FOV presets allowed
     mount:
       translation_m: [0.105, 0.0, 0.03]  # owner GUI-reviewed
       rotation_axis_angle: [0, 0, 1, 0.0]  # HUMAN-REVIEW: boresight along sensor_head +X
@@ -46,10 +46,11 @@ cameras:
     output: "grayscale_app_level"     # color source -> application-level grayscale conversion
     sampling_period_ms: 40            # 25 fps
     fov_horizontal_deg:
-      fixed: 8                        # fixed during a run (0.1396 rad)
-      min: 5                          # approved configurable range 5-10 deg (0.0873 rad)
+      presets: [6, 8, 10]             # 0.1047 / 0.1396 / 0.1745 rad
+      default: 8
+      min: 5                          # approved range 5-10 deg (0.0873 rad)
       max: 10                         # 0.1745 rad
-    fov_commandable: false            # fixed during a run; NOT commandable at runtime
+    fov_commandable: true             # gimbal state reports its active FOV (EOT1 v2)
     mount:
       translation_m: [0.105, -0.04, 0.0]  # owner GUI-reviewed
       rotation_axis_angle: [0, 0, 1, 0.0]

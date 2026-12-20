@@ -118,7 +118,7 @@ def telemetry_section(acquisition, network) -> dict[str, Any]:
         proto.TelemetryRecord(proto.KIND_GIMBAL_STATE, "gimbal_state", 7, 8_000_000, 720,
                               proto.GimbalStateValues(
                                   0.25, -0.125, 0.5, -0.25, 0.4, None, 0.016,
-                                  1.2217304763960306, 0.6981317007977318,
+                                  1.2217304763960306, 0.6981317007977318, 0.13962634015954636,
                                   "approach_max", "ok", "active", 41, 40, 2)),
     ]
     for name in dt.CAMERA_NAMES:

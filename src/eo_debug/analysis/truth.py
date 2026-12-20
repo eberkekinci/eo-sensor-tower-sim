@@ -96,6 +96,40 @@ class FrameTree:
             raise ValueError("sensor_geometry has no frames")
         return cls(tree)
 
+    def for_tower(self, prefix: str) -> "FrameTree":
+        """One copied tower's frames with `prefix` removed (tower_b/cam3 -> cam3), so
+        every lookup by plain name (sensor_head, pan, cam3) reads that tower. The
+        first tower's prefix is "" and its tree is returned unchanged.
+
+        A stacked tower's base hangs from another tower's frame (its base, or its
+        sensor head through its pan and tilt joints); that frame's chain to the
+        vehicle is kept as `mount:<name>` so it cannot clash with this tower's plain
+        names (`mount:pan` and `mount:tilt` are the carrying tower's joints)."""
+        if not prefix:
+            return self
+
+        def renamed(name: str) -> str:
+            if name.startswith(prefix):
+                return name[len(prefix):]
+            return name if name == "vehicle" else f"mount:{name}"
+        frames = {}
+        for name, frame in self.frames.items():
+            if name.startswith(prefix):
+                frames[renamed(name)] = {**frame, "name": renamed(name), "parent": renamed(str(frame["parent"]))}
+        if "sensor_head" not in frames:
+            raise ValueError(f"sensor_geometry has no {prefix}sensor_head frame")
+        outside = [str(f["parent"]) for n, f in self.frames.items()
+                   if n.startswith(prefix) and not str(f["parent"]).startswith(prefix)]
+        for current in outside:
+            while current != "vehicle" and renamed(current) not in frames:
+                frame = self.frames.get(current)
+                if frame is None:
+                    raise ValueError(f"sensor_geometry: {current} does not descend from vehicle")
+                frames[renamed(current)] = {**frame, "name": renamed(current),
+                                            "parent": renamed(str(frame["parent"]))}
+                current = str(frame["parent"])
+        return FrameTree(frames)
+
     def static(self, name: str) -> tuple[np.ndarray, np.ndarray]:
         frame = self.frames[name]
         return np.array(frame["translation_m"], float), quaternion_matrix(frame["rotation_xyzw"])
@@ -115,8 +149,20 @@ class FrameTree:
             current = frame["parent"]
         return translation, rotation
 
-    def head_in_vehicle(self, pan: np.ndarray, tilt: np.ndarray) -> np.ndarray:
-        """Sensor-head rotation in the vehicle frame from joint angles (n,) -> (n, 3, 3)."""
+    @property
+    def mount_joints(self) -> tuple[str, ...]:
+        """The carrying tower's joints in this tree (`mount:pan`, `mount:tilt`), if any."""
+        return tuple(name for name, frame in self.frames.items()
+                     if name.startswith("mount:") and frame.get("joint_axis") is not None)
+
+    def head_in_vehicle(self, pan: np.ndarray, tilt: np.ndarray,
+                        mount: Mapping[str, np.ndarray] | None = None) -> np.ndarray:
+        """Sensor-head rotation in the vehicle frame from joint angles (n,) -> (n, 3, 3).
+        `mount` gives the carrying tower's joint angles for a riding tower."""
+        angles = {"pan": pan, "tilt": tilt, **(mount or {})}
+        missing = [name for name in self.mount_joints if name not in angles]
+        if missing:
+            raise ValueError(f"sensor_geometry: the head hangs from joints {missing}; their angles are needed")
         rotation = np.broadcast_to(np.eye(3), np.shape(pan) + (3, 3))
         chain = []
         current = "sensor_head"
@@ -128,7 +174,7 @@ class FrameTree:
             _, static = self.static(name)
             rotation = rotation @ static
             if frame.get("joint_axis") is not None:
-                angle = {"pan": pan, "tilt": tilt}[name]
+                angle = angles[name]
                 rotation = rotation @ axis_angle_matrix(frame["joint_axis"], angle)
         return rotation
 
@@ -188,7 +234,10 @@ _presence = presence
 class Truth:
     """ground_truth.csv (plus truth_targets.json) as arrays indexed by truth row."""
 
-    def __init__(self, run_dir: Path, step_s: float, *, require_targets: bool = True) -> None:
+    def __init__(self, run_dir: Path, step_s: float, *, require_targets: bool = True,
+                 head: str = "sensor_head") -> None:
+        """`head`: the truth label of the analysed tower's sensor head (`sensor_head`
+        for the first tower, `<tower>_sensor_head` for the others)."""
         path = Path(run_dir) / "ground_truth.csv"
         with path.open(newline="", encoding="utf-8") as handle:
             header = next(csv.reader(handle))
@@ -204,8 +253,10 @@ class Truth:
                              "(a truth row is missing or duplicated)")
         self.count = rows.size
         self._data = data
-        self.head_position = self._vector("sensor_head")
-        self.head_rotation = self._matrix("sensor_head")
+        self.head_position = self._vector(head)
+        self.head_rotation = self._matrix(head)
+        if head != "sensor_head" and self.head_position is None:
+            raise ValueError(f"{path} has no {head}_* columns")
         self.vehicle_position = self._vector("vehicle")
         self.vehicle_rotation = self._matrix("vehicle")
         self.targets = self._targets(Path(run_dir), require_targets)

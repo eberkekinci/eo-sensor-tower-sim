@@ -87,6 +87,8 @@ PROTO EoSensorTower [
   field SFFloat lrfApertureRad                   0.01
   field MFVec3f lrfLookupTable                   [ 0 0 0, 2000 2000 0 ]
 
+  field MFNode headSlot                          [ ]         # a tower riding the sensor head (launcher-filled)
+
 ]
 {
   Pose {
@@ -138,6 +140,8 @@ PROTO EoSensorTower [
           }
         ]
         endPoint Solid {
+          # Block 0 keeps Webots' default name; a copied tower's bodies need their own.
+          name "%<= fields.devicePrefix.value === '' ? 'solid' : fields.devicePrefix.value + 'pan_body' >%"
           translation IS panAnchor
           children [
             DEF PAN_BODY_VISUAL Pose {
@@ -175,6 +179,7 @@ PROTO EoSensorTower [
                 }
               ]
               endPoint Solid {
+                name "%<= fields.devicePrefix.value === '' ? 'solid' : fields.devicePrefix.value + 'tilt_assembly' >%"
                 translation IS tiltAnchor
                 children [
                   Pose {
@@ -284,6 +289,9 @@ PROTO EoSensorTower [
                         aperture IS lrfApertureRad
                         resolution IS lrfResolutionM
                       }
+                      # Another tower riding this sensor head (mount.parent <tower>/sensor_head);
+                      # the launcher fills it. Its pose is in the sensor-head frame.
+                      Group { children IS headSlot }
                     ]
                   }
                 ]

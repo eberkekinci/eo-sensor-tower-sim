@@ -6,6 +6,67 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- **Configurable towers, milestone 2: tower copies, per-tower debug tools,
+  stacked and riding towers.** A layout
+  can carry up to three towers, each a full copy of its type with its own
+  devices (`tower_b/pan_motor`, ...), frames (`tower_b/sensor_head`, ...), safety
+  layer, operator and track controller, and its own port block (block k shifts
+  the tower's OP1, tracker and tower telemetry ports by k × 1000; cameras keep
+  theirs). The launcher adds the extra tower nodes to the
+  run's world, so worlds are unchanged. Preflight refuses towers whose swept
+  volumes can meet and cameras that look across another tower at home. Only the
+  first tower's operator drives the wheels; OP1 `DRIVE` on another tower is
+  refused. A copied tower writes its results under `operator/<tower>/`,
+  `controller_steps.csv` gains per-tower command columns and `ground_truth.csv`
+  gains `<tower>_sensor_head_*` columns. `--debug-tracking` records every tower.
+  The operator station and example tracker take `--tower`; the station draws
+  the laser mark from its tower's frames. `vehicle_imu` and `sensor_geometry`
+  are sent to every tower's port block (`tower_b`: 6711 and 6715), so each
+  tower's station and oracle receive them; each block's geometry carries that
+  tower's frame tree (its frames, its carrying chain and `vehicle_imu`), since
+  three towers' full tree is larger than one datagram. New example
+  `dual_drone` (two targets) and how-to
+  [run two towers on the vehicle](docs/how-to/use-two-towers.md). The debug
+  analysis takes `--tower` or `--all-towers` (`tracking_analysis_<tower>/`); the
+  oracle works on the tower that carries its camera, with a scene-truth copy per
+  tower (port + block × 1000); the stream monitor listens to every tower; a
+  copied tower's rejected tracker datagrams log as `tower_b/command_channel`.
+  The validation tools measure on the tower that carries the cameras they need
+  (`check_truth_alignment.py` also checks that tower's truth columns), and
+  `score_run_baseline.py --traces` compares every tower's recording. A tower can
+  ride on an earlier tower's sensor head (`mount.parent: tower_a/sensor_head`):
+  the lower pan and tilt carry it, its own joints move only when commanded, the
+  launcher nests it in the lower head (`EoSensorTower.headSlot`) and the
+  placement check tests it against the lower tower over its tilt range. A tower
+  can also stand fixed on an earlier tower's base (`tower_a/tower_base`), with a
+  launcher-drawn bracket. The default single-tower layout is unchanged.
+
+- The tracking debugger's controller direction check fits against the error
+  the controller acts on: zero inside its deadband. Previously, arrivals
+  inside the deadband (most of them on a well-tracked axis) could tip the fit
+  to a false `controller.wrong_direction`. The reported response is now the
+  controller's gain (about −8/s for the default PID). An oscillation the
+  tower's base drives (the vehicle, or a carrying tower's nudges under a
+  riding one) is reported as forced by the base, with the share the tower
+  removed, instead of as a loop oscillation.
+
+- **Breaking: EOT1 version 2. Camera 3 zooms.** Gimbal state (type 5) gains
+  `active_fov_cam3_rad` after camera 2's (payload offset 72; 100 bytes, was 92),
+  and every EOT1 header carries version 2. A version-1 receiver rejects every
+  datagram as `bad_version`, so update receivers with the simulator. Camera 3
+  now zooms through presets 6/8/10° and starts at 8° as before. Any camera may
+  be zoomable or fixed: `fov_commandable: false` with a `fixed` FOV still keeps
+  a camera fixed for the run. The scripted scenario steps camera 3's presets
+  too.
+
+- The placement check models the vehicle (the Pioneer 3-AT's collision
+  shapes), also for a single tower: it refuses a tower sunk into the vehicle
+  (a base may stand in the deck, but its top must rise above it), a head that
+  can swing into it and a camera that sees it at home. The home-view test is
+  now exact near the camera. Brackets and spacers are aluminium Solids with
+  collision boxes; Webots merges their mass into the vehicle or the lower tilt
+  assembly (a stacked example's bracket adds about 4.2 kg to the vehicle).
+
 - **Configurable towers, milestone 1:** the tower is now a configurable type in
   `config/towers.yaml`, and the vehicle layout lists the towers it carries (one in
   this release). A tower carries one to three of the catalog cameras (`cam1`,

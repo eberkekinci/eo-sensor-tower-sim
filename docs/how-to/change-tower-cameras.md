@@ -17,11 +17,12 @@ must be named after it:
 |---|---|---|---|---|
 | `cam1` | 1 | colour (`rgb`) | presets 60/70/80°, default 70° | yes |
 | `cam2` | 2 | monochrome (`grayscale_app_level`) | presets 30/40/50°, default 40° | yes |
-| `cam3` | 3 | monochrome (`grayscale_app_level`) | fixed 8° | no |
+| `cam3` | 3 | monochrome (`grayscale_app_level`) | presets 6/8/10°, default 8° | yes |
 
 A camera keeps its ID, SSRC and video and metadata ports wherever it is mounted.
-Only cameras 1 and 2 may be zoomable: the gimbal-state message has active-FOV
-slots for those two only.
+Any camera may be zoomable or fixed: gimbal state reports the active FOV of all
+three (EOT1 version 2). A fixed camera sets `fov_commandable: false` and gives one
+`fixed` FOV instead of `presets` and `default`.
 
 ## 1. Choose the cameras
 
@@ -36,7 +37,7 @@ towers:
 A camera on no tower is not rendered and has no stream. Its ID is refused like
 an unknown one: an FOV command or tracker measurement naming it is rejected
 with "is not on this tower", and the operator console refuses zoom on it. In
-gimbal state, the FOV slot of an absent camera 1 or 2 reads NaN.
+gimbal state, the FOV slot of an absent camera reads NaN.
 
 ## 2. Change a camera's colour
 
@@ -92,8 +93,9 @@ The monitor listens only to the carried cameras' metadata. Then run the
 selected camera. A recording made with `--debug-tracking` analyses as usual
 ([debug tracking](debug-tracking.md)).
 
-Some validation tools need particular cameras, and refuse clearly when the
-tower doesn't carry them:
+Some validation tools need particular cameras. Each tool measures on the tower
+that carries them, and refuses clearly when no tower does (cameras 1 and 3 must
+share a tower for `check_truth_alignment.py`):
 
 | Tool | Needs |
 |---|---|
@@ -109,8 +111,8 @@ tower doesn't carry them:
   timing profile is validated with three 640×512 renders, and the wire carries
   camera IDs 1–3.
 - Resolution is fixed at 640×512.
-- One tower per vehicle in this release. More towers, and towers stacked on
-  towers, are planned.
+- Up to three towers ([run two towers](use-two-towers.md)), on the vehicle,
+  fixed on another tower's base or riding another tower's sensor head.
 
 Restore the shipped files when you are done, for example with
 `git checkout -- config/towers.yaml config/sensors.yaml`.

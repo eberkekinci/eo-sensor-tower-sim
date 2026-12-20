@@ -81,8 +81,8 @@ terminal:
 python scripts/eo_net_command_client.py fov --camera 1 --degrees 60
 ```
 
-Camera 1/2 then slew at the configured rate to the allowed preset; a fixed camera
-(camera 3 as shipped) and a camera the tower does not carry are refused. The CLI persists its sequence in the system temporary folder
+The camera then slews at the configured rate to the allowed preset; a camera
+configured with a fixed FOV and a camera the tower does not carry are refused. The CLI persists its sequence in the system temporary folder
 per checkout name: `--reset-sequence` is safe only after a rig restart, and one
 tracker writer should own the sequence. EOT1 MOVE, CENTER and STOP are refused
 on the tracker port with `wrong_profile`; `inject-bad` demonstrates those refusals.
@@ -94,3 +94,7 @@ hard client crash the rig still times out/decays. No config changes need restore
 Wrong-profile error → the client sent EOT1 motion, which trackers may not send; no status → inspect rig log
 and ports; stale/replayed refusal → retain original source time and use one
 coordinated increasing sender sequence. Restart both for a new clean sequence.
+
+With more than one tower ([run two towers](../how-to/use-two-towers.md)), send measurements to the
+tracker port of the tower that carries the measured camera: block k adds
+k × 1000 (tower_b: 6820).

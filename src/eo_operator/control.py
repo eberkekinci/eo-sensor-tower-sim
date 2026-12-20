@@ -40,6 +40,9 @@ class OperatorControl:
         self.rates = [0.0, 0.0]
         self.drive = {"throttle": (0.0, 0.0), "turn": (0.0, 0.0)}
         self.wheel_rates = [0.0, 0.0]
+        #: None when this tower's operator drives the wheels; otherwise the refusal
+        #: reason for DRIVE (only the first tower's operator drives them).
+        self.drive_refusal: str | None = None
         self.last_step_s: float | None = None
         self.centering = False
         self.fov_targets_rad = {
@@ -162,6 +165,8 @@ class OperatorControl:
                 self.target[index] = max(limit.min_rad, positions[index] - ahead,
                                          min(limit.max_rad, positions[index] + ahead,
                                              self.target[index] + increment))
+        elif verb == "DRIVE" and self.drive_refusal is not None:
+            self._refuse(self.drive_refusal)
         elif verb == "DRIVE":
             self._set_message(f"vehicle {args[0]} pulse requested ({args[2]})")
             speed = (self.config.fast_wheel_speed_rad_s if args[2] == "fast"

@@ -20,7 +20,7 @@ class ConfigurationReferenceTests(unittest.TestCase):
         names=("assets.json", "towers.yaml","network.yaml","operator.json","pipeline.yaml",
             "propeller_animation.json","runtime.json","sensors.yaml","simulation.yaml",
             "timing_profiles.yaml","tracking_control.json","controllers/pid.json","controllers/example_proportional.json",
-            "scenarios/single_drone.yaml",
+            "scenarios/single_drone.yaml", "scenarios/dual_drone.yaml",
             "scenarios/multi_drone.yaml","scenarios/moving_cars.yaml")
         for path in [*(ROOT/"config"/name for name in names),ROOT/"example_apps/tracker/config/tracker.yaml"]:
             title="### "+path.relative_to(ROOT).as_posix()+"\n"

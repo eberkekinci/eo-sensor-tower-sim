@@ -230,7 +230,7 @@ APP = r"""
     var dropped = rec.dropped;
     var health = rec.complete === undefined ? "unknown" :
       (rec.complete ? "complete" : "INCOMPLETE") + ", " + (dropped === undefined ? "?" : dropped) + " rows dropped";
-    var items = [["World", run.example], ["Duration", run.duration_s !== undefined ? fmt(run.duration_s) + " s" : null],
+    var items = [["World", run.example], ["Tower", run.tower_option ? run.tower : null], ["Duration", run.duration_s !== undefined ? fmt(run.duration_s) + " s" : null],
                  ["Timing profile", run.timing_profile], ["Controller", run.controller],
                  ["Loop model", run.loop_model], ["Tracked target", (run.tracked_target || "none") + (run.target_forced ? " (forced)" : "")],
                  ["Recording", health], ["Analysis", run.analysis_version]];
@@ -574,7 +574,8 @@ APP = r"""
   }
   function renderFooter(root) {
     var run = DOC.run;
-    var text = [el("div", null, ["Regenerate: ", el("code", {text: "python scripts/analyze_tracking.py " + run.run_dir + " --force"})]),
+    var text = [el("div", null, ["Regenerate: ", el("code", {text: "python scripts/analyze_tracking.py " + run.run_dir +
+                      (run.tower_option ? " --tower " + run.tower_option : "") + " --force"})]),
                 el("div", null, ["Reading this report: ", el("code", {text: "docs/how-to/debug-tracking.md"}), " · checks, finding and chart ids: ",
                                  el("code", {text: "docs/reference/tracking-debug.md"})]),
                 el("div", {cls: "notice", text: "Time charts share one time axis: drag or scroll in any of them, or use the bar at the bottom. " +

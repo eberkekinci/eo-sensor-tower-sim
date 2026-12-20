@@ -85,14 +85,15 @@ def check_controller_python() -> None:
                          "recreate .venv or correct Webots Preferences > General > Python command.")
 
 
-def check_scene_truth(network, truth_stream: bool) -> dict | None:
+def check_scene_truth(network, truth_stream: bool, copies: tuple = ()) -> dict | None:
     """The debug truth stream's start rules (docs/reference/protocols.md#scene-truth).
 
     `run_example.py --truth-stream` is its only switch: an enabled entry without the
     flag is refused, so a configuration can never turn truth on silently. With the
     flag, the entry must exist, a loopback destination port must be free (no stale
     consumer from another simulator), and the configured telemetry protocol must
-    transmit scene_truth records.
+    transmit scene_truth records. `copies`: each further tower's truth copy endpoint,
+    checked like the main one.
     """
     from eo_network.config import SCENE_TRUTH_CHANNEL
     key = f"network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}"
@@ -111,7 +112,7 @@ def check_scene_truth(network, truth_stream: bool) -> dict | None:
     except ValueError:
         loopback = False
     if loopback:
-        require_free_endpoints([(endpoint.host, endpoint.port)])
+        require_free_endpoints([(endpoint.host, endpoint.port), *((c.host, c.port) for c in copies)])
     from eo_network import protocol as proto
     instance = proto.load_telemetry_protocol(network.protocol)
     record = proto.TelemetryRecord(proto.KIND_SCENE_TRUTH, SCENE_TRUTH_CHANNEL, 0, 0, 0,
@@ -124,7 +125,10 @@ def check_scene_truth(network, truth_stream: bool) -> dict | None:
     if not datagrams:
         raise ValueError(f"--truth-stream: telemetry protocol {network.protocol!r} transmits no "
                          "scene_truth records, so the stream would be empty.")
-    return {"host": endpoint.host, "port": endpoint.port, "protocol": network.protocol}
+    checked = {"host": endpoint.host, "port": endpoint.port, "protocol": network.protocol}
+    if copies:
+        checked["copy_ports"] = [copy.port for copy in copies]
+    return checked
 
 
 def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", *,
@@ -134,7 +138,7 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
     controller; `truth_stream` is run_example.py --truth-stream."""
     from eo_cli.configure import read_local
     from eo_cli.run_example import load_traffic_settings, check_sumo_runtime
-    from eo_acquisition.config_loader import load_acquisition_config, load_layout
+    from eo_acquisition.config_loader import carried_cameras, load_layout, load_tower_acquisitions
     from eo_acquisition.timing_profiles import load_timing_profile
     from eo_gimbal_control.config import load_control_config
     from eo_network.config import load_network_config, port_table
@@ -156,20 +160,26 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
     check_controller_python()
     if not (root / "protos/generated/AnimatedMavic.proto").is_file():
         raise ValueError(f"Generated Mavic asset is missing; run {host.venv_python_hint()} scripts/configure.py without --check.")
-    acquisition = load_acquisition_config(root, timing_profile)
-    load_control_config(root, acquisition)
-    network = load_network_config(root, acquisition.cameras)
+    # Every tower's acquisition and policy configuration; the first tower's also
+    # answers vehicle-wide questions (step, timing grid), as in the tower controller.
+    layout = load_layout(root)
+    acquisitions = load_tower_acquisitions(root, timing_profile)
+    for name, tower_acquisition in acquisitions.items():
+        load_control_config(root, tower_acquisition, name)
+    acquisition = acquisitions[layout.towers[0].name]
+    network = load_network_config(root, carried_cameras(acquisitions))
     operator = load_operator_config(root)
     # Every tower's telemetry, tracker and OP1 ports, refusing any port used twice.
-    ports = port_table(network, tuple(spec.port_block for spec in load_layout(root).towers), operator.port)
+    ports = port_table(network, tuple(spec.port_block for spec in layout.towers), operator.port)
     tracking = with_controller(load_tracking_config(root), controller, controller_settings)
     # Build the selected track controller once so bad settings or a bad class
     # fail here, before Webots starts.
     from eo_tracking.controller import camera_models, load_track_controller
-    load_track_controller(root, tracking, step_s=acquisition.basic_time_step_ms / 1000.0,
-                          cameras=camera_models(acquisition),
-                          motor_max_rate_rad_s=(acquisition.pan_motor.max_rate_rad_s,
-                                                acquisition.tilt_motor.max_rate_rad_s))
+    for tower_acquisition in acquisitions.values():
+        load_track_controller(root, tracking, step_s=tower_acquisition.basic_time_step_ms / 1000.0,
+                              cameras=camera_models(tower_acquisition),
+                              motor_max_rate_rad_s=(tower_acquisition.pan_motor.max_rate_rad_s,
+                                                    tower_acquisition.tilt_motor.max_rate_rad_s))
     load_pipeline_config(root)
     period_ns = acquisition.basic_time_step_ms * 1_000_000
     profile = load_timing_profile(root, timing_profile)
@@ -184,6 +194,9 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
     tower_proto_fields(root)
     vehicle_imu_proto_fields(root)
     check_world_geometry(world, root)
+    # More than one tower: no two may run into each other, no camera looks across another at home.
+    from eo_runtime.placement import check_placement
+    check_placement(root)
     assets = require_world_assets(root, [world], webots_home=Path(local["webots_home"]))
     if network.backend == "udp_rtp":
         require_native(Path(network.backend_settings["library_path"]))
@@ -193,7 +206,8 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
     if network.enabled:
         endpoints += [(network.command_channel.bind_host, tower.command_port) for tower in ports.values()]
     require_free_endpoints(endpoints)
-    scene_truth = check_scene_truth(network, truth_stream)
+    scene_truth = check_scene_truth(network, truth_stream, tuple(
+        tower.scene_truth for block, tower in sorted(ports.items()) if block and tower.scene_truth is not None))
     traffic = load_traffic_settings(scenario, world, acquisition.basic_time_step_ms) if declares_city_scene(scenario, world) else None
     pedestrians = load_pedestrians(scenario) if traffic is not None else None
     sumo = check_sumo_runtime(Path(local["webots_home"]), traffic["traci_port"]) if traffic else None
@@ -204,10 +218,10 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
 
 
 def check_tracker(root: Path, config: Path, timing_profile: str = "baseline_25fps",
-                  require_display: bool = True) -> None:
+                  require_display: bool = True, tower: str | None = None) -> None:
     """OpenCV contrib, the bridge and free receive ports; a display unless the caller opens no window."""
     from tracker.config import load_config
-    settings = load_config(config, root, timing_profile)
+    settings = load_config(config, root, timing_profile, tower)
     hint = f'Install the optional tracker with {host.venv_python_hint()} -m pip install -e ".[tracker]"'
     try:
         cv2 = importlib.import_module("cv2")
@@ -234,51 +248,64 @@ def check_oracle(root: Path, camera_id: int, timing_profile: str = "baseline_25f
 
     It receives the selected camera's metadata, sensor_geometry and the debug
     scene_truth stream, and sends EOM2 measurements to the tower's tracker port.
+    The tower is the one that carries the camera: its truth copy (the scene_truth
+    port shifted by its port block), its tracker port and its frame prefix.
     """
-    from eo_acquisition.config_loader import load_acquisition_config
+    from eo_acquisition.config_loader import carried_cameras, load_layout, load_tower_acquisitions
     from eo_network import protocol as proto
     from eo_network.config import SCENE_TRUTH_CHANNEL, load_network_config
+    from eo_operator.config import load_operator_config
     from eo_tracking.config import load_tracking_config
     from eo_tracking.measurement import load_measurement_codec
-    acquisition = load_acquisition_config(root, timing_profile)
-    network = load_network_config(root, acquisition.cameras)
+    layout = load_layout(root)
+    acquisitions = load_tower_acquisitions(root, timing_profile)
+    network = load_network_config(root, carried_cameras(acquisitions))
     video = network.video_for_camera_id(camera_id)
     if video is None:
         carried = ", ".join(f"{settings.camera_id} ({name})" for name, settings in network.video.items())
         raise ValueError(f"camera {camera_id} is not on the tower; config/towers.yaml carries {carried}")
+    # The tower that carries the camera owns the tracker port and the truth copy.
+    carrier = next(tower for tower in layout.towers if video.stream in tower.cameras)
+    acquisition = acquisitions[carrier.name]
+    ports = network.tower_ports(carrier.port_block, load_operator_config(root).port)
+    tracker_port = ports.command_port
     if not video.metadata_enabled:
         raise ValueError(f"camera {camera_id} has no enabled metadata stream in config/network.yaml")
-    truth = network.telemetry.get(SCENE_TRUTH_CHANNEL)
+    truth = ports.scene_truth
     if truth is None:
         raise ValueError(f"config/network.yaml has no network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL}")
     if "sensor_geometry" not in network.telemetry_enabled:
         raise ValueError("the oracle needs the sensor_geometry stream (network.outbound.telemetry.vehicle.sensor_geometry)")
+    geometry = ports.vehicle["sensor_geometry"]   # the carrying tower's copy
     receive = {"metadata": (video.metadata_endpoint.host, video.metadata_endpoint.port),
-               "sensor_geometry": (network.telemetry["sensor_geometry"].host,
-                                   network.telemetry["sensor_geometry"].port),
+               "sensor_geometry": (geometry.host, geometry.port),
                SCENE_TRUTH_CHANNEL: (truth.host, truth.port)}
     require_free_endpoints(list(receive.values()))
     spec = os.environ.get("EO_NETWORK_PROTOCOL", "").strip() or network.protocol
     decode = proto.telemetry_decoder(proto.load_telemetry_protocol(spec), spec)
     codec_spec = load_tracking_config(root).measurement_codec
     return {"receive": receive, "metadata_channel": video.stream,
-            "tracker": (network.command_channel.bind_host, network.command_channel.port),
+            "tracker": (network.command_channel.bind_host, tracker_port),
             "decode": decode, "protocol": spec, "codec": load_measurement_codec(codec_spec),
+            "tower": carrier.name, "frame_prefix": carrier.frame_prefix,
             "codec_spec": codec_spec, "step_s": acquisition.basic_time_step_ms / 1000.0}
 
 
 def check_station(root: Path, config: Path, timing_profile: str = "baseline_25fps",
-                  headless: bool = False) -> None:
+                  headless: bool = False, tower: str | None = None) -> None:
     """The tracker's receive-side checks plus the OP1 profile the console half sends to."""
     from eo_operator.config import load_operator_config
+    from tracker.config import load_config
     load_operator_config(root)
     # The station's headless run opens no window, so it needs no display.
-    check_tracker(root, config, timing_profile, require_display=not headless)
+    check_tracker(root, config, timing_profile, require_display=not headless, tower=tower)
     from operator_station.telemetry_receiver import load_client_decoder, load_telemetry_endpoint
     # The station decodes LRF and geometry with the simulator's codec; it must have decode().
     load_client_decoder(root)
-    endpoints = [load_telemetry_endpoint(root, channel) for channel in ("lrf_range", "sensor_geometry")]
-    require_free_endpoints([(item.host, item.port) for item in endpoints if item.enabled])
+    shift = load_config(config, root, timing_profile, tower).port_shift
+    # The tower's LRF port and its sensor_geometry copy must be free.
+    endpoints = [load_telemetry_endpoint(root, channel, shift) for channel in ("lrf_range", "sensor_geometry")]
+    require_free_endpoints([(endpoint.host, endpoint.port) for endpoint in endpoints if endpoint.enabled])
 
 
 def check_operation(root: Path, operation: str, example: str | None = None,

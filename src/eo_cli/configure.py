@@ -14,7 +14,7 @@ import urllib.request
 from eo_runtime import host
 from eo_runtime.paths import project_root
 ROOT = project_root()
-from eo_acquisition.config_loader import load_acquisition_config
+from eo_acquisition.config_loader import load_tower_acquisitions
 from eo_runtime.build_policy import (
     BuildPolicy, ancestry_receipt, commit_hash, compatible_run, installed_commit, load_build_policy,
 )
@@ -157,7 +157,7 @@ def main():
     parser.add_argument('--check', action='store_true', help='Check cached compatibility offline without changing it.')
     args = parser.parse_args()
     try:
-        config = load_acquisition_config(ROOT)
+        config = next(iter(load_tower_acquisitions(ROOT).values()))  # vehicle-wide step: first tower
         if args.check:
             data = read_local()
             if not (ROOT/'protos/generated/AnimatedMavic.proto').is_file():

@@ -146,8 +146,10 @@ class Oracle:
 
     def __init__(self, *, camera_id: int, target_id: str | None, faults: Faults, seed: int, step_s: float,
                  encode: Callable[[TrackingMeasurement], bytes], send: Callable[[bytes], None],
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, frame_prefix: str = "") -> None:
         self.camera_id = camera_id
+        #: The camera's tower's frame prefix in sensor_geometry ("" for the first tower).
+        self.frame_prefix = frame_prefix
         self.target_id = target_id
         self.faults = faults
         self.window = TruthWindow(step_s)
@@ -166,7 +168,7 @@ class Oracle:
     # -- inputs ----------------------------------------------------------------
     def handle_geometry(self, values: Any) -> None:
         if self.mount is None:
-            mounts = camera_mounts(FrameTree.from_frames(values.frames))
+            mounts = camera_mounts(FrameTree.from_frames(values.frames).for_tower(self.frame_prefix))
             if self.camera_id not in mounts:
                 raise ValueError(f"sensor_geometry has no frame for camera {self.camera_id}")
             self.mount = mounts[self.camera_id]

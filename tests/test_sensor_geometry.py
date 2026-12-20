@@ -242,7 +242,7 @@ class WorldTests(unittest.TestCase):
         shipped = (ROOT / "worlds/single_drone.wbt").read_text(encoding="utf-8")
         renamed = shipped.replace('towerName "tower_a"', 'towerName "tower_b"')
         with self.assertRaisesRegex(geo.GeometryConfigError,
-                                    r"names \['tower_a'\] but the world has no.*EoSensorTower \['tower_b'\]"):
+                                    r"first tower is 'tower_a' but the world has no.*EoSensorTower \['tower_b'\]"):
             geo.check_world_geometry(self.world(text=renamed), ROOT)
         unnamed = shipped.replace('      towerName "tower_a"\n', "")
         geo.check_world_geometry(self.world(text=unnamed), ROOT)          # omitted: tower_a
@@ -334,7 +334,7 @@ class WireAndCodecTests(unittest.TestCase):
             proto.TelemetryRecord(proto.KIND_CAMERA_METADATA, "cam2", 4, 40_000_000, 3600,
                                   proto.CameraMetadataValues(2, "cam2", True, 640, 512, 0.7, 0x0E051002, 96)),
             proto.TelemetryRecord(proto.KIND_GIMBAL_STATE, "gimbal_state", 9, 8_000_000, 720,
-                                  proto.GimbalStateValues(0.1, 0.2, 0.0, 0.0, None, 0.01, None, 1.2, 0.7,
+                                  proto.GimbalStateValues(0.1, 0.2, 0.0, 0.0, None, 0.01, None, 1.2, 0.7, 0.14,
                                                           "ok", "approach_max", "active", None, 3, 1)),
         ]
         for record in records:

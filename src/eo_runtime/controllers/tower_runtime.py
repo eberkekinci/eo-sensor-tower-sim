@@ -43,9 +43,12 @@ class TowerRuntime:
         self.wheels = tuple(wheels)
         #: (camera id, stream) of the cameras this tower carries, in id order.
         self.cameras = tuple((camera.camera_id, name) for name, camera in acquisition.cameras.items())
-        self.payload_stream = dt.STREAM_PAYLOAD_IMU
-        self.joint_stream = dt.STREAM_PAN_TILT
-        self.gimbal_state_stream = GIMBAL_STATE_STREAM
+        #: This tower's stream keys: plain in port block 0, "<tower>/<stream>" after.
+        self.payload_stream = dt.tower_stream(dt.STREAM_PAYLOAD_IMU, spec.device_prefix)
+        self.joint_stream = dt.tower_stream(dt.STREAM_PAN_TILT, spec.device_prefix)
+        self.gimbal_state_stream = dt.tower_stream(GIMBAL_STATE_STREAM, spec.device_prefix)
+        #: Appended to run-level summary keys: "" in port block 0, " (<tower>)" after.
+        self.label = "" if not spec.device_prefix else f" ({spec.name})"
         #: eo_debug.tower.TrackingDebugRecorder when --debug-tracking records this tower.
         self.tracking_debug = None
         self.commands_polled = self.commands_accepted = self.commands_rejected = 0
@@ -68,7 +71,8 @@ class TowerRuntime:
             backend.open_datagram_receiver(channel.bind_host, ports.command_port,
                                            channel.receive_timeout_ms),
             diagnostics, queue_capacity=channel.queue_capacity, validate_crc=channel.validate_crc,
-            command_protocol=MeasurementProtocol(command_protocol, measurement_codec))
+            command_protocol=MeasurementProtocol(command_protocol, measurement_codec),
+            stream=spec.device_prefix + "command_channel")
         self.operator = operator if operator is not None else TrackingOperatorControl(
             self.operator_config, self.gimbal, acquisition, control, tracking_config=tracking_config)
         # A mode barrier must consume the complete bounded tracker batch,
@@ -231,9 +235,15 @@ class TowerRuntime:
         for motor in (self.rate_adapter.pan_motor, self.rate_adapter.tilt_motor):
             motor.setVelocity(0.0)
 
+    def results_dir(self, run_results: Path) -> Path:
+        """Where this tower writes its operator results: the run's operator directory in
+        port block 0, its `<tower>/` subdirectory after."""
+        return run_results if not self.spec.device_prefix else run_results / self.spec.name
+
     def close_operator(self, results_dir: Path, now: float) -> None:
         """Close the OP1 input and write the operator results."""
         self.operator_source.close()
+        results_dir.mkdir(parents=True, exist_ok=True)
         report = self.gimbal.report()
         (results_dir / "operator_summary.json").write_text(json.dumps({
             "profile": "measurement",

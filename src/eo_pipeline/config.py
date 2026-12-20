@@ -169,6 +169,18 @@ def for_cameras(config: PipelineConfig, cameras: Iterable[str]) -> PipelineConfi
     return replace(config, queues=queues)
 
 
+def for_towers(config: PipelineConfig, prefixes: Iterable[str],
+               streams: Iterable[str]) -> PipelineConfig:
+    """`config` plus a queue for each copied tower's `streams` (keyed prefix + stream),
+    sized like port block 0's queue for the same stream."""
+    queues = dict(config.queues)
+    streams = tuple(streams)
+    for prefix in prefixes:
+        for stream in streams:
+            queues[prefix + stream] = config.queues[stream]
+    return replace(config, queues=queues)
+
+
 def load_pipeline_config(project_root: Path) -> PipelineConfig:
     """Read and validate `config/pipeline.yaml` beneath `project_root`."""
     import yaml  # imported here so the package stays importable without PyYAML

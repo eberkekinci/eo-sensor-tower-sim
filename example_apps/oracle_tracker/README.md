@@ -30,7 +30,7 @@ Writing the oracle's output inside the run directory (`RUN_DIR/oracle`) lets
 
 | Argument | Meaning |
 |---|---|
-| `--camera {1,2,3}` | The camera whose frames it measures (default 1) |
+| `--camera {1,2,3}` | The camera whose frames it measures (default 1); with more than one tower, the oracle drives the tower that carries it (its truth copy, frames and tracker port) |
 | `--target ID` | The truth target to follow (default: the only fleet target; ids are in the run's `truth_targets.json`) |
 | `--seconds N` | Wall seconds after the first frame (it also stops when the simulator stops sending) |
 | `--output DIR` | A new directory for `oracle_run.json` and `oracle_measurements.csv` |

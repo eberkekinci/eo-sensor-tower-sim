@@ -67,7 +67,7 @@ class AnimationTest(unittest.TestCase):
         self.assertEqual(transform(original),variant)
 
     def test_release_world_uses_animated_variant(self):
-        expected = {"moving_cars.wbt": 1, "multi_drone.wbt": 3, "single_drone.wbt": 1}
+        expected = {"dual_drone.wbt": 2, "moving_cars.wbt": 1, "multi_drone.wbt": 3, "single_drone.wbt": 1}
         self.assertEqual(set(expected), set(BUILTIN_WORLD_NAMES))
         for name in BUILTIN_WORLD_NAMES:
             text = (ROOT / "worlds" / name).read_text(encoding="utf-8")

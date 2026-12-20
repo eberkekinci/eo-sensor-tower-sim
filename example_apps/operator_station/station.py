@@ -129,9 +129,11 @@ class Station:
         tree = self.frame_tree()
         if tree is None:
             return None, "laser mark waiting for geometry"
-        camera = self.cameras[self.selected].name
-        if camera not in tree or LRF_FRAME not in tree:
-            return None, f"geometry has no {camera} or {LRF_FRAME} frame"
+        # A copied tower's frames carry its prefix (tower_b/cam3, tower_b/pan, ...).
+        prefix = getattr(self.config, "frame_prefix", "")
+        camera, lrf_frame = prefix + self.cameras[self.selected].name, prefix + LRF_FRAME
+        if camera not in tree or lrf_frame not in tree:
+            return None, f"geometry has no {camera} or {lrf_frame} frame"
         fov = self.session.fov_rad.get(self.selected)
         if fov is None:
             return None, "laser mark waiting for camera FOV"
@@ -141,9 +143,9 @@ class Station:
         values = received.record.values
         stale = self._clock() - received.received_s > self.lrf_stale_s
         no_return = values.range_m >= self.lrf_max_range_m
-        joints = {name: math.radians(float(self.status.get(f"{name}_deg") or 0.0))
+        joints = {prefix + name: math.radians(float(self.status.get(f"{name}_deg") or 0.0))
                   for name in ("pan", "tilt")}
-        pixel = laser_pixel(tree, camera, LRF_FRAME, None if no_return else values.range_m, fov,
+        pixel = laser_pixel(tree, camera, lrf_frame, None if no_return else values.range_m, fov,
                             self.config.width_px, self.config.height_px, joints)
         if pixel is None:
             return None, "laser is not in front of this camera"

@@ -12,8 +12,10 @@ Per run (a `scripts/run_example.py --output` directory):
 - emitter health and per-stream frame counts from operator/network_summary.txt.
 
 `--traces A B` also compares two runs' recorded traces (tracking_debug/steps.csv
-joint angles and rates, ground_truth.csv poses) row by row and reports whether
-they are bit-identical, or the largest difference.
+joint angles and rates of every tower, ground_truth.csv poses) row by row and
+reports whether they are bit-identical, or the largest difference. The first
+tower's steps are `steps`; another tower's (operator/<tower>/tracking_debug/)
+are `steps_<tower>`, "missing" when only one run recorded it.
 
 Usage:
   python tools/validation/score_run_baseline.py outputs/RUN [outputs/RUN ...] [--json FILE]
@@ -127,9 +129,19 @@ def _columns(path: Path, wanted: Sequence[str] | None) -> tuple[list[str], list[
         return [header[i] for i in keep], [[row[i] for i in keep] for row in reader]
 
 
+def _trace_files(run: Path) -> list[tuple[str, str]]:
+    """(label, path relative to the run) of every tower's recorded steps."""
+    files = [("steps", "operator/tracking_debug/steps.csv")]
+    for path in sorted((run / "operator").glob("*/tracking_debug/steps.csv")):
+        files.append((f"steps_{path.parent.parent.name}", path.relative_to(run).as_posix()))
+    return files
+
+
 def compare_traces(a: Path, b: Path) -> dict[str, Any]:
     out = {}
-    for label, relative, wanted in (("steps", "operator/tracking_debug/steps.csv", TRACE_COLUMNS),
+    towers = dict(_trace_files(a))
+    towers.update(_trace_files(b))
+    for label, relative, wanted in (*((label, relative, TRACE_COLUMNS) for label, relative in towers.items()),
                                     ("ground_truth", "ground_truth.csv", None)):
         pa, pb = a / relative, b / relative
         if not (pa.exists() and pb.exists()):

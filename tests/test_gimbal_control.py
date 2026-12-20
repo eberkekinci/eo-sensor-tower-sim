@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 from eo_runtime.paths import set_project_root
 set_project_root(ROOT)
 
+from camera_fixtures import fix_camera  # noqa: E402
 from eo_acquisition import device_table as dt  # noqa: E402
 from eo_acquisition.config_loader import (  # noqa: E402
     ConfigError,
@@ -64,11 +65,13 @@ def quiet_log() -> DiagnosticLog:
     return DiagnosticLog("test_gimbal", capacity=4096, echo=False)
 
 
-def build_controller(mutate=None) -> GimbalCommandController:
+def build_controller(mutate=None, fixed_camera3: bool = False) -> GimbalCommandController:
     """A controller on the real `config/` values, optionally mutated first."""
     sensors, gimbal, simulation = documents()
     if mutate is not None:
         mutate(gimbal)
+    if fixed_camera3:
+        fix_camera(sensors)
     acquisition = build_config(sensors, gimbal, simulation)
     return GimbalCommandController(build_control_config(gimbal), acquisition, quiet_log())
 
@@ -244,10 +247,19 @@ class FovCommandTest(unittest.TestCase):
         self.assertAlmostEqual(pending[0].fov_rad, preset)
         self.assertEqual(self.controller.take_pending_fov_selections(), ())
 
-    def test_camera_three_is_not_commandable(self) -> None:
-        rejection = self.controller.submit(FovCommand(1.0, 1, 3, math.radians(8.0)), 1.0)
+    def test_camera_three_zooms_to_a_preset(self) -> None:
+        self.assertIsNone(self.controller.submit(FovCommand(1.0, 1, 3, math.radians(6.0)), 1.0))
+        pending = self.controller.take_pending_fov_selections()
+        self.assertEqual([selection.camera_name for selection in pending], [dt.STREAM_CAM3])
+        self.controller.note_fov_applied(dt.STREAM_CAM3, math.radians(6.0))
+        self.assertAlmostEqual(self.controller.report().active_fov_cam3_rad, math.radians(6.0))
+
+    def test_a_fixed_camera_is_not_commandable(self) -> None:
+        controller = build_controller(fixed_camera3=True)
+        rejection = controller.submit(FovCommand(1.0, 1, 3, math.radians(8.0)), 1.0)
         self.assertIs(rejection.reason, RejectReason.CAMERA_NOT_COMMANDABLE)
-        self.assertEqual(self.controller.take_pending_fov_selections(), ())
+        self.assertEqual(controller.take_pending_fov_selections(), ())
+        self.assertAlmostEqual(controller.report().active_fov_cam3_rad, math.radians(8.0))
 
     def test_unknown_camera_id_is_rejected(self) -> None:
         for camera_id in (0, 4, -1):
@@ -640,21 +652,24 @@ class ScriptedScenarioTest(unittest.TestCase):
         self.assertLessEqual(max(entry[0] for entry in loss), 9.0 + 1.5 + STEP_S)
 
     def test_every_refusal_class_is_injected_and_refused(self) -> None:
-        controller = build_controller()
-        scenario = ScriptedScenario(controller.acquisition)
-        for step in range(int(SCENARIO_DURATION_S / STEP_S)):
-            now = step * STEP_S
-            for command in scenario.poll(now):
-                controller.submit(command, now)
-        self.assertEqual(scenario.injected_invalid, 11)
-        self.assertEqual(controller.rejected_commands, 11)
-        self.assertEqual(
-            set(controller.rejected_by_reason),
-            {RejectReason.NON_FINITE_RATE.value, RejectReason.RATE_OUT_OF_RANGE.value,
-             RejectReason.STALE_SEQ.value, RejectReason.FUTURE_TIMESTAMP.value,
-             RejectReason.NEGATIVE_SEQ.value, RejectReason.CAMERA_NOT_COMMANDABLE.value,
-             RejectReason.UNKNOWN_CAMERA.value, RejectReason.FOV_NOT_A_PRESET.value,
-             RejectReason.FOV_OUT_OF_ENVELOPE.value})
+        reasons = {RejectReason.NON_FINITE_RATE.value, RejectReason.RATE_OUT_OF_RANGE.value,
+                   RejectReason.STALE_SEQ.value, RejectReason.FUTURE_TIMESTAMP.value,
+                   RejectReason.NEGATIVE_SEQ.value, RejectReason.UNKNOWN_CAMERA.value,
+                   RejectReason.FOV_NOT_A_PRESET.value, RejectReason.FOV_OUT_OF_ENVELOPE.value}
+        # The shipped tower carries all three cameras and all of them zoom, so no
+        # fixed or absent camera exists to refuse; a fixed camera 3 adds that class.
+        for fixed, expected, count in ((False, reasons, 10),
+                                       (True, reasons | {RejectReason.CAMERA_NOT_COMMANDABLE.value}, 11)):
+            with self.subTest(fixed_camera3=fixed):
+                controller = build_controller(fixed_camera3=fixed)
+                scenario = ScriptedScenario(controller.acquisition)
+                for step in range(int(SCENARIO_DURATION_S / STEP_S)):
+                    now = step * STEP_S
+                    for command in scenario.poll(now):
+                        controller.submit(command, now)
+                self.assertEqual(scenario.injected_invalid, count)
+                self.assertEqual(controller.rejected_commands, count)
+                self.assertEqual(set(controller.rejected_by_reason), expected)
 
 
 class FakeKeyboard:

@@ -229,7 +229,7 @@ def _camera_config(name: str, section: Mapping[str, Any], step_ms: int) -> Camer
             )
         initial_deg = default_deg
     else:
-        # Camera 3: fixed for the whole run, so it has a single value and no presets.
+        # A fixed camera keeps one value for the whole run, so it has no presets.
         if "presets" in fov:
             raise ConfigError(
                 f"{SENSORS_FILE}: {path} is not fov_commandable, so it must not declare presets."
@@ -410,12 +410,26 @@ def load_layout(project_root: Path) -> VehicleLayout:
 
 def require_cameras(project_root: Path, names: Iterable[str], user: str) -> None:
     """Refuse clearly when `user` (a script or scenario) needs cameras no tower carries."""
-    carried = load_layout(project_root).placed_cameras()
+    layout = load_layout(project_root)
+    carried = layout.placed_cameras()
     missing = [name for name in names if name not in carried]
     if missing:
         raise ConfigError(
             f"{user} needs {', '.join(missing)}, but the towers in {TOWERS_FILE} carry "
             f"{', '.join(carried)}. Add the camera to a tower or use a script that fits this layout.")
+
+
+def camera_tower(project_root: Path, names: Sequence[str], user: str) -> TowerSpec:
+    """The tower that carries every camera in `names` (tools that measure on one
+    tower's cameras use that tower); ConfigError when no single tower does."""
+    layout = load_layout(project_root)
+    for spec in layout.towers:
+        if all(name in spec.cameras for name in names):
+            return spec
+    carried = "; ".join(f"{spec.name} carries {', '.join(spec.cameras)}" for spec in layout.towers)
+    raise ConfigError(
+        f"{user} needs {', '.join(names)} on one tower, but in {TOWERS_FILE} {carried}. Put "
+        f"{'them' if len(names) > 1 else 'it'} on one tower or use a script that fits this layout.")
 
 
 def select_tower(layout: VehicleLayout, tower: str | None) -> TowerSpec:
@@ -464,11 +478,6 @@ def build_config(sensors: Mapping[str, Any], gimbal: Mapping[str, Any],
         name: _camera_config(name, require_key(camera_sections, name, SENSORS_FILE, "cameras"), step_ms)
         for name in names
     }
-    if dt.STREAM_CAM3 in cameras and cameras[dt.STREAM_CAM3].fov_commandable:
-        raise ConfigError(
-            f"{SENSORS_FILE}: cameras.{dt.STREAM_CAM3}.fov_commandable must be false; Camera 3 FOV "
-            "is fixed during a run (docs/reference/requirements.md §2)."
-        )
 
     imus = require_key(sensors, "imus", SENSORS_FILE)
     payload = _imu_config("payload_imu", dt.STREAM_PAYLOAD_IMU,
@@ -602,3 +611,17 @@ def load_acquisition_config(
         return build_config(*_apply_timing_profile(*documents, selected))
     except ConfigError as error:
         raise ConfigError(translate_legacy_paths(str(error), spec)) from error
+
+
+def load_tower_acquisitions(project_root: Path,
+                            timing_profile_name: str | None = None) -> dict[str, AcquisitionConfig]:
+    """Every tower's acquisition configuration by tower name, in layout order. The
+    first tower's also answers vehicle-wide questions (step, vehicle IMU, timing grid)."""
+    return {spec.name: load_acquisition_config(project_root, timing_profile_name, spec.name)
+            for spec in load_layout(project_root).towers}
+
+
+def carried_cameras(acquisitions: Mapping[str, AcquisitionConfig]) -> dict[str, CameraConfig]:
+    """Every carried camera by name, across the towers' acquisition configurations."""
+    return {name: camera for acquisition in acquisitions.values()
+            for name, camera in acquisition.cameras.items()}

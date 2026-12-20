@@ -28,7 +28,7 @@ identity before issuing motion.
 |---|---|
 | Arrows or I/J/K/L; Shift for large | Manual: finite head nudge. Tracker: persistent image offset |
 | W/A/S/D; Shift for fast | Bounded vehicle drive/turn pulse |
-| 1 / 2 then + / - | Select Camera 1/2 zoom control and slew its FOV |
+| 1 / 2 / 3 then + / - | Select Camera 1/2/3 zoom control and slew its FOV |
 | C | Center head using the shortest equivalent forward pan heading |
 | R | Reset persistent image offset |
 | M / T | Explicit Manual / Tracker authority selection |
@@ -62,3 +62,7 @@ and the [OP1 status reference](../../docs/reference/protocols.md#op1-manual-requ
 cover expected responses, output files and failure observations. `target_deg`
 is only a temporary Manual nudge destination; it is normally absent during
 measurement tracking. Ground-truth tracking-error reporting is deferred.
+
+With more than one tower, point the console at another tower's OP1 port with
+`--port` (block k adds k × 1000; tower_b: `--port 6800`). See
+[run two towers](../../docs/how-to/use-two-towers.md).

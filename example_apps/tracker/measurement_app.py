@@ -30,8 +30,10 @@ def main():
                         help='Unscored smoke run: acquire the central box without a window')
     parser.add_argument('--headless-idle', action='store_true',
                         help='With --headless-seconds, report selected-camera metadata without acquisition')
+    parser.add_argument('--tower', default=None,
+                        help='Tower of config/towers.yaml to track with (default: the first tower)')
     args = parser.parse_args()
-    config = load_config(args.config,ROOT,args.timing_profile)
+    config = load_config(args.config,ROOT,args.timing_profile,args.tower)
     cv2.setNumThreads(config.opencv_threads)
     producer = MeasurementProducer(load_tracking_config(ROOT),config.width_px,config.height_px)
     ui = TrackerUi(config)

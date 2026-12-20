@@ -186,7 +186,7 @@ class WireSchemaTests(unittest.TestCase):
 
     def test_gimbal_state_optionals_survive_as_none(self) -> None:
         payload = wire.encode_gimbal_state(
-            0.1, 0.2, 0.3, 0.4, None, None, None, 1.0, 0.5, 1, 2, 3, None, 10, 4)
+            0.1, 0.2, 0.3, 0.4, None, None, None, 1.0, 0.5, 0.1, 1, 2, 3, None, 10, 4)
         decoded = wire.decode_gimbal_state(payload)
         self.assertIsNone(decoded["pan_rate_meas_rad_s"])
         self.assertIsNone(decoded["tilt_rate_meas_rad_s"])
@@ -197,7 +197,7 @@ class WireSchemaTests(unittest.TestCase):
     def test_gimbal_state_present_optionals_are_distinguishable_from_zero(self) -> None:
         # A measured rate of exactly 0.0 must not read as "not measured".
         decoded = wire.decode_gimbal_state(wire.encode_gimbal_state(
-            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0, 0, 0, 0, 0, 0))
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.1, 0, 0, 0, 0, 0, 0))
         self.assertEqual(decoded["pan_rate_meas_rad_s"], 0.0)
         self.assertEqual(decoded["command_age_s"], 0.0)
         self.assertEqual(decoded["last_accepted_seq"], 0)
@@ -725,10 +725,13 @@ class TelemetrySenderTests(unittest.TestCase):
             pan_rate_meas_rad_s=0.29, tilt_rate_meas_rad_s=None, command_age_s=0.016,
             pan_limit_state=LimitState.OK, tilt_limit_state=LimitState.APPROACH_MAX,
             safety_state=SafetyState.ACTIVE, active_fov_cam1_rad=math.radians(70.0),
-            active_fov_cam2_rad=math.radians(40.0), last_accepted_seq=99,
-            accepted_commands=100, rejected_commands=3))
-        decoded = wire.decode_gimbal_state(wire.decode(self.sink.datagrams[0])[1])
+            active_fov_cam2_rad=math.radians(40.0), active_fov_cam3_rad=math.radians(6.0),
+            last_accepted_seq=99, accepted_commands=100, rejected_commands=3))
+        header, payload = wire.decode(self.sink.datagrams[0])
+        self.assertEqual(header.version, 2)
+        decoded = wire.decode_gimbal_state(payload)
         self.assertAlmostEqual(decoded["pan_position_rad"], 0.5)
+        self.assertAlmostEqual(decoded["active_fov_cam3_rad"], math.radians(6.0))
         self.assertIsNone(decoded["tilt_rate_meas_rad_s"])
         self.assertEqual(decoded["last_accepted_seq"], 99)
         self.assertEqual(decoded["safety_state"], 1)

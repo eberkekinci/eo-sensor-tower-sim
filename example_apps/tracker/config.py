@@ -61,6 +61,12 @@ class TrackerConfig:
     event_log: Path
     log_queue_capacity: int
     cameras: tuple[CameraConfig, ...]
+    #: The tower this client watches and its port shift (port block x network.port_block_step):
+    #: command_port, payload_imu_port and every tower telemetry port already include it.
+    tower: str = "tower_a"
+    port_shift: int = 0
+    #: Prefix of the watched tower's frames in sensor_geometry ("" for the first tower).
+    frame_prefix: str = ""
 
 
 def _require(mapping: dict[str, Any], key: str, context: str) -> Any:
@@ -73,8 +79,14 @@ def load_config(
     path: str | Path,
     project_root: str | Path,
     timing_profile_name: str | None = None,
+    tower: str | None = None,
 ) -> TrackerConfig:
-    """Read tracker.yaml and cross-check its endpoints against network.yaml."""
+    """Read tracker.yaml and cross-check its endpoints against network.yaml.
+
+    `tower` selects one tower of config/towers.yaml (default: the first tower, in
+    port block 0). tracker.yaml holds port block 0's ports; a tower in block k gets
+    its command and payload IMU ports shifted by k x network.port_block_step.
+    """
     root = Path(project_root).resolve()
     from eo_acquisition.timing_profiles import load_timing_profile
 
@@ -94,12 +106,13 @@ def load_config(
     rtp = network["network"]["rtp"]
     host = network["network"]["outbound"]["host"]
     command_channel = network["network"]["inbound"]["command_channel"]
-    from eo_acquisition.config_loader import ConfigError, load_layout
+    from eo_acquisition.config_loader import ConfigError, load_layout, select_tower
     try:
         layout = load_layout(root)
-        tower = layout.only_tower()
+        tower = select_tower(layout, tower) if tower is not None else layout.towers[0]
     except (OSError, ConfigError) as error:
         raise TrackerConfigError(f"could not read the tower layout: {error}") from error
+    port_shift = tower.port_block * int(network["network"].get("port_block_step", 1000))
     metadata = network["network"]["outbound"]["video_metadata"]
     cameras: list[CameraConfig] = []
     for name in layout.tower_cameras(tower):
@@ -126,7 +139,7 @@ def load_config(
     carried = [camera.camera_id for camera in cameras]
     if selected not in carried:
         raise TrackerConfigError(
-            f"tracker.ui.initial_selected_camera is {selected}, but the tower carries cameras "
+            f"tracker.ui.initial_selected_camera is {selected}, but {tower.name} carries cameras "
             f"{carried} ({', '.join(camera.name for camera in cameras)}).")
     opencv_threads = int(_require(value["ui"], "opencv_threads", "tracker.ui"))
     display_scale = float(_require(value["ui"], "display_scale", "tracker.ui"))
@@ -186,14 +199,15 @@ def load_config(
         acquisition_box_initial_px=box_initial, acquisition_box_key_step_px=box_step,
         display_scale=display_scale,
         opencv_threads=opencv_threads, command_host=command_host,
-        command_port=command_port,
+        command_port=command_port + port_shift,
         selected_video_stale_timeout_s=stale_timeout,
         tracker_type=tracker_type, box_min_size_px=int(tracker["box_min_size_px"]),
         box_max_fraction=float(tracker["box_max_fraction"]),
         metadata_ports=metadata_ports,
-        payload_imu_host=gyro_host, payload_imu_port=gyro_port,
+        payload_imu_host=gyro_host, payload_imu_port=gyro_port + port_shift,
         gyro_initial_enabled=bool(_require(gyro, "initial_enabled", "tracker.payload_gyro")),
         gyro_buffer_capacity=gyro_capacity,
         event_log=event_log, log_queue_capacity=log_capacity,
         cameras=tuple(cameras),
+        tower=tower.name, port_shift=port_shift, frame_prefix=tower.frame_prefix,
     )

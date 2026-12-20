@@ -81,6 +81,7 @@ class GimbalStateReport:
     safety_state: SafetyState
     active_fov_cam1_rad: float
     active_fov_cam2_rad: float
+    active_fov_cam3_rad: float
     last_accepted_seq: int | None
     accepted_commands: int
     rejected_commands: int
@@ -91,7 +92,7 @@ class GimbalStateReport:
         "pan_rate_cmd_rad_s", "tilt_rate_cmd_rad_s",
         "pan_rate_meas_rad_s", "tilt_rate_meas_rad_s",
         "pan_limit_state", "tilt_limit_state", "command_age_s", "safety_state",
-        "active_fov_cam1_rad", "active_fov_cam2_rad", "last_accepted_seq",
+        "active_fov_cam1_rad", "active_fov_cam2_rad", "active_fov_cam3_rad", "last_accepted_seq",
         "accepted_commands", "rejected_commands",
     )
 
@@ -514,9 +515,10 @@ class GimbalCommandController:
             tilt_limit_state=self._limit_states["tilt"],
             command_age_s=self.command_age_s,
             safety_state=self._safety_state,
-            # NaN when the camera is not on this tower (the wire keeps both slots).
+            # NaN when the camera is not on this tower (the wire keeps all three slots).
             active_fov_cam1_rad=self._active_fov.get(dt.STREAM_CAM1, math.nan),
             active_fov_cam2_rad=self._active_fov.get(dt.STREAM_CAM2, math.nan),
+            active_fov_cam3_rad=self._active_fov.get(dt.STREAM_CAM3, math.nan),
             last_accepted_seq=self._last_accepted_seq,
             accepted_commands=self.accepted_commands,
             rejected_commands=self.rejected_commands,
