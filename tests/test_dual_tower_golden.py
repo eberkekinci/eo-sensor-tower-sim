@@ -1,6 +1,6 @@
 """The dual-tower example reproduces its recorded golden (tests/dual_tower_golden.py).
 
-Recorded in configurable-towers session 06; awaiting owner approval.
+Recorded in configurable-towers session 06; approved by the owner (2026-12-09).
 """
 from __future__ import annotations
 

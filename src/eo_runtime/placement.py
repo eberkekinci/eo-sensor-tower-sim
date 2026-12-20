@@ -26,7 +26,7 @@ import functools
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final, Mapping, Sequence
+from typing import Final, Sequence
 
 from eo_network.protocol import GeometryFrameValues
 from eo_runtime import geometry as geo

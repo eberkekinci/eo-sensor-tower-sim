@@ -274,7 +274,7 @@ def load_run(run_dir: Path, tower: str | None = None) -> Run:
                              f"recorded towers: {', '.join(towers) or 'none'}")
         debug_dir = towers[tower]
     recording = _json(debug_dir / "run.json", "the tower's tracking debug run.json")
-    # Recordings from session 06 lack the tower fields: a recording under
+    # Recordings made before per-tower analysis lack the tower fields: a recording under
     # operator/<tower>/ is then that copied tower's (prefix "<tower>/").
     first = debug_dir == run_dir / DEBUG_DIR
     tower_name = recording.get("tower") or tower

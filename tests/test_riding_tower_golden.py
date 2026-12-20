@@ -1,6 +1,6 @@
 """The riding-tower example reproduces its recorded golden (tests/riding_tower_golden.py).
 
-Recorded in configurable-towers session 07b; awaiting owner approval.
+Recorded in configurable-towers session 07b; approved by the owner (2026-12-10).
 """
 from __future__ import annotations
 
