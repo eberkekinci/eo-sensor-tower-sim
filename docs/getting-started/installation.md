@@ -4,8 +4,8 @@ Supported platforms:
 
 - **Ubuntu 24.04 x86-64** is the reference platform and the only one that can
   certify timing.
-- **Windows 10/11 x64** is supported. Build and tests are CI-verified, but
-  the Webots runtime paths are not yet verified on Windows (see
+- **Windows 10/11 x64** is supported. Build, tests and Webots setup are
+  CI-verified, but launching a world is not yet verified on Windows (see
   [known issues](../reference/known-limits.md)), and Windows timing evidence is
   non-certifying.
 

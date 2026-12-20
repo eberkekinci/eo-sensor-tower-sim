@@ -34,9 +34,13 @@ network's spacing or an external tracker. Use embedded timestamps and sequences.
 Windows 10/11 x64 is supported with the same Python commands as Ubuntu; there
 are no per-platform scripts. Its current limits:
 
-- **Webots runtime partly verified, and not yet on R2027a.** The native build
-  (MSVC), CTest suites and Python tests run in Windows CI. The checks below were
-  made on R2025a; R2027a has not been run on Windows yet. On a workstation with an installed R2025a
+- **Webots runtime partly verified.** The native build (MSVC), CTest suites and
+  Python tests run in Windows CI. A second CI workflow (`webots-windows.yml`)
+  installs the R2027a release silently (all users, `C:\Program Files\Webots`)
+  and passes setup, the offline `--check` and the world-asset check; it runs when
+  setup-related files change or by hand. No world has been launched on Windows
+  with R2027a (the CI runners have no GPU). The checks below were made on R2025a.
+  On a workstation with an installed R2025a
   nightly (per-user install, UCRT64 layout `msys64\ucrt64\bin\webots.exe`),
   setup, preflight and paced 120-second `single_drone` and `multi_drone` runs
   (`--quit`) passed: controllers started and stopped cleanly, the run log was

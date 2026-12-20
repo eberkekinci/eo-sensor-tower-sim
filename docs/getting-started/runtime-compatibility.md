@@ -6,8 +6,9 @@ No commit check and no network access are needed.
 
 The reference platform is Ubuntu 24.04 x86-64 with Python 3.12; only it can
 certify timing. Windows 10/11 x64 is supported with the same commands. Its
-build and tests are CI-verified, but the Webots launch paths below are not yet
-verified on a Windows installation, and its timing evidence is non-certifying
+build, tests and this setup on an installed R2027a are CI-verified, but
+launching a world is not yet verified on Windows with R2027a, and its timing
+evidence is non-certifying
 (see [known issues](../reference/known-limits.md)). Timing results describe the
 actual binary and workstation tested, so run the local checks after changing an
 installation.
