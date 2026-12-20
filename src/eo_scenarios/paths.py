@@ -25,7 +25,7 @@ def validate_world_bindings(world: Path, name: str, member_defs: tuple[str, ...]
     This is a declaration check, not a general VRML parser or a substitute for
     loading Webots. Comments cannot satisfy the required declarations.
     """
-    reserved = {"PIONEER_3AT", "EO_SENSOR_TOWER", "SUPERVISOR"}
+    reserved = {"PIONEER_3AT", "EO_SENSOR_TOWER", "EO_VEHICLE_IMU", "SUPERVISOR"}
     if reserved.intersection(member_defs):
         raise ValueError(f"{world}: target DEFs cannot reuse reserved rig/Supervisor DEFs.")
     text = re.sub(r"(?m)#.*$", "", world.read_text(encoding="utf-8"))
@@ -37,7 +37,7 @@ def validate_world_bindings(world: Path, name: str, member_defs: tuple[str, ...]
     for controller in ("eo_tower_controller", "eo_scene_supervisor"):
         if len(re.findall(r'\bcontroller\s+"' + controller + r'"', text)) != 1:
             raise ValueError(f"{world}: require exactly one common {controller} controller.")
-    for node in ("PIONEER_3AT", "EO_SENSOR_TOWER", "SUPERVISOR", *member_defs):
+    for node in ("PIONEER_3AT", "EO_SENSOR_TOWER", "EO_VEHICLE_IMU", "SUPERVISOR", *member_defs):
         if len(re.findall(r"\bDEF\s+" + re.escape(node) + r"\s+", text)) != 1:
             raise ValueError(f"{world}: require exactly one DEF {node}.")
 

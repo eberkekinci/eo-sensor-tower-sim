@@ -6,6 +6,101 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- **Configurable towers, milestone 1:** the tower is now a configurable type in
+  `config/towers.yaml`, and the vehicle layout lists the towers it carries (one in
+  this release). A tower carries one to three of the catalog cameras (`cam1`,
+  `cam2`, `cam3`), and colour and FOV presets are camera settings. Every consumer
+  follows the configured camera set: the world built for the run, the streams,
+  the run checker, the stream monitor, the example tracker, the operator station
+  and the tracking debugger. See
+  [change which cameras a tower carries](docs/how-to/change-tower-cameras.md).
+  Breaking config changes, detailed below: `gimbal.yaml` → `towers.yaml`, the
+  camera renames, and the network telemetry split. The shipped layout behaves as
+  before: the layout golden is unchanged, and live runs reproduce the previous
+  traces bit for bit.
+
+- A camera's `output` in `config/sensors.yaml` now sets its colour end to end:
+  the wire format, the metadata pixel code and how the example clients decode
+  it. `network.outbound.video.<camera>.source_format` is no longer shipped. It is
+  optional, and startup refuses it if it disagrees with `output`. The example
+  clients decide colour from the camera's configured output instead of
+  "camera 1 is colour". The example tracker and operator station handle only the
+  carried cameras: `tracker.ui.initial_selected_camera` must be a carried camera,
+  the station refuses to select an absent one, and zoom on a fixed camera names
+  the cameras that can zoom. `eo_net_monitor`, `check_scenario_run`,
+  `receive_streams` and the moving-cars pacing scorer expect only the carried
+  cameras. Validation tools that need a particular camera
+  (`run_tracking_smoke.py`, `check_truth_alignment.py`,
+  `validate_tracking_debugger.py`, `probe_moving_cars_control.py`,
+  `control_client.py`) refuse clearly when the tower doesn't carry it. The pipeline
+  creates queues only for carried cameras. OP1 zoom on a carried fixed camera now
+  says "has a fixed FOV" instead of "is not on this tower".
+
+- **Breaking (config):** `network.outbound.telemetry` in `config/network.yaml` is
+  split into `vehicle:` (`vehicle_imu`, `sensor_geometry`, `scene_truth` and any
+  custom protocol's extra channels) and `tower:` (`payload_imu`, `lrf_range`,
+  `pan_tilt_state`, `gimbal_state`), and `network.port_block_step: 1000` is new.
+  The tower controller now runs one runtime per configured tower. Tower k (its
+  `port_block`) uses each per-tower port, the tracker input and the OP1 port plus
+  k × `port_block_step`. Block 0 keeps every shipped port. Cameras keep their
+  ports wherever they are mounted, and any port collision is refused. A tower now
+  streams only the cameras it carries (`towers.<tower>.cameras`). A gimbal-state
+  FOV slot whose camera is not on the tower reports NaN. FOV requests, EOM2
+  measurements and OP1 zoom naming a camera that is not on the tower are refused
+  and counted. A catalog camera must be named `cam<id>`. Clients that read
+  `network.yaml` directly use `eo_network.config.telemetry_entries`. With the
+  shipped layout, the wire, the results and the traces are unchanged (a live run
+  reproduces the previous traces bit for bit).
+
+- **Breaking (worlds):** the vehicle IMU leaves `EoSensorTower` and becomes its
+  own `protos/EoVehicleImu.proto` node. Add
+  `DEF EO_VEHICLE_IMU EoVehicleImu { }` to the vehicle's `extensionSlot`, before
+  the tower, in your own worlds (the shipped worlds and the new-world template
+  have it). `EoSensorTower` is now a template: `towerName` (default `tower_a`)
+  names the configured tower it is, `cam1Present`..`cam3Present` decide which
+  camera slots exist, `devicePrefix` is prepended to device names, and
+  `cam3FixedFovRad` is renamed `cam3DefaultFovRad`. The launcher now also writes
+  pan/tilt sizes, masses and inertias, damping, motor torque and velocity, and
+  each camera's FOV envelope from `config/towers.yaml` and `config/sensors.yaml`,
+  so a world must not set those fields; the values are unchanged and a live run
+  reproduces the previous traces bit for bit.
+
+- **Breaking:** `config/gimbal.yaml` is replaced by `config/towers.yaml`, which
+  declares tower types and the towers the vehicle carries. Its content is the
+  `standard` tower type: `gimbal.tower` becomes `structure` (the vehicle mount moves
+  to `towers.tower_a.mount`), and the other sections keep their names. The payload
+  IMU, LRF and pan/tilt position sensors move from `sensors.yaml` into the type's
+  `sensors`. `sensors.yaml` keeps the camera catalog, where each camera gains a
+  fixed `id`, and the vehicle IMU. A tower lists the catalog cameras it carries
+  (one to three) and may override any type value. Every value is unchanged, and
+  so is behaviour: the layout golden is equal and a live run reproduces the
+  previous traces bit for bit. This release supports one tower mounted on the
+  vehicle; the loader refuses more towers and stacked mounts. Errors name the
+  `towers.yaml` key.
+
+- **Breaking:** the cameras are renamed `cam1`, `cam2` and `cam3` (were
+  `cam1_rgb`, `cam2_mono`, `cam3_mono`), because color becomes a camera setting.
+  The new names apply to Webots device names, `sensor_geometry` frame names (so
+  the geometry version changes), configuration keys in `sensors.yaml`,
+  `network.yaml` (video, metadata, SSRC), `pipeline.yaml` and the example
+  tracker's `tracker.yaml`, stream names in logs and SDP files, and clients that
+  look frames up by name. Camera IDs, ports, SSRC values and every other wire
+  field are unchanged. Rename these keys in your own configuration files and
+  scripts.
+
+- Configurable towers, step 1 (spec and baseline; no behaviour change). The
+  requirements now describe the tower layout: tower types and towers in
+  `config/towers.yaml`, a camera catalog (`cam1`/`cam2`/`cam3`, IDs 1–3) placed
+  one to three per tower, one LRF and payload IMU per tower, one vehicle IMU, and
+  port block 0 keeping today's ports and names. One tower per layout for now.
+  `tests/test_tower_layout_golden.py` pins today's configuration-derived behaviour
+  (frame tree and its wire bytes, managed PROTO fields, launch worlds, device
+  table, acquisition, control, network and pipeline configuration, one datagram
+  per telemetry kind, scripted and keyboard commands). The new
+  `tools/validation/score_run_baseline.py` summarises runs (lateness per
+  camera-cycle position, catch-up, controller work, stream counts) and compares
+  two runs' traces.
+
 - Repository tidy-up before publication. The documentation lives only in the
   structured folders: the flat pages moved (requirements, known limits, licensing
   and asset provenance to `docs/reference/`, time and paced output to

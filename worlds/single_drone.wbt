@@ -6,6 +6,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "../protos/generated/AnimatedMavic.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/adept/pioneer3/protos/Pioneer3at.proto"
 EXTERNPROTO "../protos/EoSensorTower.proto"
+EXTERNPROTO "../protos/EoVehicleImu.proto"
 
 WorldInfo {
   info [ "EO Sensor Tower -- single target integration example." ]
@@ -25,11 +26,15 @@ DEF PIONEER_3AT Pioneer3at {
   controller "eo_tower_controller"
   controllerArgs [ "--results-dir=outputs/current/operator" "--example=single_drone" "--timing-profile=baseline_25fps" ]
   customData "1800"
-  extensionSlot [ DEF EO_SENSOR_TOWER EoSensorTower {
-    panMinStopRad 0
-    panMaxStopRad 0
-    cameraAntiAliasing TRUE
-  } ]
+  extensionSlot [
+    DEF EO_VEHICLE_IMU EoVehicleImu { }
+    DEF EO_SENSOR_TOWER EoSensorTower {
+      towerName "tower_a"
+      panMinStopRad 0
+      panMaxStopRad 0
+      cameraAntiAliasing TRUE
+    }
+  ]
 }
 DEF FOV_RULER Solid {
   name "eo_fov_ruler"

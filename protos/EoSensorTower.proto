@@ -1,6 +1,13 @@
 #VRML_SIM R2025a utf8
+# template language: javascript
+# One sensor tower. The launcher writes the managed fields from config/towers.yaml
+# and config/sensors.yaml (src/eo_runtime/geometry.py). Numbers stay IS-linked:
+# template code sees field values rounded to about 6 significant digits, so only
+# strings and booleans are used in template expressions.
 
 PROTO EoSensorTower [
+  field SFString   towerName                    "tower_a"   # identifies the tower to the launcher
+  field SFString   devicePrefix                 ""          # prepended to every device name
   field SFVec3f    translation                  0 0 0.28
   field SFRotation rotation                     0 0 1 0
   field SFVec3f towerBaseSize                   0.25 0.20 0.04
@@ -50,9 +57,12 @@ PROTO EoSensorTower [
   field SFVec3f    lrfMountTranslation          0.105 0 -0.03
   field SFRotation lrfMountRotation             0 0 1 0
 
-  field SFString cam1Name                        "cam1_rgb"
-  field SFString cam2Name                        "cam2_mono"
-  field SFString cam3Name                        "cam3_mono"
+  field SFBool   cam1Present                     TRUE      # one camera slot per camera id
+  field SFBool   cam2Present                     TRUE
+  field SFBool   cam3Present                     TRUE
+  field SFString cam1Name                        "cam1"
+  field SFString cam2Name                        "cam2"
+  field SFString cam3Name                        "cam3"
   field SFInt32 cameraWidthPx                    640
   field SFInt32 cameraHeightPx                   512
   field SFFloat cam1DefaultFovRad                1.2217304763960306
@@ -61,7 +71,7 @@ PROTO EoSensorTower [
   field SFFloat cam2DefaultFovRad                0.6981317007977318
   field SFFloat cam2MinFovRad                    0.4363323129985824
   field SFFloat cam2MaxFovRad                    0.9599310885968813
-  field SFFloat cam3FixedFovRad                  0.13962634015954636
+  field SFFloat cam3DefaultFovRad                0.13962634015954636
   field SFFloat cam3MinFovRad                    0.08726646259971647
   field SFFloat cam3MaxFovRad                    0.17453292519943295
   field SFFloat cameraNearM                      0.01
@@ -71,11 +81,6 @@ PROTO EoSensorTower [
   field SFString payloadInertialName             "payload_imu_inertial"
   field SFString payloadGyroName                 "payload_imu_gyro"
   field SFString payloadAccelName                "payload_imu_accel"
-  field SFVec3f vehicleImuMountTranslation       0 0 0.06
-  field SFRotation vehicleImuMountRotation       0 0 1 0
-  field SFString vehicleInertialName             "vehicle_imu_inertial"
-  field SFString vehicleGyroName                 "vehicle_imu_gyro"
-  field SFString vehicleAccelName                "vehicle_imu_accel"
 
   field SFString lrfName                         "lrf_range"
   field SFFloat lrfResolutionM                   0.05
@@ -113,15 +118,6 @@ PROTO EoSensorTower [
           }
         ]
       }
-      Pose {
-        translation IS vehicleImuMountTranslation
-        rotation IS vehicleImuMountRotation
-        children [
-          InertialUnit { name IS vehicleInertialName }
-          Gyro { name IS vehicleGyroName }
-          Accelerometer { name IS vehicleAccelName }
-        ]
-      }
       DEF PAN_JOINT HingeJoint {
         jointParameters HingeJointParameters {
           axis IS panAxis
@@ -132,13 +128,13 @@ PROTO EoSensorTower [
         }
         device [
           RotationalMotor {
-            name IS panMotorName
+            name "%<= fields.devicePrefix.value + fields.panMotorName.value >%"
             maxTorque IS panMotorMaxTorqueNm
             maxVelocity IS panMotorMaxVelocityRadS
             acceleration IS panMotorAccelerationRadS2
           }
           PositionSensor {
-            name IS panPositionSensorName
+            name "%<= fields.devicePrefix.value + fields.panPositionSensorName.value >%"
           }
         ]
         endPoint Solid {
@@ -169,13 +165,13 @@ PROTO EoSensorTower [
               }
               device [
                 RotationalMotor {
-                  name IS tiltMotorName
+                  name "%<= fields.devicePrefix.value + fields.tiltMotorName.value >%"
                   maxTorque IS tiltMotorMaxTorqueNm
                   maxVelocity IS tiltMotorMaxVelocityRadS
                   acceleration IS tiltMotorAccelerationRadS2
                 }
                 PositionSensor {
-                  name IS tiltPositionSensorName
+                  name "%<= fields.devicePrefix.value + fields.tiltPositionSensorName.value >%"
                 }
               ]
               endPoint Solid {
@@ -227,10 +223,11 @@ PROTO EoSensorTower [
                           }
                         ]
                       }
+                      %< if (fields.cam1Present.value) { >%
                       Camera {
                         translation IS cam1MountTranslation
                         rotation IS cam1MountRotation
-                        name IS cam1Name
+                        name "%<= fields.devicePrefix.value + fields.cam1Name.value >%"
                         width IS cameraWidthPx
                         height IS cameraHeightPx
                         fieldOfView IS cam1DefaultFovRad
@@ -239,10 +236,12 @@ PROTO EoSensorTower [
                         antiAliasing IS cameraAntiAliasing
                         zoom Zoom { minFieldOfView IS cam1MinFovRad maxFieldOfView IS cam1MaxFovRad }
                       }
+                      %< } >%
+                      %< if (fields.cam2Present.value) { >%
                       Camera {
                         translation IS cam2MountTranslation
                         rotation IS cam2MountRotation
-                        name IS cam2Name
+                        name "%<= fields.devicePrefix.value + fields.cam2Name.value >%"
                         width IS cameraWidthPx
                         height IS cameraHeightPx
                         fieldOfView IS cam2DefaultFovRad
@@ -251,31 +250,34 @@ PROTO EoSensorTower [
                         antiAliasing IS cameraAntiAliasing
                         zoom Zoom { minFieldOfView IS cam2MinFovRad maxFieldOfView IS cam2MaxFovRad }
                       }
+                      %< } >%
+                      %< if (fields.cam3Present.value) { >%
                       Camera {
                         translation IS cam3MountTranslation
                         rotation IS cam3MountRotation
-                        name IS cam3Name
+                        name "%<= fields.devicePrefix.value + fields.cam3Name.value >%"
                         width IS cameraWidthPx
                         height IS cameraHeightPx
-                        fieldOfView IS cam3FixedFovRad
+                        fieldOfView IS cam3DefaultFovRad
                         near IS cameraNearM
                         far IS cameraFarM
                         antiAliasing IS cameraAntiAliasing
                         zoom Zoom { minFieldOfView IS cam3MinFovRad maxFieldOfView IS cam3MaxFovRad }
                       }
+                      %< } >%
                       Pose {
                         translation IS payloadImuMountTranslation
                         rotation IS payloadImuMountRotation
                         children [
-                          InertialUnit { name IS payloadInertialName }
-                          Gyro { name IS payloadGyroName }
-                          Accelerometer { name IS payloadAccelName }
+                          InertialUnit { name "%<= fields.devicePrefix.value + fields.payloadInertialName.value >%" }
+                          Gyro { name "%<= fields.devicePrefix.value + fields.payloadGyroName.value >%" }
+                          Accelerometer { name "%<= fields.devicePrefix.value + fields.payloadAccelName.value >%" }
                         ]
                       }
                       DistanceSensor {
                         translation IS lrfMountTranslation
                         rotation IS lrfMountRotation
-                        name IS lrfName
+                        name "%<= fields.devicePrefix.value + fields.lrfName.value >%"
                         type "laser"
                         lookupTable IS lrfLookupTable
                         numberOfRays 1

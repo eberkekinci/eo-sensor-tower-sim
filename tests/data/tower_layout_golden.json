@@ -1,0 +1,2193 @@
+{
+ "acquisition": {
+  "baseline_25fps": {
+   "__type__": "AcquisitionConfig",
+   "basic_time_step_ms": 8,
+   "cameras": {
+    "cam1_rgb": {
+     "__type__": "CameraConfig",
+     "fov_commandable": true,
+     "fov_presets_rad": [
+      1.0471975511965976,
+      1.2217304763960306,
+      1.3962634015954636
+     ],
+     "height_px": 512,
+     "initial_fov_rad": 1.2217304763960306,
+     "max_fov_rad": 1.5707963267948966,
+     "min_fov_rad": 0.8726646259971648,
+     "name": "cam1_rgb",
+     "output": "rgb",
+     "sampling_period_ms": 40,
+     "width_px": 640
+    },
+    "cam2_mono": {
+     "__type__": "CameraConfig",
+     "fov_commandable": true,
+     "fov_presets_rad": [
+      0.5235987755982988,
+      0.6981317007977318,
+      0.8726646259971648
+     ],
+     "height_px": 512,
+     "initial_fov_rad": 0.6981317007977318,
+     "max_fov_rad": 0.9599310885968813,
+     "min_fov_rad": 0.4363323129985824,
+     "name": "cam2_mono",
+     "output": "grayscale_app_level",
+     "sampling_period_ms": 40,
+     "width_px": 640
+    },
+    "cam3_mono": {
+     "__type__": "CameraConfig",
+     "fov_commandable": false,
+     "fov_presets_rad": [],
+     "height_px": 512,
+     "initial_fov_rad": 0.13962634015954636,
+     "max_fov_rad": 0.17453292519943295,
+     "min_fov_rad": 0.08726646259971647,
+     "name": "cam3_mono",
+     "output": "grayscale_app_level",
+     "sampling_period_ms": 40,
+     "width_px": 640
+    }
+   },
+   "joint_state": {
+    "__type__": "JointStateConfig",
+    "pan_sensor_name": "pan_position_sensor",
+    "sampling_period_ms": 8,
+    "tilt_sensor_name": "tilt_position_sensor"
+   },
+   "lrf": {
+    "__type__": "LrfConfig",
+    "max_range_m": 2000.0,
+    "min_range_m": 0.0,
+    "name": "lrf_range",
+    "resolution_m": 0.05,
+    "sampling_period_ms": 40
+   },
+   "pan_motor": {
+    "__type__": "MotorConfig",
+    "max_rate_rad_s": 2.0944,
+    "max_torque_nm": 20.0,
+    "max_velocity_rad_s": 2.0944,
+    "min_rate_rad_s": -2.0944,
+    "name": "pan_motor"
+   },
+   "payload_imu": {
+    "__type__": "FullImuConfig",
+    "accel_name": "payload_imu_accel",
+    "frame": "sensor_head",
+    "gyro_name": "payload_imu_gyro",
+    "inertial_name": "payload_imu_inertial",
+    "sampling_period_ms": 8,
+    "stream": "payload_imu"
+   },
+   "random_seed": 12345,
+   "tilt_motor": {
+    "__type__": "MotorConfig",
+    "max_rate_rad_s": 1.5708,
+    "max_torque_nm": 20.0,
+    "max_velocity_rad_s": 1.5708,
+    "min_rate_rad_s": -1.5708,
+    "name": "tilt_motor"
+   },
+   "vehicle_imu": {
+    "__type__": "FullImuConfig",
+    "accel_name": "vehicle_imu_accel",
+    "frame": "vehicle",
+    "gyro_name": "vehicle_imu_gyro",
+    "inertial_name": "vehicle_imu_inertial",
+    "sampling_period_ms": 8,
+    "stream": "vehicle_imu"
+   }
+  },
+  "camera_50fps": {
+   "__type__": "AcquisitionConfig",
+   "basic_time_step_ms": 4,
+   "cameras": {
+    "cam1_rgb": {
+     "__type__": "CameraConfig",
+     "fov_commandable": true,
+     "fov_presets_rad": [
+      1.0471975511965976,
+      1.2217304763960306,
+      1.3962634015954636
+     ],
+     "height_px": 512,
+     "initial_fov_rad": 1.2217304763960306,
+     "max_fov_rad": 1.5707963267948966,
+     "min_fov_rad": 0.8726646259971648,
+     "name": "cam1_rgb",
+     "output": "rgb",
+     "sampling_period_ms": 20,
+     "width_px": 640
+    },
+    "cam2_mono": {
+     "__type__": "CameraConfig",
+     "fov_commandable": true,
+     "fov_presets_rad": [
+      0.5235987755982988,
+      0.6981317007977318,
+      0.8726646259971648
+     ],
+     "height_px": 512,
+     "initial_fov_rad": 0.6981317007977318,
+     "max_fov_rad": 0.9599310885968813,
+     "min_fov_rad": 0.4363323129985824,
+     "name": "cam2_mono",
+     "output": "grayscale_app_level",
+     "sampling_period_ms": 20,
+     "width_px": 640
+    },
+    "cam3_mono": {
+     "__type__": "CameraConfig",
+     "fov_commandable": false,
+     "fov_presets_rad": [],
+     "height_px": 512,
+     "initial_fov_rad": 0.13962634015954636,
+     "max_fov_rad": 0.17453292519943295,
+     "min_fov_rad": 0.08726646259971647,
+     "name": "cam3_mono",
+     "output": "grayscale_app_level",
+     "sampling_period_ms": 20,
+     "width_px": 640
+    }
+   },
+   "joint_state": {
+    "__type__": "JointStateConfig",
+    "pan_sensor_name": "pan_position_sensor",
+    "sampling_period_ms": 8,
+    "tilt_sensor_name": "tilt_position_sensor"
+   },
+   "lrf": {
+    "__type__": "LrfConfig",
+    "max_range_m": 2000.0,
+    "min_range_m": 0.0,
+    "name": "lrf_range",
+    "resolution_m": 0.05,
+    "sampling_period_ms": 40
+   },
+   "pan_motor": {
+    "__type__": "MotorConfig",
+    "max_rate_rad_s": 2.0944,
+    "max_torque_nm": 20.0,
+    "max_velocity_rad_s": 2.0944,
+    "min_rate_rad_s": -2.0944,
+    "name": "pan_motor"
+   },
+   "payload_imu": {
+    "__type__": "FullImuConfig",
+    "accel_name": "payload_imu_accel",
+    "frame": "sensor_head",
+    "gyro_name": "payload_imu_gyro",
+    "inertial_name": "payload_imu_inertial",
+    "sampling_period_ms": 8,
+    "stream": "payload_imu"
+   },
+   "random_seed": 12345,
+   "tilt_motor": {
+    "__type__": "MotorConfig",
+    "max_rate_rad_s": 1.5708,
+    "max_torque_nm": 20.0,
+    "max_velocity_rad_s": 1.5708,
+    "min_rate_rad_s": -1.5708,
+    "name": "tilt_motor"
+   },
+   "vehicle_imu": {
+    "__type__": "FullImuConfig",
+    "accel_name": "vehicle_imu_accel",
+    "frame": "vehicle",
+    "gyro_name": "vehicle_imu_gyro",
+    "inertial_name": "vehicle_imu_inertial",
+    "sampling_period_ms": 8,
+    "stream": "vehicle_imu"
+   }
+  },
+  "default_profile": "baseline_25fps"
+ },
+ "camera_models": {
+  "1": {
+   "__type__": "CameraModel",
+   "camera_id": 1,
+   "height_px": 512,
+   "width_px": 640
+  },
+  "2": {
+   "__type__": "CameraModel",
+   "camera_id": 2,
+   "height_px": 512,
+   "width_px": 640
+  },
+  "3": {
+   "__type__": "CameraModel",
+   "camera_id": 3,
+   "height_px": 512,
+   "width_px": 640
+  }
+ },
+ "control": {
+  "__type__": "GimbalControlConfig",
+  "center": {
+   "__type__": "CenterConfig",
+   "approach_region_rad": 0.13962634015954636,
+   "center_rate_rad_s": 0.5,
+   "deadband_rad": 0.003490658503988659,
+   "pan_center_rad": 0.0,
+   "tilt_center_rad": 0.0
+  },
+  "command_latest_only": true,
+  "limit_approach": {
+   "__type__": "LimitApproachConfig",
+   "approach_region_rad": 0.08726646259971647
+  },
+  "pan_limits": {
+   "__type__": "AxisLimits",
+   "axis": "pan",
+   "max_rad": 3.141592653589793,
+   "min_rad": -3.141592653589793
+  },
+  "safety": {
+   "__type__": "CommandSafetyConfig",
+   "decay_profile": "linear",
+   "decay_time_s": 0.1,
+   "startup_zero": true,
+   "timeout_s": 0.2
+  },
+  "state_capacity": 64,
+  "tilt_limits": {
+   "__type__": "AxisLimits",
+   "axis": "tilt",
+   "max_rad": 1.0471975511965976,
+   "min_rad": -1.0471975511965976
+  }
+ },
+ "device_table": {
+  "camera_names": [
+   "cam1_rgb",
+   "cam2_mono",
+   "cam3_mono"
+  ],
+  "devices": [
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "cameras.cam1_rgb",
+    "frame": "sensor_head",
+    "name": "cam1_rgb",
+    "node_type": "Camera",
+    "stream": "cam1_rgb"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "cameras.cam2_mono",
+    "frame": "sensor_head",
+    "name": "cam2_mono",
+    "node_type": "Camera",
+    "stream": "cam2_mono"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "cameras.cam3_mono",
+    "frame": "sensor_head",
+    "name": "cam3_mono",
+    "node_type": "Camera",
+    "stream": "cam3_mono"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "imus.payload_imu",
+    "frame": "sensor_head",
+    "name": "payload_imu_inertial",
+    "node_type": "InertialUnit",
+    "stream": "payload_imu"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "imus.payload_imu",
+    "frame": "sensor_head",
+    "name": "payload_imu_gyro",
+    "node_type": "Gyro",
+    "stream": "payload_imu"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "imus.payload_imu",
+    "frame": "sensor_head",
+    "name": "payload_imu_accel",
+    "node_type": "Accelerometer",
+    "stream": "payload_imu"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "imus.vehicle_imu",
+    "frame": "vehicle",
+    "name": "vehicle_imu_inertial",
+    "node_type": "InertialUnit",
+    "stream": "vehicle_imu"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "imus.vehicle_imu",
+    "frame": "vehicle",
+    "name": "vehicle_imu_gyro",
+    "node_type": "Gyro",
+    "stream": "vehicle_imu"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "imus.vehicle_imu",
+    "frame": "vehicle",
+    "name": "vehicle_imu_accel",
+    "node_type": "Accelerometer",
+    "stream": "vehicle_imu"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "lrf.lrf_range",
+    "frame": "sensor_head",
+    "name": "lrf_range",
+    "node_type": "DistanceSensor",
+    "stream": "lrf_range"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "position_sensors.pan_position_sensor",
+    "frame": "pan",
+    "name": "pan_position_sensor",
+    "node_type": "PositionSensor",
+    "stream": "pan_tilt_state"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/sensors.yaml",
+    "config_path": "position_sensors.tilt_position_sensor",
+    "frame": "tilt",
+    "name": "tilt_position_sensor",
+    "node_type": "PositionSensor",
+    "stream": "pan_tilt_state"
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/gimbal.yaml",
+    "config_path": "gimbal.motors.pan_motor",
+    "frame": "pan",
+    "name": "pan_motor",
+    "node_type": "RotationalMotor",
+    "stream": null
+   },
+   {
+    "__type__": "DeviceEntry",
+    "config_file": "config/gimbal.yaml",
+    "config_path": "gimbal.motors.tilt_motor",
+    "frame": "tilt",
+    "name": "tilt_motor",
+    "node_type": "RotationalMotor",
+    "stream": null
+   }
+  ],
+  "native_streams": [
+   "cam1_rgb",
+   "cam2_mono",
+   "cam3_mono",
+   "payload_imu",
+   "vehicle_imu",
+   "lrf_range",
+   "pan_tilt_state"
+  ]
+ },
+ "eot1": {
+  "camera_streams": [
+   "cam1_rgb",
+   "cam2_mono",
+   "cam3_mono"
+  ],
+  "imu_message_types": {
+   "payload_imu": 1,
+   "vehicle_imu": 2
+  }
+ },
+ "geometry": {
+  "frames": [
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "tower_base",
+    "parent": "vehicle",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.28
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "name": "pan",
+    "parent": "tower_base",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.305
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "name": "tilt",
+    "parent": "pan",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.05
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "sensor_head",
+    "parent": "tilt",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.1,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "cam1_rgb",
+    "parent": "sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.105,
+     0.0,
+     0.03
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "cam2_mono",
+    "parent": "sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.105,
+     0.04,
+     0.0
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "cam3_mono",
+    "parent": "sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.105,
+     -0.04,
+     0.0
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "payload_imu",
+    "parent": "sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.04
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "lrf_range",
+    "parent": "sensor_head",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.105,
+     0.0,
+     -0.03
+    ]
+   },
+   {
+    "__type__": "GeometryFrameValues",
+    "joint_axis": null,
+    "name": "vehicle_imu",
+    "parent": "vehicle",
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "translation_m": [
+     0.0,
+     0.0,
+     0.34
+    ]
+   }
+  ],
+  "payload": {
+   "decoded": {
+    "frames": [
+     {
+      "joint_axis": null,
+      "name": "tower_base",
+      "parent": "vehicle",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.28
+      ]
+     },
+     {
+      "joint_axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "name": "pan",
+      "parent": "tower_base",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.305
+      ]
+     },
+     {
+      "joint_axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "name": "tilt",
+      "parent": "pan",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.05
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "sensor_head",
+      "parent": "tilt",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.1,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "cam1_rgb",
+      "parent": "sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.105,
+       0.0,
+       0.03
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "cam2_mono",
+      "parent": "sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.105,
+       0.04,
+       0.0
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "cam3_mono",
+      "parent": "sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.105,
+       -0.04,
+       0.0
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "payload_imu",
+      "parent": "sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.04
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "lrf_range",
+      "parent": "sensor_head",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.105,
+       0.0,
+       -0.03
+      ]
+     },
+     {
+      "joint_axis": null,
+      "name": "vehicle_imu",
+      "parent": "vehicle",
+      "rotation_xyzw": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "translation_m": [
+       0.0,
+       0.0,
+       0.34
+      ]
+     }
+    ],
+    "version": 3246593803
+   },
+   "hex": "c183170b0a0a746f7765725f626173650776656869636c6500000000000000000000000000000000003fd1eb851eb851ec0000000000000000000000000000000000000000000000003ff00000000000000370616e0a746f7765725f6261736501000000000000000000000000000000003fd3851eb851eb850000000000000000000000000000000000000000000000003ff0000000000000000000000000000000000000000000003ff00000000000000474696c740370616e01000000000000000000000000000000003fa999999999999a0000000000000000000000000000000000000000000000003ff000000000000000000000000000003ff000000000000000000000000000000b73656e736f725f686561640474696c74003fb999999999999a000000000000000000000000000000000000000000000000000000000000000000000000000000003ff00000000000000863616d315f7267620b73656e736f725f68656164003fbae147ae147ae100000000000000003f9eb851eb851eb80000000000000000000000000000000000000000000000003ff00000000000000963616d325f6d6f6e6f0b73656e736f725f68656164003fbae147ae147ae13fa47ae147ae147b00000000000000000000000000000000000000000000000000000000000000003ff00000000000000963616d335f6d6f6e6f0b73656e736f725f68656164003fbae147ae147ae1bfa47ae147ae147b00000000000000000000000000000000000000000000000000000000000000003ff00000000000000b7061796c6f61645f696d750b73656e736f725f6865616400000000000000000000000000000000003fa47ae147ae147b0000000000000000000000000000000000000000000000003ff0000000000000096c72665f72616e67650b73656e736f725f68656164003fbae147ae147ae10000000000000000bf9eb851eb851eb80000000000000000000000000000000000000000000000003ff00000000000000b76656869636c655f696d750776656869636c6500000000000000000000000000000000003fd5c28f5c28f5c30000000000000000000000000000000000000000000000003ff0000000000000"
+  },
+  "version": 3246593803
+ },
+ "keyboard_fov": [
+  {
+   "__type__": "FovCommand",
+   "camera_id": 1,
+   "fov_rad": 1.2217304763960306,
+   "seq": 1,
+   "sim_timestamp": 0.0
+  },
+  {
+   "__type__": "FovCommand",
+   "camera_id": 1,
+   "fov_rad": 1.3962634015954636,
+   "seq": 2,
+   "sim_timestamp": 0.008
+  },
+  {
+   "__type__": "FovCommand",
+   "camera_id": 2,
+   "fov_rad": 0.6981317007977318,
+   "seq": 3,
+   "sim_timestamp": 0.016
+  },
+  {
+   "__type__": "FovCommand",
+   "camera_id": 1,
+   "fov_rad": 1.0471975511965976,
+   "seq": 4,
+   "sim_timestamp": 0.024
+  },
+  {
+   "__type__": "FovCommand",
+   "camera_id": 2,
+   "fov_rad": 0.8726646259971648,
+   "seq": 5,
+   "sim_timestamp": 0.032
+  },
+  {
+   "__type__": "FovCommand",
+   "camera_id": 2,
+   "fov_rad": 0.5235987755982988,
+   "seq": 6,
+   "sim_timestamp": 0.04
+  },
+  {
+   "__type__": "FovCommand",
+   "camera_id": 1,
+   "fov_rad": 1.2217304763960306,
+   "seq": 7,
+   "sim_timestamp": 0.048
+  }
+ ],
+ "launch_worlds": {
+  "moving_cars": [
+   "translation 0 0 0.28",
+   "rotation 0 0 1 0",
+   "panAnchor 0 0 0.305",
+   "panAxis 0 0 1",
+   "tiltAnchor 0 0 0.05",
+   "tiltAxis 0 1 0",
+   "sensorHeadTranslation 0.1 0 0",
+   "cam1MountTranslation 0.105 0 0.03",
+   "cam1MountRotation 0 0 1 0",
+   "cam2MountTranslation 0.105 0.04 0",
+   "cam2MountRotation 0 0 1 0",
+   "cam3MountTranslation 0.105 -0.04 0",
+   "cam3MountRotation 0 0 1 0",
+   "payloadImuMountTranslation 0 0 0.04",
+   "payloadImuMountRotation 0 0 1 0",
+   "lrfMountTranslation 0.105 0 -0.03",
+   "lrfMountRotation 0 0 1 0",
+   "vehicleImuMountTranslation 0 0 0.06",
+   "vehicleImuMountRotation 0 0 1 0",
+   "panMinStopRad 0",
+   "panMaxStopRad 0",
+   "cameraAntiAliasing TRUE"
+  ],
+  "multi_drone": [
+   "translation 0 0 0.28",
+   "rotation 0 0 1 0",
+   "panAnchor 0 0 0.305",
+   "panAxis 0 0 1",
+   "tiltAnchor 0 0 0.05",
+   "tiltAxis 0 1 0",
+   "sensorHeadTranslation 0.1 0 0",
+   "cam1MountTranslation 0.105 0 0.03",
+   "cam1MountRotation 0 0 1 0",
+   "cam2MountTranslation 0.105 0.04 0",
+   "cam2MountRotation 0 0 1 0",
+   "cam3MountTranslation 0.105 -0.04 0",
+   "cam3MountRotation 0 0 1 0",
+   "payloadImuMountTranslation 0 0 0.04",
+   "payloadImuMountRotation 0 0 1 0",
+   "lrfMountTranslation 0.105 0 -0.03",
+   "lrfMountRotation 0 0 1 0",
+   "vehicleImuMountTranslation 0 0 0.06",
+   "vehicleImuMountRotation 0 0 1 0",
+   "panMinStopRad 0",
+   "panMaxStopRad 0",
+   "cameraAntiAliasing TRUE"
+  ],
+  "single_drone": [
+   "translation 0 0 0.28",
+   "rotation 0 0 1 0",
+   "panAnchor 0 0 0.305",
+   "panAxis 0 0 1",
+   "tiltAnchor 0 0 0.05",
+   "tiltAxis 0 1 0",
+   "sensorHeadTranslation 0.1 0 0",
+   "cam1MountTranslation 0.105 0 0.03",
+   "cam1MountRotation 0 0 1 0",
+   "cam2MountTranslation 0.105 0.04 0",
+   "cam2MountRotation 0 0 1 0",
+   "cam3MountTranslation 0.105 -0.04 0",
+   "cam3MountRotation 0 0 1 0",
+   "payloadImuMountTranslation 0 0 0.04",
+   "payloadImuMountRotation 0 0 1 0",
+   "lrfMountTranslation 0.105 0 -0.03",
+   "lrfMountRotation 0 0 1 0",
+   "vehicleImuMountTranslation 0 0 0.06",
+   "vehicleImuMountRotation 0 0 1 0",
+   "panMinStopRad 0",
+   "panMaxStopRad 0",
+   "cameraAntiAliasing TRUE"
+  ]
+ },
+ "managed_proto_fields": [
+  "translation",
+  "rotation",
+  "panAnchor",
+  "panAxis",
+  "tiltAnchor",
+  "tiltAxis",
+  "sensorHeadTranslation",
+  "cam1MountTranslation",
+  "cam1MountRotation",
+  "cam2MountTranslation",
+  "cam2MountRotation",
+  "cam3MountTranslation",
+  "cam3MountRotation",
+  "payloadImuMountTranslation",
+  "payloadImuMountRotation",
+  "lrfMountTranslation",
+  "lrfMountRotation",
+  "vehicleImuMountTranslation",
+  "vehicleImuMountRotation"
+ ],
+ "network": {
+  "__type__": "NetworkConfig",
+  "backend": "udp_rtp",
+  "backend_settings": {},
+  "clock": {
+   "__type__": "RtpClock",
+   "clock_rate_hz": 90000,
+   "epoch_offset_ticks": 0
+  },
+  "command_channel": {
+   "__type__": "CommandChannelSettings",
+   "bind_host": "127.0.0.1",
+   "max_datagram_bytes": 1024,
+   "port": 5820,
+   "queue_capacity": 64,
+   "receive_timeout_ms": 100,
+   "validate_crc": true
+  },
+  "command_protocol": "eot1",
+  "diagnostics_capacity": 4096,
+  "diagnostics_echo": false,
+  "enabled": true,
+  "epoch_policy": "simulation_zero",
+  "path_mtu_bytes": 1500,
+  "payload_type": 96,
+  "protocol": "eot1",
+  "receive_buffer_bytes": 4194304,
+  "send_buffer_bytes": 8388608,
+  "sensor_geometry_period_s": 1.0,
+  "stats_interval_s": 1.0,
+  "telemetry": {
+   "gimbal_state": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 5714
+   },
+   "lrf_range": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 5712
+   },
+   "pan_tilt_state": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 5713
+   },
+   "payload_imu": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 5710
+   },
+   "scene_truth": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 5716
+   },
+   "sensor_geometry": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 5715
+   },
+   "vehicle_imu": {
+    "__type__": "Endpoint",
+    "host": "127.0.0.1",
+    "port": 5711
+   }
+  },
+  "telemetry_enabled": [
+   "gimbal_state",
+   "lrf_range",
+   "pan_tilt_state",
+   "payload_imu",
+   "sensor_geometry",
+   "vehicle_imu"
+  ],
+  "video": {
+   "cam1_rgb": {
+    "__type__": "VideoStreamSettings",
+    "camera_id": 1,
+    "endpoint": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5600
+    },
+    "fps_denominator": 40,
+    "fps_numerator": 1000,
+    "height_px": 512,
+    "metadata_enabled": true,
+    "metadata_endpoint": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5601
+    },
+    "source_format": "bgra8_color",
+    "ssrc": 235212801,
+    "stream": "cam1_rgb",
+    "width_px": 640
+   },
+   "cam2_mono": {
+    "__type__": "VideoStreamSettings",
+    "camera_id": 2,
+    "endpoint": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5602
+    },
+    "fps_denominator": 40,
+    "fps_numerator": 1000,
+    "height_px": 512,
+    "metadata_enabled": true,
+    "metadata_endpoint": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5603
+    },
+    "source_format": "bgra8_mono",
+    "ssrc": 235212802,
+    "stream": "cam2_mono",
+    "width_px": 640
+   },
+   "cam3_mono": {
+    "__type__": "VideoStreamSettings",
+    "camera_id": 3,
+    "endpoint": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5604
+    },
+    "fps_denominator": 40,
+    "fps_numerator": 1000,
+    "height_px": 512,
+    "metadata_enabled": true,
+    "metadata_endpoint": {
+     "__type__": "Endpoint",
+     "host": "127.0.0.1",
+     "port": 5605
+    },
+    "source_format": "bgra8_mono",
+    "ssrc": 235212803,
+    "stream": "cam3_mono",
+    "width_px": 640
+   }
+  },
+  "wrap_handling": "modulo_2_32_unwrap_at_consumer"
+ },
+ "pipeline": {
+  "__type__": "PipelineConfig",
+  "command_count_superseded": true,
+  "command_latest_valid_only": true,
+  "diagnostics_capacity": 4096,
+  "diagnostics_echo": false,
+  "queues": {
+   "cam1_rgb": {
+    "__type__": "QueueConfig",
+    "capacity": 4,
+    "policy": "drop_oldest",
+    "stream": "cam1_rgb"
+   },
+   "cam2_mono": {
+    "__type__": "QueueConfig",
+    "capacity": 4,
+    "policy": "drop_oldest",
+    "stream": "cam2_mono"
+   },
+   "cam3_mono": {
+    "__type__": "QueueConfig",
+    "capacity": 4,
+    "policy": "drop_oldest",
+    "stream": "cam3_mono"
+   },
+   "gimbal_state": {
+    "__type__": "QueueConfig",
+    "capacity": 256,
+    "policy": "drop_oldest",
+    "stream": "gimbal_state"
+   },
+   "lrf_range": {
+    "__type__": "QueueConfig",
+    "capacity": 64,
+    "policy": "drop_oldest",
+    "stream": "lrf_range"
+   },
+   "pan_tilt_state": {
+    "__type__": "QueueConfig",
+    "capacity": 256,
+    "policy": "drop_oldest",
+    "stream": "pan_tilt_state"
+   },
+   "payload_imu": {
+    "__type__": "QueueConfig",
+    "capacity": 256,
+    "policy": "drop_oldest",
+    "stream": "payload_imu"
+   },
+   "sensor_geometry": {
+    "__type__": "QueueConfig",
+    "capacity": 4,
+    "policy": "drop_oldest",
+    "stream": "sensor_geometry"
+   },
+   "vehicle_imu": {
+    "__type__": "QueueConfig",
+    "capacity": 256,
+    "policy": "drop_oldest",
+    "stream": "vehicle_imu"
+   }
+  },
+  "shutdown_join_timeout_s": 2.0,
+  "stop_on_consumer_error": false,
+  "worker_poll_timeout_s": 0.05
+ },
+ "scripted_scenario": [
+  {
+   "movement_run": {
+    "count": 375,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 0.35,
+     "seq": 1,
+     "sim_timestamp": 3.0,
+     "tilt_rate_rad_s": 0.1
+    },
+    "rates": [
+     0.35,
+     0.1
+    ],
+    "seq": 1,
+    "step": 375
+   }
+  },
+  {
+   "movement_run": {
+    "count": 375,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.35,
+     "seq": 376,
+     "sim_timestamp": 6.0,
+     "tilt_rate_rad_s": -0.1
+    },
+    "rates": [
+     -0.35,
+     -0.1
+    ],
+    "seq": 376,
+    "step": 750
+   }
+  },
+  {
+   "movement_run": {
+    "count": 188,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 0.6,
+     "seq": 751,
+     "sim_timestamp": 9.0,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     0.6,
+     0.0
+    ],
+    "seq": 751,
+    "step": 1125
+   }
+  },
+  {
+   "movement_run": {
+    "count": 750,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 0.0,
+     "seq": 939,
+     "sim_timestamp": 15.0,
+     "tilt_rate_rad_s": 0.6
+    },
+    "rates": [
+     0.0,
+     0.6
+    ],
+    "seq": 939,
+    "step": 1875
+   }
+  },
+  {
+   "movement_run": {
+    "count": 875,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 0.0,
+     "seq": 1689,
+     "sim_timestamp": 21.0,
+     "tilt_rate_rad_s": -0.6
+    },
+    "rates": [
+     0.0,
+     -0.6
+    ],
+    "seq": 1689,
+    "step": 2625
+   }
+  },
+  {
+   "movement_run": {
+    "count": 1000,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 1.0,
+     "seq": 2564,
+     "sim_timestamp": 28.0,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     1.0,
+     0.0
+    ],
+    "seq": 2564,
+    "step": 3500
+   }
+  },
+  {
+   "movement_run": {
+    "count": 1,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 3564,
+     "sim_timestamp": 36.0,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 3564,
+    "step": 4500
+   }
+  },
+  {
+   "movement_run": {
+    "count": 1,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": {
+      "__float__": "nan"
+     },
+     "seq": 3565,
+     "sim_timestamp": 36.0,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     {
+      "__float__": "nan"
+     },
+     0.0
+    ],
+    "seq": 3565,
+    "step": 4500
+   }
+  },
+  {
+   "movement_run": {
+    "count": 75,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 3566,
+     "sim_timestamp": 36.008,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 3566,
+    "step": 4501
+   }
+  },
+  {
+   "movement_run": {
+    "count": 1,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": {
+      "__float__": "inf"
+     },
+     "seq": 3641,
+     "sim_timestamp": 36.6,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     {
+      "__float__": "inf"
+     },
+     0.0
+    ],
+    "seq": 3641,
+    "step": 4575
+   }
+  },
+  {
+   "movement_run": {
+    "count": 75,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 3642,
+     "sim_timestamp": 36.608000000000004,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 3642,
+    "step": 4576
+   }
+  },
+  {
+   "movement_run": {
+    "count": 1,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 99.0,
+     "seq": 3717,
+     "sim_timestamp": 37.2,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     99.0,
+     0.0
+    ],
+    "seq": 3717,
+    "step": 4650
+   }
+  },
+  {
+   "movement_run": {
+    "count": 75,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 3718,
+     "sim_timestamp": 37.208,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 3718,
+    "step": 4651
+   }
+  },
+  {
+   "movement_run": {
+    "count": 1,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 0.0,
+     "seq": 3793,
+     "sim_timestamp": 37.800000000000004,
+     "tilt_rate_rad_s": -99.0
+    },
+    "rates": [
+     0.0,
+     -99.0
+    ],
+    "seq": 3793,
+    "step": 4725
+   }
+  },
+  {
+   "movement_run": {
+    "count": 76,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 3794,
+     "sim_timestamp": 37.808,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 3794,
+    "step": 4726
+   }
+  },
+  {
+   "movement_run": {
+    "count": 1,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 0.9,
+     "seq": 3849,
+     "sim_timestamp": 38.408,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     0.9,
+     0.0
+    ],
+    "seq": 3849,
+    "step": 4801
+   }
+  },
+  {
+   "movement_run": {
+    "count": 74,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 3870,
+     "sim_timestamp": 38.416000000000004,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 3870,
+    "step": 4802
+   }
+  },
+  {
+   "movement_run": {
+    "count": 1,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 0.9,
+     "seq": 3944,
+     "sim_timestamp": 40.0,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     0.9,
+     0.0
+    ],
+    "seq": 3944,
+    "step": 4875
+   }
+  },
+  {
+   "movement_run": {
+    "count": 75,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 3945,
+     "sim_timestamp": 39.008,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 3945,
+    "step": 4876
+   }
+  },
+  {
+   "movement_run": {
+    "count": 1,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 0.9,
+     "seq": -1,
+     "sim_timestamp": 39.6,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     0.9,
+     0.0
+    ],
+    "seq": -1,
+    "step": 4950
+   }
+  },
+  {
+   "movement_run": {
+    "count": 75,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 4020,
+     "sim_timestamp": 39.608000000000004,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 4020,
+    "step": 4951
+   }
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 3,
+    "fov_rad": 0.13962634015954636,
+    "seq": 4095,
+    "sim_timestamp": 40.2
+   },
+   "step": 5025
+  },
+  {
+   "movement_run": {
+    "count": 75,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 4096,
+     "sim_timestamp": 40.208,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 4096,
+    "step": 5026
+   }
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 9,
+    "fov_rad": 1.0471975511965976,
+    "seq": 4171,
+    "sim_timestamp": 40.800000000000004
+   },
+   "step": 5100
+  },
+  {
+   "movement_run": {
+    "count": 76,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 4172,
+     "sim_timestamp": 40.808,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 4172,
+    "step": 5101
+   }
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 1,
+    "fov_rad": 1.1344640137963142,
+    "seq": 4248,
+    "sim_timestamp": 41.408
+   },
+   "step": 5176
+  },
+  {
+   "movement_run": {
+    "count": 74,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 4249,
+     "sim_timestamp": 41.416000000000004,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 4249,
+    "step": 5177
+   }
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 1,
+    "fov_rad": 1.6580627893946132,
+    "seq": 4323,
+    "sim_timestamp": 42.0
+   },
+   "step": 5250
+  },
+  {
+   "movement_run": {
+    "count": 249,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": -0.3,
+     "seq": 4324,
+     "sim_timestamp": 42.008,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     -0.3,
+     0.0
+    ],
+    "seq": 4324,
+    "step": 5251
+   }
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 1,
+    "fov_rad": 1.0471975511965976,
+    "seq": 4573,
+    "sim_timestamp": 44.0
+   },
+   "step": 5500
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 2,
+    "fov_rad": 0.5235987755982988,
+    "seq": 4574,
+    "sim_timestamp": 44.0
+   },
+   "step": 5500
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 1,
+    "fov_rad": 1.2217304763960306,
+    "seq": 4575,
+    "sim_timestamp": 45.0
+   },
+   "step": 5625
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 2,
+    "fov_rad": 0.6981317007977318,
+    "seq": 4576,
+    "sim_timestamp": 45.0
+   },
+   "step": 5625
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 1,
+    "fov_rad": 1.3962634015954636,
+    "seq": 4577,
+    "sim_timestamp": 46.0
+   },
+   "step": 5750
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 2,
+    "fov_rad": 0.8726646259971648,
+    "seq": 4578,
+    "sim_timestamp": 46.0
+   },
+   "step": 5750
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 1,
+    "fov_rad": 1.0471975511965976,
+    "seq": 4579,
+    "sim_timestamp": 47.0
+   },
+   "step": 5875
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 2,
+    "fov_rad": 0.5235987755982988,
+    "seq": 4580,
+    "sim_timestamp": 47.0
+   },
+   "step": 5875
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 1,
+    "fov_rad": 1.2217304763960306,
+    "seq": 4581,
+    "sim_timestamp": 48.0
+   },
+   "step": 6000
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 2,
+    "fov_rad": 0.6981317007977318,
+    "seq": 4582,
+    "sim_timestamp": 48.0
+   },
+   "step": 6000
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 1,
+    "fov_rad": 1.3962634015954636,
+    "seq": 4583,
+    "sim_timestamp": 49.0
+   },
+   "step": 6125
+  },
+  {
+   "command": {
+    "__type__": "FovCommand",
+    "camera_id": 2,
+    "fov_rad": 0.8726646259971648,
+    "seq": 4584,
+    "sim_timestamp": 49.0
+   },
+   "step": 6125
+  },
+  {
+   "command": {
+    "__type__": "CenterCommand",
+    "seq": 4585,
+    "sim_timestamp": 50.0
+   },
+   "step": 6250
+  },
+  {
+   "movement_run": {
+    "count": 188,
+    "first": {
+     "__type__": "MovementCommand",
+     "pan_rate_rad_s": 0.3,
+     "seq": 4586,
+     "sim_timestamp": 58.0,
+     "tilt_rate_rad_s": 0.0
+    },
+    "rates": [
+     0.3,
+     0.0
+    ],
+    "seq": 4586,
+    "step": 7250
+   }
+  },
+  {
+   "command": {
+    "__type__": "StopCommand",
+    "seq": 4774,
+    "sim_timestamp": 59.504
+   },
+   "step": 7438
+  }
+ ],
+ "telemetry": {
+  "camera_metadata:cam1_rgb_metadata": {
+   "decoded": {
+    "__type__": "TelemetryRecord",
+    "kind": "camera_metadata",
+    "rtp_timestamp": 3600,
+    "seq": 3,
+    "sim_time_ns": 40000000,
+    "stream": "cam1_rgb",
+    "values": {
+     "__type__": "CameraMetadataValues",
+     "active_fov_rad": 1.2217304763960306,
+     "camera_id": 1,
+     "height_px": 512,
+     "monochrome": false,
+     "payload_type": 96,
+     "ssrc": 235212801,
+     "stream": "cam1_rgb",
+     "width_px": 640
+    }
+   },
+   "hex": "454f54310106001300000000000000030000000002625a0000000e10858ddd290101028002003ff38c35418a5bf60e05100160"
+  },
+  "camera_metadata:cam2_mono_metadata": {
+   "decoded": {
+    "__type__": "TelemetryRecord",
+    "kind": "camera_metadata",
+    "rtp_timestamp": 3600,
+    "seq": 3,
+    "sim_time_ns": 40000000,
+    "stream": "cam2_mono",
+    "values": {
+     "__type__": "CameraMetadataValues",
+     "active_fov_rad": 0.6981317007977318,
+     "camera_id": 2,
+     "height_px": 512,
+     "monochrome": true,
+     "payload_type": 96,
+     "ssrc": 235212802,
+     "stream": "cam2_mono",
+     "width_px": 640
+    }
+   },
+   "hex": "454f54310106001300000000000000030000000002625a0000000e107d45b1a60202028002003fe657184ae744870e05100260"
+  },
+  "camera_metadata:cam3_mono_metadata": {
+   "decoded": {
+    "__type__": "TelemetryRecord",
+    "kind": "camera_metadata",
+    "rtp_timestamp": 3600,
+    "seq": 3,
+    "sim_time_ns": 40000000,
+    "stream": "cam3_mono",
+    "values": {
+     "__type__": "CameraMetadataValues",
+     "active_fov_rad": 0.13962634015954636,
+     "camera_id": 3,
+     "height_px": 512,
+     "monochrome": true,
+     "payload_type": 96,
+     "ssrc": 235212803,
+     "stream": "cam3_mono",
+     "width_px": 640
+    }
+   },
+   "hex": "454f54310106001300000000000000030000000002625a0000000e10b4899f4a0302028002003fc1df46a2529d390e05100360"
+  },
+  "encoder:pan_tilt_state": {
+   "decoded": {
+    "__type__": "TelemetryRecord",
+    "kind": "encoder",
+    "rtp_timestamp": 720,
+    "seq": 7,
+    "sim_time_ns": 8000000,
+    "stream": "pan_tilt_state",
+    "values": {
+     "__type__": "EncoderValues",
+     "pan_rad": 0.25,
+     "tilt_rad": -0.125
+    }
+   },
+   "hex": "454f543101040010000000000000000700000000007a1200000002d095b54a553fd0000000000000bfc0000000000000"
+  },
+  "gimbal_state:gimbal_state": {
+   "decoded": {
+    "__type__": "TelemetryRecord",
+    "kind": "gimbal_state",
+    "rtp_timestamp": 720,
+    "seq": 7,
+    "sim_time_ns": 8000000,
+    "stream": "gimbal_state",
+    "values": {
+     "__type__": "GimbalStateValues",
+     "accepted_commands": 40,
+     "active_fov_cam1_rad": 1.2217304763960306,
+     "active_fov_cam2_rad": 0.6981317007977318,
+     "command_age_s": 0.016,
+     "last_accepted_seq": 41,
+     "pan_limit_state": "approach_max",
+     "pan_position_rad": 0.25,
+     "pan_rate_cmd_rad_s": 0.5,
+     "pan_rate_meas_rad_s": 0.4,
+     "rejected_commands": 2,
+     "safety_state": "active",
+     "tilt_limit_state": "ok",
+     "tilt_position_rad": -0.125,
+     "tilt_rate_cmd_rad_s": -0.25,
+     "tilt_rate_meas_rad_s": null
+    }
+   },
+   "hex": "454f54310105005c000000000000000700000000007a1200000002d06848f9083fd0000000000000bfc00000000000003fe0000000000000bfd00000000000003fd999999999999a00000000000000003f90624dd2f1a9fc3ff38c35418a5bf63fe657184ae744870300010500000000000000290000002800000002"
+  },
+  "imu:payload_imu": {
+   "decoded": {
+    "__type__": "TelemetryRecord",
+    "kind": "imu",
+    "rtp_timestamp": 720,
+    "seq": 7,
+    "sim_time_ns": 8000000,
+    "stream": "payload_imu",
+    "values": {
+     "__type__": "ImuValues",
+     "angular_rate_rad_s": [
+      0.01,
+      0.02,
+      -0.03
+     ],
+     "linear_acceleration_m_s2": [
+      0.5,
+      -0.25,
+      9.81
+     ],
+     "roll_pitch_yaw_rad": [
+      0.1,
+      -0.2,
+      0.3
+     ]
+    }
+   },
+   "hex": "454f543101010048000000000000000700000000007a1200000002d06a66e2e13fb999999999999abfc999999999999a3fd33333333333333f847ae147ae147b3f947ae147ae147bbf9eb851eb851eb83fe0000000000000bfd000000000000040239eb851eb851f"
+  },
+  "imu:vehicle_imu": {
+   "decoded": {
+    "__type__": "TelemetryRecord",
+    "kind": "imu",
+    "rtp_timestamp": 720,
+    "seq": 7,
+    "sim_time_ns": 8000000,
+    "stream": "vehicle_imu",
+    "values": {
+     "__type__": "ImuValues",
+     "angular_rate_rad_s": [
+      0.01,
+      0.02,
+      -0.03
+     ],
+     "linear_acceleration_m_s2": [
+      0.5,
+      -0.25,
+      9.81
+     ],
+     "roll_pitch_yaw_rad": [
+      0.1,
+      -0.2,
+      0.3
+     ]
+    }
+   },
+   "hex": "454f543101020048000000000000000700000000007a1200000002d0aeb8e6e63fb999999999999abfc999999999999a3fd33333333333333f847ae147ae147b3f947ae147ae147bbf9eb851eb851eb83fe0000000000000bfd000000000000040239eb851eb851f"
+  },
+  "lrf:lrf_range": {
+   "decoded": {
+    "__type__": "TelemetryRecord",
+    "kind": "lrf",
+    "rtp_timestamp": 3600,
+    "seq": 7,
+    "sim_time_ns": 40000000,
+    "stream": "lrf_range",
+    "values": {
+     "__type__": "LrfValues",
+     "in_configured_range": true,
+     "range_m": 123.45
+    }
+   },
+   "hex": "454f54310103000900000000000000070000000002625a0000000e100af94d3a405edccccccccccd01"
+  },
+  "sensor_geometry:sensor_geometry": {
+   "decoded": {
+    "__type__": "TelemetryRecord",
+    "kind": "sensor_geometry",
+    "rtp_timestamp": 0,
+    "seq": 1,
+    "sim_time_ns": 0,
+    "stream": "sensor_geometry",
+    "values": {
+     "__type__": "SensorGeometryValues",
+     "frames": [
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": null,
+       "name": "tower_base",
+       "parent": "vehicle",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.0,
+        0.0,
+        0.28
+       ]
+      },
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": [
+        0.0,
+        0.0,
+        1.0
+       ],
+       "name": "pan",
+       "parent": "tower_base",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.0,
+        0.0,
+        0.305
+       ]
+      },
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": [
+        0.0,
+        1.0,
+        0.0
+       ],
+       "name": "tilt",
+       "parent": "pan",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.0,
+        0.0,
+        0.05
+       ]
+      },
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": null,
+       "name": "sensor_head",
+       "parent": "tilt",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.1,
+        0.0,
+        0.0
+       ]
+      },
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": null,
+       "name": "cam1_rgb",
+       "parent": "sensor_head",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.105,
+        0.0,
+        0.03
+       ]
+      },
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": null,
+       "name": "cam2_mono",
+       "parent": "sensor_head",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.105,
+        0.04,
+        0.0
+       ]
+      },
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": null,
+       "name": "cam3_mono",
+       "parent": "sensor_head",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.105,
+        -0.04,
+        0.0
+       ]
+      },
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": null,
+       "name": "payload_imu",
+       "parent": "sensor_head",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.0,
+        0.0,
+        0.04
+       ]
+      },
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": null,
+       "name": "lrf_range",
+       "parent": "sensor_head",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.105,
+        0.0,
+        -0.03
+       ]
+      },
+      {
+       "__type__": "GeometryFrameValues",
+       "joint_axis": null,
+       "name": "vehicle_imu",
+       "parent": "vehicle",
+       "rotation_xyzw": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+       ],
+       "translation_m": [
+        0.0,
+        0.0,
+        0.34
+       ]
+      }
+     ],
+     "version": 3246593803
+    }
+   },
+   "hex": "454f54310107032e0000000000000001000000000000000000000000c078f5a8c183170b0a0a746f7765725f626173650776656869636c6500000000000000000000000000000000003fd1eb851eb851ec0000000000000000000000000000000000000000000000003ff00000000000000370616e0a746f7765725f6261736501000000000000000000000000000000003fd3851eb851eb850000000000000000000000000000000000000000000000003ff0000000000000000000000000000000000000000000003ff00000000000000474696c740370616e01000000000000000000000000000000003fa999999999999a0000000000000000000000000000000000000000000000003ff000000000000000000000000000003ff000000000000000000000000000000b73656e736f725f686561640474696c74003fb999999999999a000000000000000000000000000000000000000000000000000000000000000000000000000000003ff00000000000000863616d315f7267620b73656e736f725f68656164003fbae147ae147ae100000000000000003f9eb851eb851eb80000000000000000000000000000000000000000000000003ff00000000000000963616d325f6d6f6e6f0b73656e736f725f68656164003fbae147ae147ae13fa47ae147ae147b00000000000000000000000000000000000000000000000000000000000000003ff00000000000000963616d335f6d6f6e6f0b73656e736f725f68656164003fbae147ae147ae1bfa47ae147ae147b00000000000000000000000000000000000000000000000000000000000000003ff00000000000000b7061796c6f61645f696d750b73656e736f725f6865616400000000000000000000000000000000003fa47ae147ae147b0000000000000000000000000000000000000000000000003ff0000000000000096c72665f72616e67650b73656e736f725f68656164003fbae147ae147ae10000000000000000bf9eb851eb851eb80000000000000000000000000000000000000000000000003ff00000000000000b76656869636c655f696d750776656869636c6500000000000000000000000000000000003fd5c28f5c28f5c30000000000000000000000000000000000000000000000003ff0000000000000"
+  }
+ },
+ "tower_proto_fields": {
+  "cam1MountRotation": "0 0 1 0",
+  "cam1MountTranslation": "0.105 0 0.03",
+  "cam2MountRotation": "0 0 1 0",
+  "cam2MountTranslation": "0.105 0.04 0",
+  "cam3MountRotation": "0 0 1 0",
+  "cam3MountTranslation": "0.105 -0.04 0",
+  "lrfMountRotation": "0 0 1 0",
+  "lrfMountTranslation": "0.105 0 -0.03",
+  "panAnchor": "0 0 0.305",
+  "panAxis": "0 0 1",
+  "payloadImuMountRotation": "0 0 1 0",
+  "payloadImuMountTranslation": "0 0 0.04",
+  "rotation": "0 0 1 0",
+  "sensorHeadTranslation": "0.1 0 0",
+  "tiltAnchor": "0 0 0.05",
+  "tiltAxis": "0 1 0",
+  "translation": "0 0 0.28",
+  "vehicleImuMountRotation": "0 0 1 0",
+  "vehicleImuMountTranslation": "0 0 0.06"
+ }
+}

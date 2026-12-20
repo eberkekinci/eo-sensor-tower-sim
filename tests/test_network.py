@@ -9,6 +9,7 @@ import threading
 import time
 import unittest
 from dataclasses import dataclass
+from types import SimpleNamespace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +18,7 @@ set_project_root(ROOT)
 
 import yaml  # noqa: E402
 
+from eo_acquisition.config_loader import load_acquisition_config  # noqa: E402
 from eo_acquisition.diagnostics import DiagnosticLog  # noqa: E402
 from eo_acquisition.samples import (  # noqa: E402
     PIXEL_FORMAT_BGRA8,
@@ -46,7 +48,8 @@ from eo_network.command_source import (  # noqa: E402
     NetworkCommandSource,
     encode_command_datagram,
 )
-from eo_network.config import NetworkConfigError, build_network_config  # noqa: E402
+from eo_network.config import (  # noqa: E402
+    NetworkConfigError, build_network_config, port_table, telemetry_entries)
 from eo_runtime.host import bridge_library_filename, default_bridge_library_path  # noqa: E402
 from eo_network.rtp_clock import (  # noqa: E402
     RTP_TIMESTAMP_MODULUS,
@@ -272,8 +275,8 @@ class NetworkConfigTests(unittest.TestCase):
     def test_repository_configuration_is_valid(self) -> None:
         config = build_network_config(load_document())
         self.assertEqual(len(config.video), 3)
-        self.assertEqual(config.video["cam1_rgb"].camera_id, 1)
-        self.assertEqual(config.video["cam3_mono"].camera_id, 3)
+        self.assertEqual(config.video["cam1"].camera_id, 1)
+        self.assertEqual(config.video["cam3"].camera_id, 3)
         self.assertIn("gimbal_state", config.telemetry)
         # Every stream is on except the debug truth stream (run_example.py --truth-stream).
         self.assertEqual(config.telemetry_enabled, frozenset(config.telemetry) - {"scene_truth"})
@@ -281,26 +284,26 @@ class NetworkConfigTests(unittest.TestCase):
 
     def test_non_video_streams_can_be_disabled_without_losing_their_endpoint(self) -> None:
         document = load_document()
-        document["network"]["outbound"]["telemetry"]["lrf_range"]["enabled"] = False
-        document["network"]["outbound"]["video_metadata"]["cam3_mono"]["enabled"] = False
+        document["network"]["outbound"]["telemetry"]["tower"]["lrf_range"]["enabled"] = False
+        document["network"]["outbound"]["video_metadata"]["cam3"]["enabled"] = False
         config = build_network_config(document)
         self.assertIn("lrf_range", config.telemetry)
         self.assertNotIn("lrf_range", config.telemetry_enabled)
-        self.assertFalse(config.video["cam3_mono"].metadata_enabled)
+        self.assertFalse(config.video["cam3"].metadata_enabled)
 
     def test_stream_enabled_must_be_boolean(self) -> None:
         document = load_document()
-        document["network"]["outbound"]["telemetry"]["lrf_range"]["enabled"] = "yes"
+        document["network"]["outbound"]["telemetry"]["tower"]["lrf_range"]["enabled"] = "yes"
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
         self.assertIn("enabled", str(raised.exception))
 
     def test_required_camera_video_cannot_be_disabled(self) -> None:
         document = load_document()
-        document["network"]["outbound"]["video"]["cam1_rgb"]["enabled"] = False
+        document["network"]["outbound"]["video"]["cam1"]["enabled"] = False
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
-        self.assertIn("All three cameras", str(raised.exception))
+        self.assertIn("Every carried camera streams", str(raised.exception))
 
     def test_every_stream_has_a_distinct_port(self) -> None:
         config = build_network_config(load_document())
@@ -313,23 +316,88 @@ class NetworkConfigTests(unittest.TestCase):
     def test_duplicate_ports_are_refused(self) -> None:
         document = load_document()
         video = document["network"]["outbound"]["video"]
-        video["cam2_mono"]["port"] = video["cam1_rgb"]["port"]
+        video["cam2"]["port"] = video["cam1"]["port"]
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
         self.assertIn("assigned to both", str(raised.exception))
 
     def test_a_missing_camera_is_refused(self) -> None:
         document = load_document()
-        del document["network"]["outbound"]["video"]["cam3_mono"]
+        del document["network"]["outbound"]["video"]["cam3"]
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
-        self.assertIn("cam3_mono", str(raised.exception))
+        self.assertIn("cam3", str(raised.exception))
 
     def test_a_missing_telemetry_stream_is_refused(self) -> None:
         document = load_document()
-        del document["network"]["outbound"]["telemetry"]["gimbal_state"]
-        with self.assertRaises(NetworkConfigError):
+        del document["network"]["outbound"]["telemetry"]["tower"]["gimbal_state"]
+        with self.assertRaisesRegex(NetworkConfigError, "telemetry.tower.gimbal_state"):
             build_network_config(document)
+
+    def test_telemetry_streams_belong_to_their_section(self) -> None:
+        document = load_document()
+        telemetry = document["network"]["outbound"]["telemetry"]
+        telemetry["tower"]["vehicle_imu"] = telemetry["vehicle"].pop("vehicle_imu")
+        with self.assertRaisesRegex(NetworkConfigError, "tower.vehicle_imu: not a tower stream"):
+            build_network_config(document)
+        document = load_document()
+        telemetry = document["network"]["outbound"]["telemetry"]
+        telemetry["vehicle"]["payload_imu"] = telemetry["tower"].pop("payload_imu")
+        with self.assertRaisesRegex(NetworkConfigError, "vehicle.payload_imu: not a vehicle stream"):
+            build_network_config(document)
+        document = load_document()          # a custom protocol's extra channel is a vehicle entry
+        document["network"]["outbound"]["telemetry"]["vehicle"]["my_channel"] = {"port": 5790}
+        self.assertEqual(list(build_network_config(document).telemetry)[-1], "my_channel")
+        document = load_document()
+        document["network"]["outbound"]["telemetry"]["payload_imu"] = {"port": 5710}
+        with self.assertRaisesRegex(NetworkConfigError, "exactly the sections"):
+            build_network_config(document)
+
+    def test_telemetry_keeps_the_canonical_order(self) -> None:
+        config = build_network_config(load_document())
+        self.assertEqual(list(config.telemetry), [
+            "payload_imu", "vehicle_imu", "lrf_range", "pan_tilt_state", "gimbal_state",
+            "sensor_geometry", "scene_truth"])
+        self.assertEqual(list(telemetry_entries(load_document()["network"])), list(config.telemetry))
+
+    def test_only_carried_cameras_stream(self) -> None:
+        cameras = {name: SimpleNamespace(width_px=640, height_px=512, sampling_period_ms=40,
+                                         output="rgb")
+                   for name in ("cam1", "cam3")}
+        config = build_network_config(load_document(), cameras)
+        self.assertEqual({name: s.camera_id for name, s in config.video.items()}, {"cam1": 1, "cam3": 3})
+        document = load_document()
+        document["network"]["outbound"]["video"]["cam2"]["enabled"] = False  # not carried
+        self.assertEqual(list(build_network_config(document, cameras).video), ["cam1", "cam3"])
+
+    def test_port_block_zero_keeps_todays_ports(self) -> None:
+        config = build_network_config(load_document())
+        (ports,) = port_table(config, (0,), 5800).values()
+        self.assertEqual({name: e.port for name, e in ports.telemetry.items()},
+                         {"payload_imu": 5710, "lrf_range": 5712, "pan_tilt_state": 5713,
+                          "gimbal_state": 5714})
+        self.assertEqual((ports.command_port, ports.operator_port), (5820, 5800))
+
+    def test_later_port_blocks_shift_only_tower_ports(self) -> None:
+        config = build_network_config(load_document())
+        table = port_table(config, (0, 1), 5800)
+        self.assertEqual(table[1].telemetry["gimbal_state"].port, 6714)
+        self.assertEqual((table[1].command_port, table[1].operator_port), (6820, 6800))
+        self.assertEqual(config.video["cam1"].endpoint.port, 5600)  # cameras never shift
+
+    def test_port_collisions_across_blocks_are_refused(self) -> None:
+        document = load_document()
+        document["network"]["port_block_step"] = 5           # block 1 payload_imu = 5715 = geometry
+        config = build_network_config(document)
+        with self.assertRaisesRegex(NetworkConfigError, "port 5715 is assigned to both"):
+            port_table(config, (0, 1), 5800)
+        config = build_network_config(load_document())
+        with self.assertRaisesRegex(NetworkConfigError, "port 5600 is assigned to both"):
+            port_table(config, (0,), 5600)                   # OP1 on a video port
+        with self.assertRaisesRegex(NetworkConfigError, "port 5820 is assigned to both"):
+            port_table(config, (0,), 5820)                   # OP1 on the tracker channel
+        with self.assertRaisesRegex(NetworkConfigError, "outside the usable range"):
+            port_table(config, (0, 60), 5800)
 
     def test_static_payload_type_must_be_refused(self) -> None:
         document = load_document()
@@ -340,8 +408,8 @@ class NetworkConfigTests(unittest.TestCase):
 
     def test_shared_ssrc_is_refused(self) -> None:
         document = load_document()
-        document["network"]["rtp"]["ssrc"]["cam2_mono"] =\
-            document["network"]["rtp"]["ssrc"]["cam1_rgb"]
+        document["network"]["rtp"]["ssrc"]["cam2"] =\
+            document["network"]["rtp"]["ssrc"]["cam1"]
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(document)
         self.assertIn("distinct", str(raised.exception))
@@ -355,7 +423,7 @@ class NetworkConfigTests(unittest.TestCase):
 
     def test_privileged_port_is_refused(self) -> None:
         document = load_document()
-        document["network"]["outbound"]["video"]["cam1_rgb"]["port"] = 80
+        document["network"]["outbound"]["video"]["cam1"]["port"] = 80
         with self.assertRaises(NetworkConfigError):
             build_network_config(document)
 
@@ -365,10 +433,11 @@ class NetworkConfigTests(unittest.TestCase):
             width_px: int
             height_px: int
             sampling_period_ms: int
+            output: str = "rgb"
 
-        cameras = {"cam1_rgb": FakeCamera(641, 512, 40),
-                   "cam2_mono": FakeCamera(640, 512, 40),
-                   "cam3_mono": FakeCamera(640, 512, 40)}
+        cameras = {"cam1": FakeCamera(641, 512, 40),
+                   "cam2": FakeCamera(640, 512, 40),
+                   "cam3": FakeCamera(640, 512, 40)}
         with self.assertRaises(NetworkConfigError) as raised:
             build_network_config(load_document(), cameras)
         self.assertIn("pgroup", str(raised.exception))
@@ -379,13 +448,14 @@ class NetworkConfigTests(unittest.TestCase):
             width_px: int
             height_px: int
             sampling_period_ms: int
+            output: str = "rgb"
 
         cameras = {name: FakeCamera(640, 512, 20) for name in
-                   ("cam1_rgb", "cam2_mono", "cam3_mono")}
+                   ("cam1", "cam2", "cam3")}
         config = build_network_config(load_document(), cameras)
         # 20 ms sampling is 50 fps, and the wire must say so rather than 25.
-        self.assertEqual((config.video["cam1_rgb"].fps_numerator,
-                          config.video["cam1_rgb"].fps_denominator), (1000, 20))
+        self.assertEqual((config.video["cam1"].fps_numerator,
+                          config.video["cam1"].fps_denominator), (1000, 20))
 
     def test_unknown_backend_names_the_legal_ones(self) -> None:
         with self.assertRaises(BackendError) as raised:
@@ -532,20 +602,20 @@ class FakeFrame:
 
 class VideoSenderTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.config = build_network_config(load_document())
-        self.settings = self.config.video["cam2_mono"]
+        self.config = build_network_config(load_document(), load_acquisition_config(ROOT).cameras)
+        self.settings = self.config.video["cam2"]
         self.video = RecordingVideoSender()
         self.metadata = RecordingDatagramSender()
-        self.fov = ActiveFovRegistry({"cam1_rgb": math.radians(70.0),
-                                      "cam2_mono": math.radians(40.0),
-                                      "cam3_mono": math.radians(8.0)})
+        self.fov = ActiveFovRegistry({"cam1": math.radians(70.0),
+                                      "cam2": math.radians(40.0),
+                                      "cam3": math.radians(8.0)})
         self.sender = VideoStreamSender(
             self.settings, self.video, self.metadata, self.config.clock,
             self.config.payload_type, self.fov, DiagnosticLog("test"))
 
     def frame(self, seq: int, sim_time_s: float, pixel_format: str = PIXEL_FORMAT_BGRA8):
         per_pixel = 4 if pixel_format == PIXEL_FORMAT_BGRA8 else 1
-        return FakeFrame(meta("cam2_mono", seq, sim_time_s), 640, 512,
+        return FakeFrame(meta("cam2", seq, sim_time_s), 640, 512,
                          bytes(640 * 512 * per_pixel), pixel_format)
 
     def test_rtp_timestamp_comes_from_simulation_time(self) -> None:
@@ -571,10 +641,10 @@ class VideoSenderTests(unittest.TestCase):
 
     def test_colour_camera_uses_the_colour_conversion(self) -> None:
         sender = VideoStreamSender(
-            self.config.video["cam1_rgb"], RecordingVideoSender(),
+            self.config.video["cam1"], RecordingVideoSender(),
             RecordingDatagramSender(), self.config.clock, self.config.payload_type,
             self.fov, DiagnosticLog("test"))
-        sender.consume(FakeFrame(meta("cam1_rgb", 1, 0.04), 640, 512,
+        sender.consume(FakeFrame(meta("cam1", 1, 0.04), 640, 512,
                                  bytes(640 * 512 * 4), PIXEL_FORMAT_BGRA8))
         self.assertEqual(sender.video.frames[0][1], "bgra8_color")
 
@@ -591,7 +661,7 @@ class VideoSenderTests(unittest.TestCase):
         self.assertEqual(decoded["ssrc"], self.settings.ssrc)
 
     def test_metadata_reports_the_live_fov_not_a_configured_default(self) -> None:
-        self.fov.set("cam2_mono", math.radians(50.0))
+        self.fov.set("cam2", math.radians(50.0))
         self.sender.consume(self.frame(1, 0.04))
         decoded = wire.decode_camera_metadata(wire.decode(self.metadata.datagrams[0])[1])
         self.assertAlmostEqual(math.degrees(decoded["active_fov_rad"]), 50.0, places=6)

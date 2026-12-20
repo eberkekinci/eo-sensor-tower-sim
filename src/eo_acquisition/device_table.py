@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Final
+from dataclasses import dataclass, replace
+from typing import Final, Iterable
 
 
 # --- Stream identifiers -------------------------------------------------
 # A "stream" is one independently timestamped and sequence-numbered sample
 # path. A full IMU is three Webots devices but one 125 Hz stream, and the
 # pan/tilt pair is two devices but one 125 Hz joint-state stream.
-STREAM_CAM1: Final = "cam1_rgb"
-STREAM_CAM2: Final = "cam2_mono"
-STREAM_CAM3: Final = "cam3_mono"
+STREAM_CAM1: Final = "cam1"
+STREAM_CAM2: Final = "cam2"
+STREAM_CAM3: Final = "cam3"
 STREAM_PAYLOAD_IMU: Final = "payload_imu"
 STREAM_VEHICLE_IMU: Final = "vehicle_imu"
 STREAM_LRF: Final = "lrf_range"
@@ -59,17 +59,17 @@ TILT_MOTOR: Final = "tilt_motor"
 
 DEVICES: Final = (
     DeviceEntry(STREAM_CAM1, "Camera", "sensor_head", STREAM_CAM1,
-                "cameras.cam1_rgb", "config/sensors.yaml"),
+                "cameras.cam1", "config/sensors.yaml"),
     DeviceEntry(STREAM_CAM2, "Camera", "sensor_head", STREAM_CAM2,
-                "cameras.cam2_mono", "config/sensors.yaml"),
+                "cameras.cam2", "config/sensors.yaml"),
     DeviceEntry(STREAM_CAM3, "Camera", "sensor_head", STREAM_CAM3,
-                "cameras.cam3_mono", "config/sensors.yaml"),
+                "cameras.cam3", "config/sensors.yaml"),
     DeviceEntry("payload_imu_inertial", "InertialUnit", "sensor_head", STREAM_PAYLOAD_IMU,
-                "imus.payload_imu", "config/sensors.yaml"),
+                "tower_types.<type>.sensors.payload_imu", "config/towers.yaml"),
     DeviceEntry("payload_imu_gyro", "Gyro", "sensor_head", STREAM_PAYLOAD_IMU,
-                "imus.payload_imu", "config/sensors.yaml"),
+                "tower_types.<type>.sensors.payload_imu", "config/towers.yaml"),
     DeviceEntry("payload_imu_accel", "Accelerometer", "sensor_head", STREAM_PAYLOAD_IMU,
-                "imus.payload_imu", "config/sensors.yaml"),
+                "tower_types.<type>.sensors.payload_imu", "config/towers.yaml"),
     DeviceEntry("vehicle_imu_inertial", "InertialUnit", "vehicle", STREAM_VEHICLE_IMU,
                 "imus.vehicle_imu", "config/sensors.yaml"),
     DeviceEntry("vehicle_imu_gyro", "Gyro", "vehicle", STREAM_VEHICLE_IMU,
@@ -77,18 +77,36 @@ DEVICES: Final = (
     DeviceEntry("vehicle_imu_accel", "Accelerometer", "vehicle", STREAM_VEHICLE_IMU,
                 "imus.vehicle_imu", "config/sensors.yaml"),
     DeviceEntry(LRF_NAME, "DistanceSensor", "sensor_head", STREAM_LRF,
-                "lrf.lrf_range", "config/sensors.yaml"),
+                "tower_types.<type>.sensors.lrf_range", "config/towers.yaml"),
     DeviceEntry(PAN_POSITION_SENSOR, "PositionSensor", "pan", STREAM_PAN_TILT,
-                "position_sensors.pan_position_sensor", "config/sensors.yaml"),
+                "tower_types.<type>.sensors.pan_position_sensor", "config/towers.yaml"),
     DeviceEntry(TILT_POSITION_SENSOR, "PositionSensor", "tilt", STREAM_PAN_TILT,
-                "position_sensors.tilt_position_sensor", "config/sensors.yaml"),
+                "tower_types.<type>.sensors.tilt_position_sensor", "config/towers.yaml"),
     DeviceEntry(PAN_MOTOR, "RotationalMotor", "pan", None,
-                "gimbal.motors.pan_motor", "config/gimbal.yaml"),
+                "tower_types.<type>.motors.pan_motor", "config/towers.yaml"),
     DeviceEntry(TILT_MOTOR, "RotationalMotor", "tilt", None,
-                "gimbal.motors.tilt_motor", "config/gimbal.yaml"),
+                "tower_types.<type>.motors.tilt_motor", "config/towers.yaml"),
 )
 
 DEVICES_BY_NAME: Final = {entry.name: entry for entry in DEVICES}
+#: Devices on the vehicle itself, shared by every tower: the vehicle IMU.
+VEHICLE_DEVICES: Final = tuple(entry for entry in DEVICES if entry.frame == "vehicle")
+
+
+def devices_for(cameras: Iterable[str]) -> tuple[DeviceEntry, ...]:
+    """The whole table for one tower carrying `cameras`, plus the vehicle devices.
+
+    Today's order; with all three cameras it is exactly `DEVICES`.
+    """
+    carried = set(cameras)
+    return tuple(entry for entry in DEVICES if entry.node_type != "Camera" or entry.name in carried)
+
+
+def tower_devices(cameras: Iterable[str], prefix: str = "") -> tuple[DeviceEntry, ...]:
+    """One tower's devices: the cameras it carries, payload IMU, LRF, position
+    sensors and motors. Device names carry the tower's `prefix` ("" in port block 0)."""
+    return tuple(replace(entry, name=prefix + entry.name) for entry in devices_for(cameras)
+                 if entry.frame != "vehicle")
 
 
 def entry_for(name: str) -> DeviceEntry:

@@ -248,13 +248,20 @@ class AcquisitionSet:
 
 def build_native_producers(registry: Any, config: AcquisitionConfig,
                            diagnostics: DiagnosticLog) -> AcquisitionSet:
-    """Construct one producer per native stream from a discovered registry."""
+    """Construct one producer per native stream whose devices the registry holds.
+
+    A tower's registry yields its cameras, payload IMU, LRF and joint state; the
+    vehicle's yields the vehicle IMU; a whole-table registry yields all of them.
+    """
     time_step_s = config.basic_time_step_ms / 1000.0
+    held = getattr(registry, "has", lambda name: True)
     producers: list[PeriodicProducer] = [
         CameraProducer(name, registry.camera(name), config, time_step_s, diagnostics)
-        for name in dt.CAMERA_NAMES
+        for name in config.cameras if held(name)
     ]
     for imu_config in (config.payload_imu, config.vehicle_imu):
+        if not held(imu_config.inertial_name):
+            continue
         producers.append(FullImuProducer(
             imu_config.stream,
             registry.get(imu_config.inertial_name),
@@ -262,10 +269,12 @@ def build_native_producers(registry: Any, config: AcquisitionConfig,
             registry.get(imu_config.accel_name),
             imu_config.sampling_period_ms, time_step_s, diagnostics,
         ))
-    producers.append(LrfProducer(registry.get(config.lrf.name), config, time_step_s, diagnostics))
-    producers.append(PanTiltStateProducer(
-        registry.get(config.joint_state.pan_sensor_name),
-        registry.get(config.joint_state.tilt_sensor_name),
-        config, time_step_s, diagnostics,
-    ))
+    if held(config.lrf.name):
+        producers.append(LrfProducer(registry.get(config.lrf.name), config, time_step_s, diagnostics))
+    if held(config.joint_state.pan_sensor_name):
+        producers.append(PanTiltStateProducer(
+            registry.get(config.joint_state.pan_sensor_name),
+            registry.get(config.joint_state.tilt_sensor_name),
+            config, time_step_s, diagnostics,
+        ))
     return AcquisitionSet(producers)

@@ -214,9 +214,9 @@ class ExampleCompactTests(unittest.TestCase):
         # Camera metadata has no message in this protocol. Opting out must send
         # zero datagrams, not an empty one.
         record = proto.TelemetryRecord(
-            kind=proto.KIND_CAMERA_METADATA, stream="cam1_rgb", seq=1,
+            kind=proto.KIND_CAMERA_METADATA, stream="cam1", seq=1,
             sim_time_ns=0, rtp_timestamp=0,
-            values=proto.CameraMetadataValues(1, "cam1_rgb", False, 640, 512,
+            values=proto.CameraMetadataValues(1, "cam1", False, 640, 512,
                                               math.radians(70.0), 0x0E051001, 96))
         self.assertEqual(list(compact.CompactTelemetryProtocol().encode(record)), [])
 

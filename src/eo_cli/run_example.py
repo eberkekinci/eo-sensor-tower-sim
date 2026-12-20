@@ -18,7 +18,7 @@ import uuid
 import yaml
 from eo_cli.configure import ROOT
 from eo_runtime import host
-from eo_runtime.geometry import apply_tower_geometry
+from eo_runtime.geometry import apply_vehicle_layout
 from eo_runtime.world_generation import generate_world
 from eo_scenarios.paths import scenario_path
 from eo_scenarios.moving_cars import apply_pedestrians, load_pedestrians
@@ -152,7 +152,7 @@ def main():
     p.add_argument('--quit',action='store_true',help='Exit the owned Webots process at the duration, rather than pause.')
     p.add_argument('--truth',action='store_true',help='Write local Supervisor scenario poses to ground_truth.csv; not tracking-error reporting.')
     p.add_argument('--debug-tracking',action='store_true',help='Record truth plus the tower\'s tracking inputs, controller steps and frames for offline analysis (operator/tracking_debug/).')
-    p.add_argument('--truth-stream',action='store_true',help='Debug only: also send scene truth on network.outbound.telemetry.scene_truth for the oracle tracker (implies --debug-tracking; the tower never receives it).')
+    p.add_argument('--truth-stream',action='store_true',help='Debug only: also send scene truth on network.outbound.telemetry.vehicle.scene_truth for the oracle tracker (implies --debug-tracking; the tower never receives it).')
     p.add_argument('--track-controller',metavar='MODULE:CLASS',help='Track controller class for this run (default: config/tracking_control.json); "pid" or an installed module:Class subclassing TrackController.')
     p.add_argument('--track-controller-settings',type=Path,metavar='JSON',help='Settings file for --track-controller (required when it names another class than the configured one).')
     p.add_argument('--unpaced',action='store_true',help='Run fast without wall pacing for capacity measurement.')
@@ -191,8 +191,8 @@ def main():
     os.close(handle);world=Path(name)
     try:
         generate_world(source_world,world,a.timing_profile)
-        # Configuration owns the tower structure: the world runs what is published.
-        apply_tower_geometry(world, ROOT)
+        # Configuration owns the towers and the vehicle IMU: the world runs what is published.
+        apply_vehicle_layout(world, ROOT)
         if traffic is not None:
             apply_traffic_settings(world, traffic)
             apply_pedestrians(world, pedestrians)

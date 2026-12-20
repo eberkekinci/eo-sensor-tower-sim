@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Final
 
-from eo_acquisition import device_table as dt
 from eo_acquisition.config_loader import AcquisitionConfig
 from eo_acquisition.diagnostics import DiagnosticLog
 from eo_acquisition.producers import (
@@ -74,7 +73,7 @@ def build_raw_acquisition(registry: Any, config: AcquisitionConfig,
         if not isinstance(producer, CameraProducer)
     ]
     producers.extend(
-        RawCameraProducer(name, registry.camera(name), config, diagnostics)
-        for name in dt.CAMERA_NAMES
+        RawCameraProducer(producer.stream, registry.camera(producer.stream), config, diagnostics)
+        for producer in native.producers if isinstance(producer, CameraProducer)
     )
     return AcquisitionSet(producers)

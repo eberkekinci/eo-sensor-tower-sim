@@ -1,14 +1,15 @@
-"""The tower's frame tree, owned by configuration and published to clients.
+"""The vehicle's frame tree and tower fields, owned by configuration.
 
-`config/gimbal.yaml` (tower base, joint anchors and axes, sensor head) and
-`config/sensors.yaml` (sensor mounts) are the single source of truth for the
-tower's structure. Two things are derived from them here, so they cannot
+`config/towers.yaml` (tower types and the towers the vehicle carries) and
+`config/sensors.yaml` (camera catalog, vehicle IMU) are the single source of
+truth for the structure. Two things are derived from them here, so they cannot
 disagree:
 
 * `load_tower_geometry` builds the frame tree the simulator publishes on the
   sensor_geometry stream (`docs/reference/frames-and-units.md` frame names);
-* `tower_proto_fields` gives the EoSensorTower PROTO field values the launcher
-  writes into the world it runs, so the simulated structure is the published one.
+* `tower_proto_fields` and `vehicle_imu_proto_fields` give the EoSensorTower and
+  EoVehicleImu field values the launcher writes into the world it runs
+  (`apply_vehicle_layout`), so the simulated structure is the published one.
 """
 from __future__ import annotations
 
@@ -17,9 +18,8 @@ import math
 import re
 import zlib
 from pathlib import Path
-from typing import Any, Callable, Final, Sequence
+from typing import Any, Callable, Final, Mapping, Sequence
 
-import yaml
 
 from eo_network.protocol import GeometryFrameValues, SensorGeometryValues
 
@@ -28,23 +28,56 @@ Quaternion = tuple[float, float, float, float]   # x, y, z, w
 
 IDENTITY: Final[Quaternion] = (0.0, 0.0, 0.0, 1.0)
 
-#: Sensors mounted on the sensor head, as (frame name, sensors.yaml path, PROTO field prefix).
+#: Sensors every tower carries on its sensor head besides its cameras, as
+#: (frame name, legacy sensors path, PROTO field prefix).
 HEAD_SENSORS: Final = (
-    ("cam1_rgb", ("cameras", "cam1_rgb"), "cam1Mount"),
-    ("cam2_mono", ("cameras", "cam2_mono"), "cam2Mount"),
-    ("cam3_mono", ("cameras", "cam3_mono"), "cam3Mount"),
     ("payload_imu", ("imus", "payload_imu"), "payloadImuMount"),
     ("lrf_range", ("lrf", "lrf_range"), "lrfMount"),
 )
-VEHICLE_IMU: Final = ("vehicle_imu", ("imus", "vehicle_imu"), "vehicleImuMount")
+VEHICLE_IMU: Final = ("vehicle_imu", ("imus", "vehicle_imu"))
 
-#: Every EoSensorTower field the launcher owns. A world that sets one itself is refused.
-MANAGED_PROTO_FIELDS: Final = (
-    "translation", "rotation", "panAnchor", "panAxis", "tiltAnchor", "tiltAxis",
-    "sensorHeadTranslation",
-    *(f"{prefix}{part}" for _, _, prefix in (*HEAD_SENSORS, VEHICLE_IMU)
-      for part in ("Translation", "Rotation")),
+#: The PROTO's camera slots, one per camera id; a catalog camera always uses its id's slot.
+CAMERA_SLOTS: Final = (1, 2, 3)
+_SLOT_PARTS: Final = (("Present", "SFBool"), ("Name", "SFString"),
+                      ("MountTranslation", "SFVec3f"), ("MountRotation", "SFRotation"),
+                      ("DefaultFovRad", "SFFloat"), ("MinFovRad", "SFFloat"), ("MaxFovRad", "SFFloat"))
+
+#: Type-owned physical fields: (PROTO field, kind, path in the resolved tower type).
+#: tower_base and mast masses are declared but have no Physics node to apply them.
+PHYSICAL_FIELDS: Final = (
+    ("towerBaseSize", "SFVec3f", ("structure", "tower_base", "size_m")),
+    ("mastSize", "SFVec3f", ("structure", "mast", "size_m")),
+    ("panBodySize", "SFVec3f", ("structure", "pan_body", "size_m")),
+    ("panBodyMassKg", "SFFloat", ("structure", "pan_body", "mass_kg")),
+    ("panBodyInertiaMatrix", "MFVec3f", ("structure", "pan_body", "inertia_matrix_kg_m2")),
+    ("tiltBodySize", "SFVec3f", ("structure", "tilt_assembly", "body_size_m")),
+    ("sensorHeadSize", "SFVec3f", ("structure", "tilt_assembly", "sensor_head_size_m")),
+    ("tiltAssemblyMassKg", "SFFloat", ("structure", "tilt_assembly", "mass_kg")),
+    ("tiltAssemblyInertiaMatrix", "MFVec3f", ("structure", "tilt_assembly", "inertia_matrix_kg_m2")),
+    ("panJointDampingNms", "SFFloat", ("damping", "pan_damping")),
+    ("tiltJointDampingNms", "SFFloat", ("damping", "tilt_damping")),
+    ("panMotorMaxTorqueNm", "SFFloat", ("motors", "pan_motor", "max_torque_nm")),
+    ("panMotorMaxVelocityRadS", "SFFloat", ("motors", "pan_motor", "max_velocity_rad_s")),
+    ("tiltMotorMaxTorqueNm", "SFFloat", ("motors", "tilt_motor", "max_torque_nm")),
+    ("tiltMotorMaxVelocityRadS", "SFFloat", ("motors", "tilt_motor", "max_velocity_rad_s")),
 )
+
+#: Every EoSensorTower field the launcher owns, with its VRML kind. A world that sets one is refused.
+TOWER_FIELD_KINDS: Final[dict[str, str]] = {
+    "translation": "SFVec3f", "rotation": "SFRotation",
+    "panAnchor": "SFVec3f", "panAxis": "SFVec3f", "tiltAnchor": "SFVec3f", "tiltAxis": "SFVec3f",
+    "sensorHeadTranslation": "SFVec3f",
+    **{f"{prefix}{part}": kind for _, _, prefix in HEAD_SENSORS
+       for part, kind in (("Translation", "SFVec3f"), ("Rotation", "SFRotation"))},
+    **{f"cam{slot}{part}": kind for slot in CAMERA_SLOTS for part, kind in _SLOT_PARTS},
+    **{name: kind for name, kind, _ in PHYSICAL_FIELDS},
+    "devicePrefix": "SFString",
+}
+MANAGED_PROTO_FIELDS: Final = tuple(TOWER_FIELD_KINDS)
+#: Every EoVehicleImu field the launcher owns.
+VEHICLE_IMU_FIELD_KINDS: Final[dict[str, str]] = {"translation": "SFVec3f", "rotation": "SFRotation"}
+#: The EoSensorTower towerName default: a world that omits towerName holds this tower.
+DEFAULT_TOWER_NAME: Final = "tower_a"
 
 
 class GeometryConfigError(ValueError):
@@ -144,41 +177,67 @@ def _mount(sensors: Any, path: Sequence[str], parent: str) -> tuple[Vector, Quat
     return translation, quaternion_from_axis_angle(axis_angle[:3], axis_angle[3])
 
 
-def _read(root: Path) -> tuple[Any, Any]:
+def _layout(root: Path):
+    from eo_acquisition.config_loader import ConfigError, load_layout
+
     try:
-        gimbal = yaml.safe_load((root / "config/gimbal.yaml").read_text(encoding="utf-8"))
-        sensors = yaml.safe_load((root / "config/sensors.yaml").read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as error:
+        return load_layout(root)
+    except (OSError, ConfigError) as error:
         raise GeometryConfigError(f"cannot read the tower geometry configuration: {error}") from error
-    return gimbal, sensors
+
+
+def _translated(tower, build: Callable[[], Any]) -> Any:
+    """Run `build`, rewriting legacy config paths in its error to towers.yaml keys."""
+    try:
+        return build()
+    except GeometryConfigError as error:
+        from eo_acquisition.layout import translate_legacy_paths
+        raise GeometryConfigError(translate_legacy_paths(str(error), tower)) from None
+
+
+def _camera_order(layout, tower) -> list[str]:
+    return sorted(tower.cameras, key=lambda name: layout.cameras[name].camera_id)
 
 
 def _frames(root: Path) -> list[GeometryFrameValues]:
-    gimbal, sensors = _read(root)
-    source = "config/gimbal.yaml"
+    layout = _layout(root)
+    frames: list[GeometryFrameValues] = []
+    for tower in layout.towers:
+        sensors, gimbal = layout.legacy_documents(tower)
+        frames += _translated(tower, lambda: _tower_frames(
+            gimbal, sensors, _camera_order(layout, tower), tower.frame_prefix, tower.mount.parent))
+    sensors, _ = layout.legacy_documents(layout.towers[0])
+    name, path = VEHICLE_IMU
+    translation, rotation = _mount(sensors, path, "vehicle")
+    frames.append(GeometryFrameValues(name, "vehicle", translation, rotation))
+    return frames
+
+
+def _tower_frames(gimbal: Any, sensors: Any, cameras: Sequence[str], prefix: str = "",
+                  parent: str = "vehicle") -> list[GeometryFrameValues]:
+    source = "config/gimbal.yaml"   # legacy label; _translated rewrites it
     tower = ("gimbal", "tower")
     base_axis_angle = _vector(gimbal, (*tower, "vehicle_to_tower_base_rotation_axis_angle"), source, 4)
     frames = [
         GeometryFrameValues(
-            "tower_base", "vehicle",
+            f"{prefix}tower_base", parent,
             _vector(gimbal, (*tower, "vehicle_to_tower_base_translation_m"), source),
             quaternion_from_axis_angle(base_axis_angle[:3], base_axis_angle[3])),
         GeometryFrameValues(
-            "pan", "tower_base", _vector(gimbal, (*tower, "anchors", "pan_m"), source), IDENTITY,
+            f"{prefix}pan", f"{prefix}tower_base", _vector(gimbal, (*tower, "anchors", "pan_m"), source), IDENTITY,
             _unit(_vector(gimbal, ("gimbal", "axes", "pan_axis"), source), f"{source}: gimbal.axes.pan_axis")),
         GeometryFrameValues(
-            "tilt", "pan", _vector(gimbal, (*tower, "anchors", "tilt_m"), source), IDENTITY,
+            f"{prefix}tilt", f"{prefix}pan", _vector(gimbal, (*tower, "anchors", "tilt_m"), source), IDENTITY,
             _unit(_vector(gimbal, ("gimbal", "axes", "tilt_axis"), source), f"{source}: gimbal.axes.tilt_axis")),
         GeometryFrameValues(
-            "sensor_head", "tilt",
+            f"{prefix}sensor_head", f"{prefix}tilt",
             _vector(gimbal, (*tower, "tilt_assembly", "sensor_head_translation_m"), source), IDENTITY),
     ]
-    for name, path, _ in HEAD_SENSORS:
+    head = [(name, ("cameras", name)) for name in cameras]
+    head += [(name, path) for name, path, _ in HEAD_SENSORS]
+    for name, path in head:
         translation, rotation = _mount(sensors, path, "sensor_head")
-        frames.append(GeometryFrameValues(name, "sensor_head", translation, rotation))
-    name, path, _ = VEHICLE_IMU
-    translation, rotation = _mount(sensors, path, "vehicle")
-    frames.append(GeometryFrameValues(name, "vehicle", translation, rotation))
+        frames.append(GeometryFrameValues(f"{prefix}{name}", f"{prefix}sensor_head", translation, rotation))
     return frames
 
 
@@ -200,114 +259,279 @@ def _sfvec(values: Sequence[float]) -> str:
     return " ".join(f"{value:.12g}" for value in values)
 
 
-def tower_proto_fields(root: Path) -> dict[str, str]:
-    """EoSensorTower field values, as Webots VRML text, for every managed field."""
-    frames = {frame.name: frame for frame in _frames(root)}
+def _rotation(q: Quaternion) -> str:
+    return _sfvec(axis_angle_from_quaternion(q))
 
-    def rotation(q: Quaternion) -> str:
-        return _sfvec(axis_angle_from_quaternion(q))
 
-    base = frames["tower_base"]
+def _exact(value: float) -> str:
+    """Shortest text that reads back as the same double (repr), for values not rounded before."""
+    return repr(float(value))
+
+
+def _number(value: Any, label: str, minimum: float | None = None) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise GeometryConfigError(f"{label} must be a finite number.")
+    if minimum is not None and value < minimum:
+        raise GeometryConfigError(f"{label} must be at least {minimum:g}.")
+    return float(value)
+
+
+def _physical(tower, kind: str, path: Sequence[str]) -> str:
+    value: Any = tower.resolved
+    label = f"config/towers.yaml: tower {tower.name!r} ({tower.type_name}): {'.'.join(path)}"
+    for key in path:
+        if not isinstance(value, dict) or key not in value:
+            raise GeometryConfigError(f"{label} is required.")
+        value = value[key]
+    if kind == "SFFloat":
+        return _exact(_number(value, label, 0.0))
+    if kind == "SFVec3f":
+        if not isinstance(value, list) or len(value) != 3:
+            raise GeometryConfigError(f"{label} must be 3 numbers.")
+        return " ".join(_exact(_number(item, label, 0.0)) for item in value)
+    rows = value if isinstance(value, list) and len(value) == 2 else None
+    if rows is None or not all(isinstance(row, list) and len(row) == 3 for row in rows):
+        raise GeometryConfigError(f"{label} must be two rows of 3 numbers.")
+    return "[ " + ", ".join(" ".join(_exact(_number(item, label)) for item in row) for row in rows) + " ]"
+
+
+def _fov(section: Mapping[str, Any], camera: str) -> tuple[float, float, float]:
+    label = f"config/sensors.yaml: cameras.{camera}.fov_horizontal_deg"
+    fov = section.get("fov_horizontal_deg")
+    if not isinstance(fov, dict):
+        raise GeometryConfigError(f"{label} is required.")
+    default = fov.get("default", fov.get("fixed"))
+    values = [_number(value, f"{label}.{key}", 0.0)
+              for key, value in (("default/fixed", default), ("min", fov.get("min")), ("max", fov.get("max")))]
+    return tuple(math.radians(value) for value in values)
+
+
+def _tower_fields(layout, tower, frames: Mapping[str, GeometryFrameValues]) -> dict[str, str]:
+    prefix = tower.frame_prefix
+    base = frames[f"{prefix}tower_base"]
     fields = {
         "translation": _sfvec(base.translation_m),
-        "rotation": rotation(base.rotation_xyzw),
-        "panAnchor": _sfvec(frames["pan"].translation_m),
-        "panAxis": _sfvec(frames["pan"].joint_axis),
-        "tiltAnchor": _sfvec(frames["tilt"].translation_m),
-        "tiltAxis": _sfvec(frames["tilt"].joint_axis),
-        "sensorHeadTranslation": _sfvec(frames["sensor_head"].translation_m),
+        "rotation": _rotation(base.rotation_xyzw),
+        "panAnchor": _sfvec(frames[f"{prefix}pan"].translation_m),
+        "panAxis": _sfvec(frames[f"{prefix}pan"].joint_axis),
+        "tiltAnchor": _sfvec(frames[f"{prefix}tilt"].translation_m),
+        "tiltAxis": _sfvec(frames[f"{prefix}tilt"].joint_axis),
+        "sensorHeadTranslation": _sfvec(frames[f"{prefix}sensor_head"].translation_m),
     }
-    for name, _, prefix in HEAD_SENSORS:
-        fields[f"{prefix}Translation"] = _sfvec(frames[name].translation_m)
-        fields[f"{prefix}Rotation"] = rotation(frames[name].rotation_xyzw)
-    # The PROTO nests the vehicle IMU inside the tower-base Pose, while the
-    # configuration gives it in the vehicle frame: convert vehicle -> tower base.
-    name, _, prefix = VEHICLE_IMU
-    imu = frames[name]
-    local = compose(invert((base.translation_m, base.rotation_xyzw)),
-                    (imu.translation_m, imu.rotation_xyzw))
-    fields[f"{prefix}Translation"] = _sfvec(local[0])
-    fields[f"{prefix}Rotation"] = rotation(local[1])
-    assert set(fields) == set(MANAGED_PROTO_FIELDS)
+    for name, _, field_prefix in HEAD_SENSORS:
+        fields[f"{field_prefix}Translation"] = _sfvec(frames[f"{prefix}{name}"].translation_m)
+        fields[f"{field_prefix}Rotation"] = _rotation(frames[f"{prefix}{name}"].rotation_xyzw)
+    carried = {layout.cameras[name].camera_id: name for name in tower.cameras}
+    for slot in CAMERA_SLOTS:
+        camera = carried.get(slot)
+        fields[f"cam{slot}Present"] = "TRUE" if camera else "FALSE"
+        if camera is None:
+            continue       # the slot's Camera node is not built; its other fields are unused
+        frame = frames[f"{prefix}{camera}"]
+        default, minimum, maximum = _fov(layout.cameras[camera].section, camera)
+        fields.update({
+            f"cam{slot}Name": f'"{camera}"',
+            f"cam{slot}MountTranslation": _sfvec(frame.translation_m),
+            f"cam{slot}MountRotation": _rotation(frame.rotation_xyzw),
+            f"cam{slot}DefaultFovRad": _exact(default),
+            f"cam{slot}MinFovRad": _exact(minimum),
+            f"cam{slot}MaxFovRad": _exact(maximum),
+        })
+    for name, kind, path in PHYSICAL_FIELDS:
+        fields[name] = _physical(tower, kind, path)
+    fields["devicePrefix"] = f'"{tower.device_prefix}"'
+    assert set(fields) <= set(TOWER_FIELD_KINDS)
     return fields
 
 
+def tower_proto_fields(root: Path) -> dict[str, dict[str, str]]:
+    """Per tower name: EoSensorTower field values, as Webots VRML text, for every managed field.
+
+    A camera slot the tower does not carry gets only `cam<n>Present FALSE`.
+    """
+    layout = _layout(root)
+    frames = {frame.name: frame for frame in _frames(root)}
+    return {tower.name: _tower_fields(layout, tower, frames) for tower in layout.towers}
+
+
+def vehicle_imu_proto_fields(root: Path) -> dict[str, str]:
+    """EoVehicleImu field values (vehicle frame), as Webots VRML text."""
+    imu = next(frame for frame in _frames(root) if frame.name == VEHICLE_IMU[0])
+    return {"translation": _sfvec(imu.translation_m), "rotation": _rotation(imu.rotation_xyzw)}
+
+
 # ---------------------------------------------------------------- the world
-_TOWER_OPEN: Final = re.compile(r"\bEoSensorTower\s*\{")
+def _blocks(text: str, proto: str, world: Path) -> list[tuple[int, int]]:
+    """Start (just after `{`) and end (at the matching `}`) of every `proto` node."""
+    blocks = []
+    for match in re.finditer(rf"\b{proto}\s*\{{", text):
+        start, depth = match.end(), 1
+        for index in range(start, len(text)):
+            character = text[index]
+            if character in "{[":
+                depth += 1
+            elif character in "}]":
+                depth -= 1
+                if depth == 0:
+                    blocks.append((start, index))
+                    break
+        else:
+            raise GeometryConfigError(f"{world}: an {proto} node is not closed.")
+    return blocks
 
 
-def _tower_block(text: str, world: Path) -> tuple[int, int]:
-    """Start (just after `{`) and end (at the matching `}`) of the one tower node."""
-    matches = list(_TOWER_OPEN.finditer(text))
-    if len(matches) != 1:
-        raise GeometryConfigError(f"{world}: expected exactly one EoSensorTower node, found {len(matches)}.")
-    start = matches[0].end()
-    depth = 1
-    for index in range(start, len(text)):
-        character = text[index]
-        if character in "{[":
-            depth += 1
-        elif character in "}]":
-            depth -= 1
-            if depth == 0:
-                return start, index
-    raise GeometryConfigError(f"{world}: the EoSensorTower node is not closed.")
-
-
-def world_tower_fields(text: str, world: Path) -> set[str]:
-    """Field names set directly on the tower node (nested nodes are skipped)."""
-    start, end = _tower_block(text, world)
-    names, depth = set(), 0
+def _node_fields(text: str, start: int, end: int) -> dict[str, str]:
+    """Fields set directly on a node (nested nodes are skipped): name -> rest of the line."""
+    fields, depth = {}, 0
     for line in text[start:end].splitlines():
         stripped = line.split("#", 1)[0].strip()
         if depth == 0 and stripped:
-            match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", stripped)
+            match = re.match(r"([A-Za-z_][A-Za-z0-9_]*)\s*(.*)", stripped)
             if match:
-                names.add(match.group())
+                fields[match.group(1)] = match.group(2)
         depth += stripped.count("{") + stripped.count("[") - stripped.count("}") - stripped.count("]")
-    return names
+    return fields
 
 
-def check_world_geometry(world: Path) -> None:
-    """Refuse a world that sets tower geometry itself: configuration owns it."""
-    owned = sorted(world_tower_fields(world.read_text(encoding="utf-8"), world) & set(MANAGED_PROTO_FIELDS))
+def world_tower_fields(text: str, world: Path) -> set[str]:
+    """Field names set directly on the world's tower nodes."""
+    return {name for start, end in _blocks(text, "EoSensorTower", world)
+            for name in _node_fields(text, start, end)}
+
+
+def _world_towers(text: str, world: Path) -> dict[str, tuple[int, int]]:
+    """Every EoSensorTower node, keyed by its towerName (omitted: the PROTO default)."""
+    towers: dict[str, tuple[int, int]] = {}
+    for start, end in _blocks(text, "EoSensorTower", world):
+        value = _node_fields(text, start, end).get("towerName")
+        match = re.fullmatch(r'"([^"\\]*)"', value) if value is not None else None
+        if value is not None and match is None:
+            raise GeometryConfigError(f"{world}: towerName {value} must be one quoted name.")
+        name = match.group(1) if match else DEFAULT_TOWER_NAME
+        if name in towers:
+            raise GeometryConfigError(f"{world}: two EoSensorTower nodes are named {name!r}.")
+        towers[name] = (start, end)
+    return towers
+
+
+def _vehicle_imu_block(text: str, world: Path) -> tuple[int, int]:
+    blocks = _blocks(text, "EoVehicleImu", world)
+    if len(blocks) != 1:
+        raise GeometryConfigError(
+            f"{world}: expected exactly one EoVehicleImu node, found {len(blocks)}. Put "
+            f"`DEF EO_VEHICLE_IMU EoVehicleImu {{ }}` in the vehicle's extensionSlot (the vehicle "
+            f"IMU is no longer part of EoSensorTower).")
+    return blocks[0]
+
+
+def check_world_geometry(world: Path, root: Path) -> None:
+    """Refuse a world whose towers differ from the layout or that sets managed fields itself."""
+    text = world.read_text(encoding="utf-8")
+    towers = _world_towers(text, world)
+    owned = sorted(world_tower_fields(text, world) & set(TOWER_FIELD_KINDS))
+    start, end = _vehicle_imu_block(text, world)
+    owned += [f"EoVehicleImu.{name}" for name in sorted(_node_fields(text, start, end))
+              if name in VEHICLE_IMU_FIELD_KINDS]
     if owned:
         raise GeometryConfigError(
-            f"{world}: EoSensorTower sets {', '.join(owned)}, but the tower geometry is owned by "
-            f"config/gimbal.yaml and config/sensors.yaml. Remove those fields from the world and "
+            f"{world}: the world sets {', '.join(owned)}, but these are owned by "
+            f"config/towers.yaml and config/sensors.yaml. Remove those fields from the world and "
             f"change the configuration instead.")
+    wanted = [tower.name for tower in _layout(root).towers]
+    missing = [name for name in wanted if name not in towers]
+    extra = sorted(set(towers) - set(wanted))
+    if missing or extra:
+        parts = ([f"config/towers.yaml names {missing} but the world has no EoSensorTower with that "
+                  f"towerName"] if missing else [])
+        parts += [f"the world's EoSensorTower {extra} is not in config/towers.yaml"] if extra else []
+        raise GeometryConfigError(f"{world}: " + "; ".join(parts) + ".")
 
 
-def apply_tower_geometry(world: Path, root: Path) -> None:
-    """Write the configured geometry into the (temporary) launch world's tower node."""
-    check_world_geometry(world)
+def apply_vehicle_layout(world: Path, root: Path) -> None:
+    """Write the configured towers and vehicle IMU into the (temporary) launch world."""
+    check_world_geometry(world, root)
     text = world.read_text(encoding="utf-8")
-    start, _ = _tower_block(text, world)
-    lines = "".join(f"\n    {name} {value}" for name, value in tower_proto_fields(root).items())
-    world.write_text(text[:start] + lines + text[start:], encoding="utf-8")
+    inserts = [(start, tower_proto_fields(root)[name]) for name, (start, _) in _world_towers(text, world).items()]
+    inserts.append((_vehicle_imu_block(text, world)[0], vehicle_imu_proto_fields(root)))
+    for start, fields in sorted(inserts, reverse=True):
+        lines = "".join(f"\n    {name} {value}" for name, value in fields.items())
+        text = text[:start] + lines + text[start:]
+    world.write_text(text, encoding="utf-8")
 
 
-def _is_rotation(field: str) -> bool:
-    return field == "rotation" or field.endswith("Rotation")
+# ------------------------------------------------------------ the live scene
+def _parse(kind: str, text: str) -> Any:
+    if kind == "SFBool":
+        return text == "TRUE"
+    if kind == "SFString":
+        return text[1:-1]
+    if kind == "SFFloat":
+        return float(text)
+    if kind == "MFVec3f":
+        return tuple(tuple(float(v) for v in row.split()) for row in text.strip("[] ").split(","))
+    return tuple(float(value) for value in text.split())
 
 
-def geometry_mismatches(root: Path, read_field: Callable[[str], Sequence[float]]) -> list[str]:
+def _same(kind: str, expected: Any, actual: Any) -> bool:
+    if kind in ("SFBool", "SFString"):
+        return expected == actual
+    if kind == "SFRotation":
+        actual = tuple(float(value) for value in actual)
+        if len(actual) != 4:
+            return False
+        a = quaternion_from_axis_angle(expected[:3], expected[3])
+        b = quaternion_from_axis_angle(actual[:3], actual[3])
+        return abs(sum(x * y for x, y in zip(a, b))) >= 1.0 - 1e-9
+    if kind == "SFFloat":
+        return abs(float(expected) - float(actual)) <= 1e-9
+    if kind == "MFVec3f":
+        return (len(actual) == len(expected)
+                and all(_same("SFVec3f", row, tuple(got)) for row, got in zip(expected, actual)))
+    actual = tuple(float(value) for value in actual)
+    return len(actual) == len(expected) and all(abs(x - y) <= 1e-9 for x, y in zip(expected, actual))
+
+
+def _shown(kind: str, value: Any) -> str:
+    if kind == "SFBool":
+        return "TRUE" if value else "FALSE"
+    if kind == "SFString":
+        return repr(value)
+    if kind == "SFFloat":
+        return f"{float(value):g}"
+    if kind == "MFVec3f":
+        return ", ".join(_shown("SFVec3f", row) for row in value)
+    return " ".join(f"{float(v):g}" for v in value)
+
+
+#: `read(field, kind)` returns a live field value: a sequence of floats (SFVec3f,
+#: SFRotation), a float, a sequence of 3-float rows (MFVec3f), a bool or a str.
+FieldReader = Callable[[str, str], Any]
+
+
+def geometry_mismatches(root: Path, towers: Mapping[str, FieldReader],
+                        vehicle_imu: FieldReader | None) -> list[str]:
     """Managed fields whose live scene value differs from configuration.
 
-    `read_field(name)` returns the running world's SFVec3f or SFRotation value.
-    Rotations compare as orientations, so equivalent axis/angle spellings match.
+    `towers` maps each scene tower's towerName to its field reader. Rotations
+    compare as orientations, so equivalent axis/angle spellings match.
     """
     problems = []
-    for name, text in tower_proto_fields(root).items():
-        expected = tuple(float(value) for value in text.split())
-        actual = tuple(float(value) for value in read_field(name))
-        if _is_rotation(name):
-            a = quaternion_from_axis_angle(expected[:3], expected[3])
-            b = quaternion_from_axis_angle(actual[:3], actual[3])
-            same = abs(sum(x * y for x, y in zip(a, b))) >= 1.0 - 1e-9
-        else:
-            same = len(actual) == 3 and all(abs(x - y) <= 1e-9 for x, y in zip(expected, actual))
-        if not same:
-            problems.append(f"{name} is {' '.join(f'{v:g}' for v in actual)} in the world but "
-                            f"{' '.join(f'{v:g}' for v in expected)} in configuration")
+    configured = tower_proto_fields(root)
+    problems += [f"tower {name!r} of config/towers.yaml is not in the scene"
+                 for name in configured if name not in towers]
+    problems += [f"the scene's tower {name!r} is not in config/towers.yaml"
+                 for name in towers if name not in configured]
+    checks = [(f"{name}.", towers[name], fields, TOWER_FIELD_KINDS)
+              for name, fields in configured.items() if name in towers]
+    if vehicle_imu is None:
+        problems.append("the scene has no EO_VEHICLE_IMU node")
+    else:
+        checks.append(("EoVehicleImu.", vehicle_imu, vehicle_imu_proto_fields(root), VEHICLE_IMU_FIELD_KINDS))
+    for label, read, fields, kinds in checks:
+        for name, text in fields.items():
+            kind = kinds[name]
+            expected, actual = _parse(kind, text), read(name, kind)
+            if not _same(kind, expected, actual):
+                problems.append(f"{label}{name} is {_shown(kind, actual)} in the world but "
+                                f"{_shown(kind, expected)} in configuration")
     return problems

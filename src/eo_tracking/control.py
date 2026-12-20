@@ -20,6 +20,8 @@ class TrackingOperatorControl(OperatorControl):
         self.tracking_config = tracking_config
         self.tick_dt = self.acquisition.basic_time_step_ms / 1000.
         self.camera_models = camera_models(self.acquisition)
+        #: Image dimensions for offsets: the lowest-id carried camera (all are 640x512).
+        self.reference_camera = next(iter(self.acquisition.cameras.values()))
         # The safety layer validates movement against these motors; the
         # controller's output is checked against the same envelope first.
         self.motors = (self.safety.pan_motor, self.safety.tilt_motor)
@@ -65,7 +67,7 @@ class TrackingOperatorControl(OperatorControl):
             direction = int(sign) * (-1 if index == 0 else 1)
             cfg = self.tracking_config
             step = cfg.offset_fast_step_px if tier == 'fast' else cfg.offset_step_px
-            camera = self._camera(1)  # all three frozen dimensions are identical
+            camera = self.reference_camera  # every frozen camera has the same dimensions
             bound = cfg.offset_bound_fraction * (camera.width_px, camera.height_px)[index]
             self.offset_px[index] = max(-bound, min(bound, old[index]+direction*step))
         if old != self.offset_px:
@@ -173,6 +175,8 @@ class TrackingOperatorControl(OperatorControl):
             age = now-command.sim_time_ns/1e9
             if (self.last_tracker_seq is not None and command.seq <= self.last_tracker_seq) or (command.sim_time_ns < self.last_capture_ns or (command.tracking_valid and command.sim_time_ns == self.last_capture_ns)):
                 raise ValueError('replayed measurement')
+            if command.camera_id not in self.camera_models:
+                raise ValueError(f'EOM2 camera_id {command.camera_id} is not on this tower')
             if command.tracking_valid and command.frame_seq <= self.last_frame_seq.get(command.camera_id, -1):
                 raise ValueError('replayed camera frame')
             if not 0 <= age <= self.tracking_config.max_measurement_age_s or not 0 <= now-command.received_s <= self.control.safety.timeout_s:
@@ -313,7 +317,7 @@ class TrackingOperatorControl(OperatorControl):
         valid = (self.mode == 'TRACKER' and m is not None
                  and 0 <= now-m.sim_time_ns/1e9 <= self.tracking_config.max_measurement_age_s
                  and 0 <= now-m.received_s <= self.control.safety.timeout_s)
-        camera = self._camera(1)
+        camera = self.reference_camera
         status = self.controller_status
         age = None if context is None else now-context.sim_time_ns/1e9
         return {**super().status(now,positions), 'tracking_valid':valid,

@@ -202,10 +202,9 @@ def describe_loop_model(controller: TrackController) -> tuple[dict[str, Any] | N
 
 
 def camera_models(acquisition) -> dict[int, CameraModel]:
-    from eo_acquisition.device_table import CAMERA_NAMES
-    return {index: CameraModel(index, acquisition.cameras[name].width_px,
-                               acquisition.cameras[name].height_px)
-            for index, name in enumerate(CAMERA_NAMES, start=1)}
+    """The cameras this tower carries, by camera id."""
+    return {camera.camera_id: CameraModel(camera.camera_id, camera.width_px, camera.height_px)
+            for camera in acquisition.cameras.values()}
 
 
 def controller_name(controller: TrackController) -> str:

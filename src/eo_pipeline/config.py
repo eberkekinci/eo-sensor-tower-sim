@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Final, Mapping
+from typing import Any, Final, Iterable, Mapping
+
+from eo_acquisition.device_table import CAMERA_NAMES
 
 from .queues import SUPPORTED_POLICIES
 
@@ -15,8 +17,9 @@ PIPELINE_FILE: Final = "config/pipeline.yaml"
 
 
 #: The incoming command path is a slot, not a queue, so it is not listed here.
+#: Every catalog camera needs a queue; a run keeps only the carried cameras'.
 REQUIRED_STREAMS: Final = (
-    "cam1_rgb", "cam2_mono", "cam3_mono",
+    *CAMERA_NAMES,
     "payload_imu", "vehicle_imu", "pan_tilt_state",
     "gimbal_state", "lrf_range", "sensor_geometry",
 )
@@ -156,6 +159,14 @@ def build_pipeline_config(document: Mapping[str, Any]) -> PipelineConfig:
             diagnostics, "capacity", "pipeline.diagnostics"),
         diagnostics_echo=_require_bool(diagnostics, "echo", "pipeline.diagnostics"),
     )
+
+
+def for_cameras(config: PipelineConfig, cameras: Iterable[str]) -> PipelineConfig:
+    """`config` without the queues of catalog cameras that no tower carries."""
+    carried = set(cameras)
+    queues = {stream: queue for stream, queue in config.queues.items()
+              if stream not in CAMERA_NAMES or stream in carried}
+    return replace(config, queues=queues)
 
 
 def load_pipeline_config(project_root: Path) -> PipelineConfig:

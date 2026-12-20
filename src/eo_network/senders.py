@@ -21,7 +21,7 @@ from .backends import (
     VideoSender,
     VideoStreamConfig,
 )
-from .config import NetworkConfig, VideoStreamSettings
+from .config import NetworkConfig, VideoStreamSettings, telemetry_where
 from .protocols.eot1 import (  # re-exported: the EOT1 enum tables live with EOT1 now
     LIMIT_STATE_CODES,
     SAFETY_STATE_CODES,
@@ -89,7 +89,7 @@ class ChannelRouter:
             raise ValueError(
                 f"the protocol addressed channel {channel!r}, which has no endpoint. "
                 f"Declare it from the protocol's extra_channels() and add it under "
-                f"network.outbound.telemetry in config/network.yaml. Known channels: "
+                f"network.outbound.telemetry.vehicle in config/network.yaml. Known channels: "
                 f"{', '.join(sorted(self._senders)) or '(none)'}."
             ) from None
 
@@ -437,14 +437,14 @@ def build_network_outputs(backend: TransportBackend, config: NetworkConfig,
         if channel not in config.telemetry:
             raise ValueError(
                 f"protocol {config.protocol!r} declares extra channel {channel!r}, "
-                f"which has no endpoint under network.outbound.telemetry in "
+                f"which has no endpoint under network.outbound.telemetry.vehicle in "
                 f"config/network.yaml. Configured: {', '.join(sorted(config.telemetry))}."
             )
         endpoint = config.telemetry[channel]
         if channel not in config.telemetry_enabled:
             raise ValueError(
                 f"protocol {config.protocol!r} declares extra channel {channel!r}, "
-                f"but network.outbound.telemetry.{channel}.enabled is false."
+                f"but {telemetry_where(channel)}.enabled is false."
             )
         router.add(channel, backend.open_datagram_sender(endpoint.host, endpoint.port))
         diagnostics.record(0.0, channel, EVENT_STREAM_OPENED,

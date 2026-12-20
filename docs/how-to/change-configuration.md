@@ -17,7 +17,7 @@ cp config/sensors.yaml outputs/config_backup_01/sensors.yaml
 cp worlds/my_example.wbt outputs/config_backup_01/my_example.wbt
 ```
 
-In config/sensors.yaml change only cameras.cam1_rgb.fov_horizontal_deg.default
+In config/sensors.yaml change only cameras.cam1.fov_horizontal_deg.default
 from 70 to 60. Keep presets [60,70,80] and envelope [50,90]. This is a supported
 configured preset within the Camera's actual Zoom bounds. discovery sets it at
 startup; no PROTO edit or native build is necessary. It does not alter the other
@@ -37,7 +37,7 @@ python scripts/run_example.py my_example --duration 12 --quit --truth --output o
 ```
 
 Prediction before inspection: the same path occupies a wider fraction of the
-cam1_rgb overlay, approximately tan(35°)/tan(30°)=1.21 times its original image
+cam1 overlay, approximately tan(35°)/tan(30°)=1.21 times its original image
 size/displacement. The main 3D Viewpoint does not zoom, and Cameras 2/3 keep their
 previous views. No cam1 change, zooming every camera or changing target motion
 indicates that the setting did not apply as expected. In the scene tree, expand
@@ -86,44 +86,33 @@ application already measured above. No physical head movement is needed.
 Finish with Space then Q in the console; the finite rig closes at 60 s. Keep
 this output separate and restore the original YAML using the steps below.
 
-## A field requiring a Webots mirror
+## A camera FOV envelope edit
 
-With processes stopped, add `cam1MinFovRad 0.8901179185171081` (51° in radians)
-to the EoSensorTower instance in worlds/my_example.wbt. Keep YAML min at 50 for
-one deliberately failing trial. Preflight validates YAML and declarations, but
-does not instantiate devices; launch will fail discovery because actual [51,90]
-does not contain configured [50,90]. To avoid a waiting Supervisor, use:
+Camera FOV default and Zoom min/max apply from config/sensors.yaml: the launcher
+writes them into the run's world (the reference's GEO rows). Do not set
+`cam1MinFovRad` or any other managed EoSensorTower field in a world; preflight
+refuses it and names the field.
 
-```shell
-timeout --signal=INT --kill-after=10s 30s python scripts/run_example.py my_example --headless --duration 4 --quit --output outputs/mirror_rejected_01
-```
+With processes stopped, set cameras.cam1.fov_horizontal_deg.min to 51.
+Presets/default 60/70/80 still fit. Repeat the receiver/run/check above using new
+`_02` outputs. Expected: successful discovery, 60° active FOV and the same
+healthy sensor evidence. The actual Camera Zoom minFieldOfView is
+0.8901179185171081 rad (51° in radians). This recipe tightens an unused
+envelope; actual boresight/FOV and geometry are identical to the immediately
+preceding confirmed 60° trial.
 
-Expect `node FOV bounds ... do not contain the configured envelope` in that
-run's webots.log. A timeout/nonzero exit or missing summaries is expected here, **not**
-a successful validation run. Webots can also exit 0 after a controller has failed;
-that exit code alone is not success. Require the explicit discovery refusal and
-absence of normal sensor/network completion. Preserve it. The timeout signals only its owned
-launcher; never kill a process by port/name. This intentionally broken mirror
-does not change published defaults.
-
-Now set cameras.cam1_rgb.fov_horizontal_deg.min to 51 in YAML. Presets/default
-60/70/80 still fit. Repeat receiver/run/check above using new `_02` outputs.
-Expected: successful discovery, 60° active FOV and same healthy sensor evidence.
-The actual Camera Zoom minFieldOfView is 0.8901179185171081 rad. This proves the
-required mirror was applied in Webots; a YAML-only min edit never changes that
-node field. This recipe tightens an unused envelope; actual boresight/FOV and
-geometry are identical to the immediately preceding confirmed 60° trial.
-
-Tower structure is different: sensor mounts, pan/tilt anchors and axes, the
-sensor-head translation and the tower-base pose apply from config/gimbal.yaml and
+Tower structure applies the same way: sensor mounts, pan/tilt anchors and axes,
+the sensor-head translation, the tower-base pose, pan/tilt sizes, masses and
+inertias, damping and motor limits apply from config/towers.yaml and
 config/sensors.yaml (the reference's GEO rows). scripts/run_example.py writes them
 into the run's world and the simulator publishes the same frame tree on
 sensor_geometry, so the devices and every client that reads that stream move
-together; for example lrf.lrf_range.mount.translation_m moves the LRF and the
+together; for example tower_types.standard.sensors.lrf_range.mount.translation_m in
+config/towers.yaml moves the LRF and the
 operator station's laser mark. Do not set those fields in a world: preflight
 refuses it, and the scene Supervisor stops a directly opened world whose fields
-differ from configuration. Physical/visual sizes and inertias still follow the
-reference's mirror mapping.
+differ from configuration. Centers of mass, motor acceleration, camera
+resolution and LRF optics remain PROTO fields (the reference's mapping).
 Changing random_seed alone does not reseed analytic paths or WorldInfo.
 Base/mast masses are unwired declarations, not physical masses. Such settings
 are not working YAML knobs and must not be presented as tested tunables.

@@ -11,6 +11,7 @@ import yaml
 
 from client_common import ROOT, DECODERS, FrameJoin, UdpInputs, wire
 from eo_network.rtp_clock import RtpClock
+from eo_network.config import telemetry_entries
 from eo_network.protocols.example_timestamped import decode_lrf
 from tracker.config import load_config
 from tracker.video_receiver import VideoReceiverWorker
@@ -33,16 +34,18 @@ def main():
     network = yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))["network"]
     host = network["outbound"]["host"]
     # scene_truth is the oracle tracker's debug stream: leave its port to it.
-    endpoints = {name: (host, value["port"]) for name, value in network["outbound"]["telemetry"].items()
+    endpoints = {name: (host, value["port"]) for name, value in telemetry_entries(network).items()
                  if name != "scene_truth"}
-    endpoints.update({name + "_metadata": (host, value["port"]) for name, value in network["outbound"]["video_metadata"].items()})
+    # Only the cameras the tower carries stream (config/towers.yaml).
+    camera_ids = [camera.camera_id for camera in cfg.cameras]
+    endpoints.update({camera.name + "_metadata": (host, cfg.metadata_ports[camera.camera_id]) for camera in cfg.cameras})
     counts, matched, errors = Counter(), Counter(), Counter()
     previous = {}
     workers = []
     inputs = None
     join = FrameJoin(cfg.cameras, cfg.payload_type)
     clock = RtpClock(network["rtp"]["clock_rate_hz"], network["rtp"]["epoch_offset_ticks"])
-    geometry_period_ns = round(float(network["outbound"]["telemetry"]["sensor_geometry"]["period_s"]) * 1e9)
+    geometry_period_ns = round(float(telemetry_entries(network)["sensor_geometry"]["period_s"]) * 1e9)
     # Publication period per stream; geometry repeats a static frame tree.
     periods = {name: geometry_period_ns if name == "sensor_geometry" else
                40_000_000 if name.endswith("_metadata") or name == "lrf_range" else 8_000_000
@@ -57,7 +60,7 @@ def main():
             worker = VideoReceiverWorker(camera, cfg)
             workers.append(worker)
             worker.start()
-        print(f"READY: three video and {len(endpoints)} telemetry endpoints; start an eight-second rig", flush=True)
+        print(f"READY: {len(workers)} video and {len(endpoints)} telemetry endpoints; start an eight-second rig", flush=True)
         deadline = time.monotonic() + args.timeout
         while time.monotonic() < deadline:
             for name, data in inputs.read():
@@ -86,7 +89,7 @@ def main():
                     counts[name] += 1
                     rows.writerow(dict(stream=name, seq=h.seq, sim_time_ns=h.sim_time_ns, rtp_timestamp=h.rtp_timestamp, values=json.dumps(values)))
                     if name.endswith("_metadata"):
-                        if values["camera_id"] != ("cam1_rgb", "cam2_mono", "cam3_mono").index(name.removesuffix("_metadata")) + 1:
+                        if f"cam{values['camera_id']}" != name.removesuffix("_metadata"):
                             raise ValueError("metadata on wrong endpoint")
                         join.add_metadata(h, values)
                 except (ValueError, KeyError) as error:
@@ -98,12 +101,12 @@ def main():
             for frame, header, values in join.take():
                 camera = frame.camera_id
                 matched[camera] += 1
-                if camera != 1 and not (frame.yuyv[:, :, 1] == 128).all():
+                if frame.monochrome and not (frame.yuyv[:, :, 1] == 128).all():
                     errors["nonneutral_mono_chroma"] += 1
                 if matched[camera] == 1:
                     frame.yuyv.tofile(output / f"camera{camera}.yuyv")
                     (output / f"camera{camera}.json").write_text(json.dumps({"seq": header.seq, "sim_time_ns": header.sim_time_ns, "rtp_timestamp": header.rtp_timestamp, **values}, indent=2) + "\n", encoding="utf-8")
-            if all(counts[n] >= v for n, v in expected.items()) and all(matched[i] >= args.expected_sim_duration * 25 for i in (1, 2, 3)):
+            if all(counts[n] >= v for n, v in expected.items()) and all(matched[i] >= args.expected_sim_duration * 25 for i in camera_ids):
                 break
     finally:
         csv_file.close()
@@ -115,10 +118,10 @@ def main():
     bad_native = ("failures", "malformed_packets", "unexpected_payload_type_packets", "unexpected_ssrc_packets", "duplicate_packets", "reordered_packets", "lost_packets", "stale_packets", "frames_incomplete", "frames_dropped", "frames_expired", "frames_evicted", "latest_frame_replacements")
     checks = {
         "all_stream_counts": all(counts[n] == v for n, v in expected.items()),
-        "matched_all_frames": all(matched[i] == args.expected_sim_duration * 25 for i in (1, 2, 3)),
+        "matched_all_frames": all(matched[i] == args.expected_sim_duration * 25 for i in camera_ids),
         "no_decode_cadence_identity_errors": not errors,
         "bounded_join_without_eviction": join.evicted == 0 and not join.frames and not join.metadata,
-        "clean_complete_native_video": len(native) == 3 and all(s["frames_complete"] == args.expected_sim_duration * 25 and not s["fatal_error"] and all(s[n] == 0 for n in bad_native) for s in native.values()),
+        "clean_complete_native_video": len(native) == len(camera_ids) and all(s["frames_complete"] == args.expected_sim_duration * 25 and not s["fatal_error"] and all(s[n] == 0 for n in bad_native) for s in native.values()),
     }
     report = dict(checks=checks, counts=counts, matched_frames=matched, errors=errors, native=native, lrf_codec=args.lrf_codec, scored_acceptance_run=False)
     (output / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

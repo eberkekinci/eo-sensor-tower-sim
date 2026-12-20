@@ -183,16 +183,24 @@ class SceneSupervisor(Supervisor):
         """
         from eo_runtime.geometry import geometry_mismatches
 
-        def read(name: str):
-            field = tower.getField(name)
-            if field is None:
-                raise RuntimeError(f"EoSensorTower has no {name} field.")
-            return field.getSFRotation() if name == "rotation" or name.endswith("Rotation") else field.getSFVec3f()
+        def reader(node, proto: str):
+            def read(name: str, kind: str):
+                field = node.getField(name)
+                if field is None:
+                    raise RuntimeError(f"{proto} has no {name} field.")
+                if kind == "MFVec3f":
+                    return [field.getMFVec3f(index) for index in range(field.getCount())]
+                return getattr(field, f"get{kind}")()
+            return read
 
-        problems = geometry_mismatches(PROJECT_ROOT, read)
+        # Milestone 1: the world's one tower is DEF EO_SENSOR_TOWER (session 07 finds every tower).
+        name = tower.getField("towerName").getSFString()
+        imu = self.getFromDef("EO_VEHICLE_IMU")
+        problems = geometry_mismatches(PROJECT_ROOT, {name: reader(tower, "EoSensorTower")},
+                                       reader(imu, "EoVehicleImu") if imu is not None else None)
         if problems:
             raise RuntimeError(
-                "EO tower geometry in this world differs from config/gimbal.yaml and "
+                "EO tower geometry in this world differs from config/towers.yaml and "
                 "config/sensors.yaml, so the published sensor_geometry would be wrong: "
                 + "; ".join(problems) + ". Launch through scripts/run_example.py, which "
                 "writes the configured geometry into the world.")

@@ -454,7 +454,7 @@ everything else and adds the note "report.html not written: ...".
 
 `run_example.py --truth-stream` (implies `--debug-tracking`) makes the scene
 Supervisor also send each step's truth row as EOT1 type 8 on
-`network.outbound.telemetry.scene_truth` (port 5716) in the configured telemetry
+`network.outbound.telemetry.vehicle.scene_truth` (port 5716) in the configured telemetry
 format. Layout, start rules and the custom-codec record are in the
 [protocol reference](protocols.md#scene-truth-debug-only). It is off by default;
 a configuration with `enabled: true` is refused without the flag. The tower never

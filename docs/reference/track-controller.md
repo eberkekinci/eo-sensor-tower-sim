@@ -82,7 +82,7 @@ lists their signatures.
 | `tracking` | `TrackingConfig`: shared settings such as `gyro_max_gap_s`, `max_measurement_age_s`, offsets and the `controller` choice |
 | `step_s` | Physics step in seconds (0.008 by default) |
 | `cameras` | `{camera_id: CameraModel(camera_id, width_px, height_px)}` for cameras 1–3 |
-| `motor_max_rate_rad_s` | `(pan, tilt)` motor rate envelope from `config/gimbal.yaml` |
+| `motor_max_rate_rad_s` | `(pan, tilt)` motor rate envelope from the tower type in `config/towers.yaml` |
 
 ### ControlInput (every step while tracking)
 
@@ -141,7 +141,7 @@ next valid measurement can resume tracking.
 |---|---|---|
 | `update` raises `ValueError` | STOP, notice with the message (meant for "projection unavailable", such as a gyro gap or a near-singular Jacobian) | `projection_unavailable` |
 | `update` raises any other exception | STOP, notice naming the exception type | `controller_errors` |
-| Output is not a 2-element tuple/list of finite numbers, or is outside the motor rate range `[min, max]` of `config/gimbal.yaml` | Never submitted; STOP and notice | `controller_output_refused` |
+| Output is not a 2-element tuple/list of finite numbers, or is outside the motor rate range `[min, max]` of the tower type in `config/towers.yaml` | Never submitted; STOP and notice | `controller_output_refused` |
 | `reset` raises | Counted and noticed; when tracking, the tower still stops | `controller_errors` |
 | `status` raises or returns something invalid | Status reports null; tracking continues | `controller_errors` |
 

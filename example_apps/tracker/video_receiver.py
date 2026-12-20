@@ -52,6 +52,7 @@ class VideoFrame:
     rtp_timestamp: int
     complete: bool
     yuyv: np.ndarray
+    monochrome: bool = False        # from the camera's catalog output
 
 
 class LatestFrameSlot:
@@ -125,7 +126,8 @@ class VideoReceiverWorker:
                     with self._state_lock: self.failures += 1
                     continue
                 pixels = np.frombuffer(buffer.raw, dtype=np.uint8).reshape(self.config.height_px, self.config.width_px, 2).copy()
-                self.slot.put(VideoFrame(self.camera.camera_id, timestamp.value, bool(complete.value), pixels))
+                self.slot.put(VideoFrame(self.camera.camera_id, timestamp.value, bool(complete.value), pixels,
+                                           self.camera.monochrome))
                 stats = _Stats()
                 self._library.eo_rtp_video_receiver_get_stats(self._handle, ctypes.byref(stats))
                 with self._state_lock:

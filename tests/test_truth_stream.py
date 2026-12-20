@@ -218,7 +218,7 @@ class StartRuleTests(unittest.TestCase):
             check_scene_truth(network(enabled=True), False)
 
     def test_flag_needs_the_entry_a_free_port_and_a_protocol_that_sends_it(self):
-        with self.assertRaisesRegex(ValueError, "needs network.outbound.telemetry.scene_truth"):
+        with self.assertRaisesRegex(ValueError, "needs network.outbound.telemetry.vehicle.scene_truth"):
             check_scene_truth(network(entry=False), True)
         busy = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.addCleanup(busy.close)

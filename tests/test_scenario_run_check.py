@@ -37,7 +37,7 @@ class ScenarioRunCheckTests(unittest.TestCase):
         fields = ["stream","capacity","published","consumed","depth","high_water_mark","dropped_oldest","consumer_errors"]
         with (self.run / "operator/queue_stats.csv").open("w", encoding="utf-8", newline="") as f:
             w=csv.DictWriter(f,fieldnames=fields);w.writeheader()
-            for name in ("cam1_rgb","cam2_mono","cam3_mono","payload_imu","vehicle_imu","pan_tilt_state","gimbal_state","lrf_range","sensor_geometry"):
+            for name in ("cam1","cam2","cam3","payload_imu","vehicle_imu","pan_tilt_state","gimbal_state","lrf_range","sensor_geometry"):
                 count=1 if name.startswith("cam") or name in ("lrf_range","sensor_geometry") else 5
                 w.writerow(dict(stream=name,capacity=8,published=count,consumed=count,depth=0,high_water_mark=1,dropped_oldest=0,consumer_errors=0))
         (self.run / "operator/network_summary.txt").write_text("\n".join((
@@ -68,7 +68,7 @@ class ScenarioRunCheckTests(unittest.TestCase):
 
     def test_unknown_stream_cannot_replace_a_required_camera(self):
         path=self.run / "operator/queue_stats.csv"
-        path.write_text(path.read_text(encoding="utf-8").replace("cam1_rgb,8,1,1", "unknown,8,5,5"), encoding="utf-8")
+        path.write_text(path.read_text(encoding="utf-8").replace("cam1,8,1,1", "unknown,8,5,5"), encoding="utf-8")
         self.assertFalse(check_run(self.root,"checker",self.run)["checks"]["exact_acquisition_counts_bounded_empty_queues"])
 
     def test_warning_and_invalidation_fail(self):

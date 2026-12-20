@@ -116,8 +116,8 @@ def main(argv: list[str] | None = None) -> int:
         for camera in config.cameras:
             workers.append(VideoReceiverWorker(camera, config))
             stack.callback(workers[-1].close)
-        metadata = MetadataReceiver({index + 1: (config.command_host, port)
-                                     for index, port in enumerate(config.metadata_ports)})
+        metadata = MetadataReceiver({camera_id: (config.command_host, port)
+                                     for camera_id, port in config.metadata_ports.items()})
         stack.callback(metadata.close)
         imu = PayloadImuReceiver(config)
         stack.callback(imu.close)

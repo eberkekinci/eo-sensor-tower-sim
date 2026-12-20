@@ -180,7 +180,7 @@ def validate_envelope(command: Command, now_s: float,
 
 def validate_movement(command: MovementCommand, pan_motor: MotorConfig,
                       tilt_motor: MotorConfig) -> CommandRejected | None:
-    """Rate-envelope validation against `config/gimbal.yaml rate_command_range`.
+    """Rate-envelope validation against the tower type's `rate_command_range` (`config/towers.yaml`).
 
     An out-of-range rate is **rejected, not clamped**. Clamping a demand the
     sender never made would hide a broken or mis-scaled tracker behind motion
@@ -199,7 +199,7 @@ def validate_movement(command: MovementCommand, pan_motor: MotorConfig,
             return CommandRejected(
                 RejectReason.RATE_OUT_OF_RANGE,
                 f"movement command {axis}_rate {float(rate):.6f} rad/s is outside the configured "
-                f"config/gimbal.yaml rate_command_range "
+                f"rate_command_range (config/towers.yaml tower type) "
                 f"[{motor.min_rate_rad_s:.6f}, {motor.max_rate_rad_s:.6f}] rad/s.",
             )
     return None
@@ -219,6 +219,12 @@ def resolve_fov(command: FovCommand,
             RejectReason.UNKNOWN_CAMERA,
             f"fov command camera_id {command.camera_id!r} names no camera; legal ids are "
             f"1..{len(dt.CAMERA_NAMES)} for {list(dt.CAMERA_NAMES)}.",
+        )
+    if name not in cameras:
+        return CommandRejected(
+            RejectReason.UNKNOWN_CAMERA,
+            f"fov command camera_id {command.camera_id} ({name}) is not on this tower; it carries "
+            f"{list(cameras)}.",
         )
     camera = cameras[name]
     if not camera.fov_commandable:

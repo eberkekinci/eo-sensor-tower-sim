@@ -1,6 +1,11 @@
+# Camera catalog and the vehicle IMU (docs/reference/requirements.md, "Towers and
+# cameras"). Each tower in config/towers.yaml names the catalog cameras it carries;
+# a camera on no tower is not rendered. The payload IMU, LRF and position sensors
+# belong to the tower type in config/towers.yaml.
 
 cameras:
-  cam1_rgb:
+  cam1:
+    id: 1                             # camera ID on the wire; fixed wherever the camera is mounted
     node_type: "Camera"
     frame: "sensor_head"
     resolution: [640, 512]            # width x height, pixels
@@ -16,7 +21,8 @@ cameras:
       translation_m: [0.105, 0.0, 0.03]  # owner GUI-reviewed
       rotation_axis_angle: [0, 0, 1, 0.0]  # HUMAN-REVIEW: boresight along sensor_head +X
 
-  cam2_mono:
+  cam2:
+    id: 2                             # camera ID on the wire; fixed wherever the camera is mounted
     node_type: "Camera"
     frame: "sensor_head"
     resolution: [640, 512]
@@ -32,7 +38,8 @@ cameras:
       translation_m: [0.105, 0.04, 0.0]  # owner GUI-reviewed
       rotation_axis_angle: [0, 0, 1, 0.0]
 
-  cam3_mono:
+  cam3:
+    id: 3                             # camera ID on the wire; fixed wherever the camera is mounted
     node_type: "Camera"
     frame: "sensor_head"
     resolution: [640, 512]
@@ -48,17 +55,6 @@ cameras:
       rotation_axis_angle: [0, 0, 1, 0.0]
 
 imus:
-  payload_imu:
-    frame: "sensor_head"              # follows BOTH pan and tilt
-    sampling_period_ms: 8             # 125 Hz
-    components:
-      payload_imu_inertial: { node_type: "InertialUnit",  units: "rad"   }
-      payload_imu_gyro:     { node_type: "Gyro",          units: "rad/s" }
-      payload_imu_accel:    { node_type: "Accelerometer", units: "m/s^2" }
-    mount:
-      translation_m: [0.0, 0.0, 0.04]  # owner GUI-reviewed
-      rotation_axis_angle: [0, 0, 1, 0.0]
-
   vehicle_imu:
     frame: "vehicle"                  # rigid to vehicle (tower_base is rigid to vehicle)
     sampling_period_ms: 8             # 125 Hz
@@ -69,31 +65,3 @@ imus:
     mount:
       translation_m: [0.0, 0.0, 0.34]  # owner GUI-reviewed; rigid vehicle-frame mount
       rotation_axis_angle: [0, 0, 1, 0.0]
-
-lrf:
-  lrf_range:
-    node_type: "DistanceSensor"
-    sensor_type: "laser"
-    frame: "sensor_head"
-    sampling_period_ms: 40            # 25 Hz
-    units: "m"
-    range_m: [0.0, 2000.0]            # validated min/max detectable range
-    resolution_m: 0.05                # PROVISIONAL
-    noise:
-      enabled: false                  # off by default until approved & characterized
-      gaussian_std_m: 0.0             # PROVISIONAL placeholder
-    mount:
-      translation_m: [0.105, 0.0, -0.03]  # owner GUI-reviewed: boresight sensor_head +X
-      rotation_axis_angle: [0, 0, 1, 0.0]  # Webots laser boresight is sensor_head +X at identity
-
-position_sensors:
-  pan_position_sensor:
-    node_type: "PositionSensor"
-    frame: "pan"
-    sampling_period_ms: 8             # 125 Hz
-    units: "rad"
-  tilt_position_sensor:
-    node_type: "PositionSensor"
-    frame: "tilt"
-    sampling_period_ms: 8             # 125 Hz
-    units: "rad"

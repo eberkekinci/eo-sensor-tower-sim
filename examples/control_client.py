@@ -18,6 +18,8 @@ import yaml
 
 from client_common import ROOT, UdpInputs, OperatorPeer, wire
 from eo_operator.protocol import OperatorRequest, encode as encode_op
+from eo_acquisition.config_loader import load_layout
+from eo_network.config import telemetry_entries
 from eo_tracking.config import load_tracking_config
 from eo_tracking.measurement import encode as encode_measurement
 from eo_tracking.producer import MeasurementProducer
@@ -32,6 +34,11 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     net = yaml.safe_load((ROOT / "config/network.yaml").read_text(encoding="utf-8"))["network"]
+    layout = load_layout(ROOT)
+    carried = {layout.cameras[name].camera_id: name for name in layout.placed_cameras()}
+    if not {1, 2} <= set(carried):
+        parser.error(f"this script measures on cameras 1 and 2; the tower carries {sorted(carried)} "
+                     f"({', '.join(carried.values())}) in config/towers.yaml")
     op_cfg = json.loads((ROOT / "config/operator.json").read_text(encoding="utf-8"))
     endpoint = net["inbound"]["command_channel"]
     destination = (endpoint["bind_host"], endpoint["port"])
@@ -92,8 +99,8 @@ def main():
     t = 0.
     error = None
     try:
-        points = {"gimbal_state": (net["outbound"]["host"], net["outbound"]["telemetry"]["gimbal_state"]["port"])}
-        points.update({str(i): (net["outbound"]["host"], net["outbound"]["video_metadata"][name]["port"]) for i, name in enumerate(("cam1_rgb", "cam2_mono", "cam3_mono"), 1)})
+        points = {"gimbal_state": (net["outbound"]["host"], telemetry_entries(net)["gimbal_state"]["port"])}
+        points.update({str(i): (net["outbound"]["host"], net["outbound"]["video_metadata"][name]["port"]) for i, name in carried.items()})
         inputs = UdpInputs(points)
         print("READY: start the matching rig now; synthetic input, no target tracking", flush=True)
         deadline = time.monotonic() + args.timeout
@@ -111,10 +118,10 @@ def main():
                 else:
                     values = wire.decode_camera_metadata(payload)
                     camera = int(name)
-                    if h.message_type != wire.MessageType.CAMERA_METADATA or values["camera_id"] != camera or values["ssrc"] != net["rtp"]["ssrc"][("cam1_rgb", "cam2_mono", "cam3_mono")[camera-1]]:
+                    if h.message_type != wire.MessageType.CAMERA_METADATA or values["camera_id"] != camera or values["ssrc"] != net["rtp"]["ssrc"][carried[camera]]:
                         raise ValueError("wrong camera metadata identity")
                     metadata[camera] = SimpleNamespace(camera_id=camera, sequence=h.seq, sim_time_ns=h.sim_time_ns, horizontal_fov_rad=values["active_fov_rad"])
-            if status is None or gimbal is None or len(metadata) != 3:
+            if status is None or gimbal is None or len(metadata) != len(carried):
                 continue
             if anchor is None:
                 anchor = status["sim_time_s"]

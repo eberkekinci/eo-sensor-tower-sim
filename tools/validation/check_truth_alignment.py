@@ -61,7 +61,7 @@ sys.path.insert(0, str(ROOT / "examples"))
 STEP_S = 0.008
 OFFSETS = range(-2, 3)
 MEMBER = "single_target"
-CAMERAS = {1: "cam1_rgb", 3: "cam3_mono"}
+CAMERAS = {1: "cam1", 3: "cam3"}
 DETECTION_FIELDS = ("camera_id", "frame_seq", "capture_ns", "fov_rad", "u_px", "v_px",
                     "pixels", "weight")
 #: Detection gate around the offset-0 prediction. Neighbouring offsets differ by
@@ -523,6 +523,11 @@ def main() -> int:
     parser.add_argument("--duration", type=float, default=75.0)
     args = parser.parse_args()
     if args.output is not None:
+        from eo_acquisition.config_loader import ConfigError, require_cameras
+        try:
+            require_cameras(ROOT, ['cam1', 'cam3'], 'check_truth_alignment.py (it detects the drone on cam1 and cam3)')
+        except ConfigError as error:
+            raise SystemExit(str(error)) from None
         output = args.output.resolve()
         output.mkdir(parents=True, exist_ok=False)
         record(output, args.duration)

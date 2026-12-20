@@ -44,7 +44,7 @@ class PacingScoreTests(unittest.TestCase):
                 "paced_emitter_min_release_interval_ms: 6.005000\n"
                 "paced_emitter_stacked_pairs: 0\n", encoding="utf-8")
             (run / "webots.log").write_text("INFO: clean\n", encoding="utf-8")
-            streams = ("cam1_rgb", "cam2_mono", "cam3_mono", "lrf_range",
+            streams = ("cam1", "cam2", "cam3", "lrf_range",
                        "payload_imu", "vehicle_imu", "pan_tilt_state", "gimbal_state",
                        "sensor_geometry")
             counts = {stream: (120 if stream == "sensor_geometry" else

@@ -316,11 +316,11 @@ class TowerRecording(unittest.TestCase):
     def test_frames_use_the_registry_fov(self):
         with tempfile.TemporaryDirectory() as tmp:
             rig = golden.Rig()
-            registry = SimpleNamespace(get=lambda stream: {'cam1_rgb': .5, 'cam3_mono': .2}[stream])
+            registry = SimpleNamespace(get=lambda stream: {'cam1': .5, 'cam3': .2}[stream])
             recorder = TrackingDebugRecorder(Path(tmp) / 'r', operator=rig.op, fov_registry=registry,
                                              identity={}, capacity=64, join_timeout_s=5.)
             frame = lambda seq, t: SimpleNamespace(meta=SimpleNamespace(seq=seq, sim_time_s=t))
-            recorder.observe_frames({'cam1_rgb': frame(4, 1.04), 'cam3_mono': frame(9, 1.04),
+            recorder.observe_frames({'cam1': frame(4, 1.04), 'cam3': frame(9, 1.04),
                                      'payload_imu': object()})
             recorder.frame_metadata.append((1, 4, 1_040_000_000, .49))
             recorder.close()

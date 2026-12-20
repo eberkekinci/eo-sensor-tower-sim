@@ -100,6 +100,15 @@ class PreflightTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "occupied receiver"):
                 preflight.check_tracker(ROOT, config)
 
+    def test_tracker_checks_every_carried_cameras_video_and_metadata_port(self):
+        config = ROOT / "example_apps/tracker/config/tracker.yaml"
+        with patch.object(preflight, "require_native"), patch.object(preflight.importlib, "import_module"), \
+                patch.object(preflight.importlib.metadata, "version", return_value="4.13.0.92"), \
+                patch.object(preflight, "require_free_endpoints") as free:
+            preflight.check_tracker(ROOT, config, require_display=False)
+        ports = {port for _, port in free.call_args.args[0]}
+        self.assertEqual(ports, {5600, 5601, 5602, 5603, 5604, 5605, 5710})
+
     def test_missing_sumo_and_stock_city_files_have_actions(self):
         environment = {k: v for k, v in os.environ.items() if k != "SUMO_HOME"}
         with patch.object(shutil, "which", return_value=None), patch.dict(os.environ, environment, clear=True):

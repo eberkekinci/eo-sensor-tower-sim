@@ -106,25 +106,25 @@ class BoundedQueueTests(unittest.TestCase):
             BoundedSampleQueue("s", 4, policy="block")
 
     def test_never_exceeds_capacity(self) -> None:
-        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1_rgb", 4)
+        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1", 4)
         for seq in range(100):
-            queue.publish(sample("cam1_rgb", seq))
+            queue.publish(sample("cam1", seq))
             self.assertLessEqual(len(queue), 4)
         self.assertEqual(len(queue), 4)
 
     def test_drops_the_oldest_not_the_newest(self) -> None:
-        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1_rgb", 3)
+        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1", 3)
         for seq in range(10):
-            queue.publish(sample("cam1_rgb", seq))
+            queue.publish(sample("cam1", seq))
         remaining = [item.meta.seq for item in queue.drain()]
         # The three NEWEST survive; the consumer falls behind in time rather
         # than being fed stale frames.
         self.assertEqual(remaining, [7, 8, 9])
 
     def test_counts_drops_and_records_dropped_sequences(self) -> None:
-        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1_rgb", 2)
+        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1", 2)
         for seq in range(6):
-            queue.publish(sample("cam1_rgb", seq))
+            queue.publish(sample("cam1", seq))
         stats = queue.stats
         self.assertEqual(stats.published, 6)
         self.assertEqual(stats.dropped_oldest, 4)
@@ -134,20 +134,20 @@ class BoundedQueueTests(unittest.TestCase):
         self.assertAlmostEqual(stats.drop_fraction, 4 / 6)
 
     def test_publish_reports_whether_a_drop_occurred(self) -> None:
-        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1_rgb", 2)
-        self.assertTrue(queue.publish(sample("cam1_rgb", 0)))
-        self.assertTrue(queue.publish(sample("cam1_rgb", 1)))
-        self.assertFalse(queue.publish(sample("cam1_rgb", 2)))
+        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1", 2)
+        self.assertTrue(queue.publish(sample("cam1", 0)))
+        self.assertTrue(queue.publish(sample("cam1", 1)))
+        self.assertFalse(queue.publish(sample("cam1", 2)))
 
     def test_take_returns_none_on_timeout(self) -> None:
-        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1_rgb", 2)
+        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1", 2)
         self.assertIsNone(queue.take(0.01))
 
     def test_publish_after_close_raises(self) -> None:
-        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1_rgb", 2)
+        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1", 2)
         queue.close()
         with self.assertRaises(QueueClosed):
-            queue.publish(sample("cam1_rgb", 0))
+            queue.publish(sample("cam1", 0))
 
     def test_metadata_survives_the_queue_unchanged(self) -> None:
         queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("payload_imu", 8)
@@ -165,14 +165,14 @@ class ProducerNonBlockingTests(unittest.TestCase):
     """The producer must not wait on a consumer, a full queue, or a stalled worker."""
 
     def test_publish_to_a_full_queue_is_bounded_and_fast(self) -> None:
-        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1_rgb", 4)
+        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1", 4)
         for seq in range(4):
-            queue.publish(sample("cam1_rgb", seq))
+            queue.publish(sample("cam1", seq))
         # Every publish below overflows. None may wait for space.
         worst_ns = 0
         for seq in range(4, 500):
             start = time.perf_counter_ns()
-            queue.publish(sample("cam1_rgb", seq))
+            queue.publish(sample("cam1", seq))
             worst_ns = max(worst_ns, time.perf_counter_ns() - start)
         # Generous bound: the point is "does not wait", not a performance target.
         # A blocking implementation would sit here until a consumer drained it.
@@ -183,13 +183,13 @@ class ProducerNonBlockingTests(unittest.TestCase):
         pipeline = DataPipeline(config)
         stall = threading.Event()
         consumer = RecordingConsumer(stall_event=stall)
-        pipeline.register_consumer("cam1_rgb", consumer)
+        pipeline.register_consumer("cam1", consumer)
         pipeline.start()
         try:
             worst_ns = 0
             for seq in range(200):
                 start = time.perf_counter_ns()
-                pipeline.publish("cam1_rgb", sample("cam1_rgb", seq))
+                pipeline.publish("cam1", sample("cam1", seq))
                 worst_ns = max(worst_ns, time.perf_counter_ns() - start)
             self.assertLess(worst_ns / 1e6, 5.0,
                             "publish blocked while the consumer was stalled")
@@ -206,13 +206,13 @@ class SlowConsumerTests(unittest.TestCase):
         pipeline = DataPipeline(config)
         stall = threading.Event()
         consumer = RecordingConsumer(stall_event=stall)
-        pipeline.register_consumer("cam1_rgb", consumer)
+        pipeline.register_consumer("cam1", consumer)
         pipeline.start()
         try:
             for seq in range(100):
-                pipeline.publish("cam1_rgb", sample("cam1_rgb", seq))
-            stats = pipeline.queue_stats()["cam1_rgb"]
-            capacity = config.queue_for("cam1_rgb").capacity
+                pipeline.publish("cam1", sample("cam1", seq))
+            stats = pipeline.queue_stats()["cam1"]
+            capacity = config.queue_for("cam1").capacity
             self.assertEqual(stats.published, 100)
             # Loss is bounded by what the queue could not hold, and the queue
             # never grew past its configured capacity.
@@ -227,11 +227,11 @@ class SlowConsumerTests(unittest.TestCase):
         config = load_config()
         pipeline = DataPipeline(config)
         consumer = RecordingConsumer()
-        pipeline.register_consumer("cam1_rgb", consumer)
-        capacity = config.queue_for("cam1_rgb").capacity
+        pipeline.register_consumer("cam1", consumer)
+        capacity = config.queue_for("cam1").capacity
         # Fill beyond capacity BEFORE starting the worker, so drops are deterministic.
         for seq in range(20):
-            pipeline.publish("cam1_rgb", sample("cam1_rgb", seq))
+            pipeline.publish("cam1", sample("cam1", seq))
         pipeline.start()
         try:
             deadline = time.monotonic() + 2.0
@@ -250,12 +250,12 @@ class SlowConsumerTests(unittest.TestCase):
         stall = threading.Event()
         slow = RecordingConsumer(stall_event=stall)
         fast = RecordingConsumer()
-        pipeline.register_consumer("cam1_rgb", slow)
+        pipeline.register_consumer("cam1", slow)
         pipeline.register_consumer("payload_imu", fast)
         pipeline.start()
         try:
             for seq in range(50):
-                pipeline.publish("cam1_rgb", sample("cam1_rgb", seq))
+                pipeline.publish("cam1", sample("cam1", seq))
                 pipeline.publish("payload_imu", sample("payload_imu", seq))
             deadline = time.monotonic() + 2.0
             while len(fast.sequences) < 50 and time.monotonic() < deadline:
@@ -271,14 +271,14 @@ class SlowConsumerTests(unittest.TestCase):
         diagnostics = ThreadSafeDiagnosticLog("test", capacity=256, echo=False)
         pipeline = DataPipeline(config, diagnostics)
         stall = threading.Event()
-        pipeline.register_consumer("cam1_rgb", RecordingConsumer(stall_event=stall))
+        pipeline.register_consumer("cam1", RecordingConsumer(stall_event=stall))
         pipeline.start()
         try:
             for seq in range(200):
-                pipeline.publish("cam1_rgb", sample("cam1_rgb", seq))
+                pipeline.publish("cam1", sample("cam1", seq))
             # ~195 drops, but the simulation loop must not pay for 195 log records.
             self.assertEqual(diagnostics.count(EVENT_QUEUE_DROP), 1)
-            self.assertGreater(pipeline.queue_stats()["cam1_rgb"].dropped_oldest, 100)
+            self.assertGreater(pipeline.queue_stats()["cam1"].dropped_oldest, 100)
         finally:
             stall.set()
             pipeline.shutdown()
@@ -371,7 +371,7 @@ class ShutdownTests(unittest.TestCase):
         config = load_config()
         pipeline = DataPipeline(config)
         consumers = {}
-        for stream in ("cam1_rgb", "payload_imu", "lrf_range"):
+        for stream in ("cam1", "payload_imu", "lrf_range"):
             consumers[stream] = RecordingConsumer()
             pipeline.register_consumer(stream, consumers[stream])
         pipeline.start()
@@ -385,7 +385,7 @@ class ShutdownTests(unittest.TestCase):
 
     def test_shutdown_is_idempotent(self) -> None:
         pipeline = DataPipeline(load_config())
-        pipeline.register_consumer("cam1_rgb", RecordingConsumer())
+        pipeline.register_consumer("cam1", RecordingConsumer())
         pipeline.start()
         self.assertTrue(pipeline.shutdown(timeout_s=3.0))
         self.assertTrue(pipeline.shutdown(timeout_s=3.0))
@@ -394,10 +394,10 @@ class ShutdownTests(unittest.TestCase):
         config = load_config()
         pipeline = DataPipeline(config)
         stall = threading.Event()
-        pipeline.register_consumer("cam1_rgb", RecordingConsumer(stall_event=stall))
+        pipeline.register_consumer("cam1", RecordingConsumer(stall_event=stall))
         pipeline.start()
         try:
-            pipeline.publish("cam1_rgb", sample("cam1_rgb", 0))
+            pipeline.publish("cam1", sample("cam1", 0))
             time.sleep(0.05)   # let the worker enter the stalled consume()
             # The worker is wedged inside consumer code. Shutdown must report
             # that honestly rather than hang or claim a clean stop.
@@ -430,7 +430,7 @@ class SaturationTests(unittest.TestCase):
     """Concurrent saturation: counters must stay exact and capacity must hold."""
 
     def test_counters_are_exact_under_concurrent_saturation(self) -> None:
-        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1_rgb", 8)
+        queue: BoundedSampleQueue[FakeSample] = BoundedSampleQueue("cam1", 8)
         published = 2000
         consumed: list[int] = []
         stop = threading.Event()
@@ -445,7 +445,7 @@ class SaturationTests(unittest.TestCase):
         worker.start()
         try:
             for seq in range(published):
-                queue.publish(sample("cam1_rgb", seq))
+                queue.publish(sample("cam1", seq))
         finally:
             time.sleep(0.1)
             stop.set()
@@ -460,7 +460,7 @@ class SaturationTests(unittest.TestCase):
         config = load_config()
         pipeline = DataPipeline(config)
         consumers = {stream: RecordingConsumer(delay_s=0.0005)
-                     for stream in ("cam1_rgb", "cam2_mono", "payload_imu", "vehicle_imu")}
+                     for stream in ("cam1", "cam2", "payload_imu", "vehicle_imu")}
         for stream, consumer in consumers.items():
             pipeline.register_consumer(stream, consumer)
         pipeline.start()
@@ -488,19 +488,19 @@ class ConfigValidationTests(unittest.TestCase):
 
     def test_missing_required_stream_is_rejected(self) -> None:
         document = copy.deepcopy(self.document)
-        del document["pipeline"]["queues"]["cam3_mono"]
-        with self.assertRaisesRegex(PipelineConfigError, "cam3_mono"):
+        del document["pipeline"]["queues"]["cam3"]
+        with self.assertRaisesRegex(PipelineConfigError, "cam3"):
             build_pipeline_config(document)
 
     def test_nonpositive_capacity_is_rejected(self) -> None:
         document = copy.deepcopy(self.document)
-        document["pipeline"]["queues"]["cam1_rgb"]["capacity"] = 0
+        document["pipeline"]["queues"]["cam1"]["capacity"] = 0
         with self.assertRaisesRegex(PipelineConfigError, "positive integer"):
             build_pipeline_config(document)
 
     def test_unsupported_policy_is_rejected(self) -> None:
         document = copy.deepcopy(self.document)
-        document["pipeline"]["queues"]["cam1_rgb"]["policy"] = "block_producer"
+        document["pipeline"]["queues"]["cam1"]["policy"] = "block_producer"
         with self.assertRaisesRegex(PipelineConfigError, "not supported"):
             build_pipeline_config(document)
 
@@ -527,16 +527,16 @@ class PipelineWiringTests(unittest.TestCase):
 
     def test_duplicate_consumer_registration_is_rejected(self) -> None:
         pipeline = DataPipeline(load_config())
-        pipeline.register_consumer("cam1_rgb", RecordingConsumer())
+        pipeline.register_consumer("cam1", RecordingConsumer())
         with self.assertRaisesRegex(PipelineError, "already registered"):
-            pipeline.register_consumer("cam1_rgb", RecordingConsumer())
+            pipeline.register_consumer("cam1", RecordingConsumer())
 
     def test_registration_after_start_is_rejected(self) -> None:
         pipeline = DataPipeline(load_config())
         pipeline.start()
         try:
             with self.assertRaisesRegex(PipelineError, "after start"):
-                pipeline.register_consumer("cam1_rgb", RecordingConsumer())
+                pipeline.register_consumer("cam1", RecordingConsumer())
         finally:
             pipeline.shutdown()
 

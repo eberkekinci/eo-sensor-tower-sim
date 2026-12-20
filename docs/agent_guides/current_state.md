@@ -45,7 +45,17 @@ the validation matrix (`tools/validation/validate_tracking_debugger.py`; 15 of
 15 cases pass on Ubuntu). `controller.reset_storm` now counts only
 steady-tracking resets. The series is complete: the owner checked it and merged
 it into `main` on 2026-11-27 (PR #3, merge commit 73c4089; the branch is
-deleted). No next session is selected. Read [project rules](project.md),
+deleted). On 2026-12-07 the owner selected a
+new series, configurable towers (branch `configurable-towers`): the tower becomes
+a configurable type the vehicle can carry copies of, with cameras placed by
+config. Step 1 updated the requirements, frames and architecture pages to the
+tower-layout model, added a golden test of today's single-tower behaviour and a
+run scorer, and recorded a live baseline; behaviour is unchanged. Step 2
+renamed the cameras to cam1/cam2/cam3 and replaced config/gimbal.yaml with
+config/towers.yaml (tower types and towers; `eo_acquisition.layout`), with the
+payload IMU, LRF and position sensors in the tower type and a camera catalog with
+fixed ids in sensors.yaml. Readers still receive one tower's values in the old
+document shapes (`VehicleLayout.legacy_documents`). Step 3 made EoSensorTower a template (named towers, 1–3 camera slots, a device-name prefix), moved the vehicle IMU into its own EoVehicleImu node, and had the launcher write physical and camera FOV fields from YAML; behaviour is unchanged. Step 4 split the tower controller into a vehicle level and one `TowerRuntime` per tower (`eo_runtime.controllers.tower_runtime`), with per-tower device slices, port blocks (`network.port_block_step`; `network.yaml` telemetry split into `vehicle`/`tower`) and only the carried cameras streamed; the shipped layout is unchanged. Step 5 made every consumer follow the configured camera set (clients, run checker, monitor, debugger, validation tools; camera colour derived from `output`; tools that need a particular camera refuse clearly), closing milestone 1: one tower, 1–3 cameras, colour and presets as settings, shipped layout unchanged. Milestone 2 (more towers, stacked towers, multi-tower clients and debugger) is planned but not started. Read [project rules](project.md),
 [requirements](../reference/requirements.md) and [engineering lessons](../reference/engineering-lessons.md)
 before changing behavior. Work as one agent unless explicitly authorized otherwise.
 

@@ -6,9 +6,11 @@ import math
 import copy
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Mapping, Sequence
+from typing import Any, Final, Iterable, Mapping, Sequence
 
 from . import device_table as dt
+from .layout import (TOWERS_FILE, LayoutError, TowerSpec, VehicleLayout, build_layout,
+                     translate_legacy_paths)
 from .timing_profiles import (
     TIMING_PROFILES_FILE,
     TimingProfile,
@@ -17,6 +19,9 @@ from .timing_profiles import (
 )
 
 SENSORS_FILE: Final = "config/sensors.yaml"
+#: Label of the pre-layout gimbal document that `VehicleLayout.legacy_documents`
+#: rebuilds for one tower; messages naming it are translated into towers.yaml
+#: paths by `translate_legacy_paths` before they reach the user.
 GIMBAL_FILE: Final = "config/gimbal.yaml"
 SIMULATION_FILE: Final = "config/simulation.yaml"
 
@@ -77,6 +82,11 @@ class CameraConfig:
     @property
     def produces_grayscale(self) -> bool:
         return self.output == "grayscale_app_level"
+
+    @property
+    def camera_id(self) -> int:
+        """The wire-level camera id (1-based); camera `camN` has id N."""
+        return dt.CAMERA_NAMES.index(self.name) + 1
 
 
 @dataclass(frozen=True)
@@ -147,6 +157,11 @@ class AcquisitionConfig:
             return periods[stream]
         except KeyError:
             raise KeyError(f"{stream!r} is not a native sample stream.") from None
+
+    @property
+    def camera_period_ms(self) -> int:
+        """The camera period the timing grid mirrors: the lowest-id carried camera's."""
+        return next(iter(self.cameras.values())).sampling_period_ms
 
     def steps_per_sample(self, stream: str) -> int:
         return self.sampling_period_ms(stream) // self.basic_time_step_ms
@@ -367,25 +382,63 @@ def _motor_config(name: str, motors: Mapping[str, Any], ranges: Mapping[str, Any
     )
 
 
-def load_documents(project_root: Path) -> tuple[dict, dict, dict]:
-    """Read the three configuration files this layer depends on."""
+def _read_mapping(project_root: Path, relative: str) -> Mapping[str, Any]:
     import yaml  # imported lazily so the dataclasses stay dependency-free
 
-    documents = []
-    for relative in (SENSORS_FILE, GIMBAL_FILE, SIMULATION_FILE):
-        path = project_root / relative
+    path = project_root / relative
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError as error:
+        raise ConfigError(f"Missing configuration file: {path}") from error
+    try:
+        document = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        raise ConfigError(f"{relative} is not valid YAML: {error}") from error
+    if not isinstance(document, Mapping):
+        raise ConfigError(f"{relative} must contain a YAML mapping at the top level.")
+    return document
+
+
+def load_layout(project_root: Path) -> VehicleLayout:
+    """Read and validate config/towers.yaml and the camera catalog in config/sensors.yaml."""
+    try:
+        return build_layout(_read_mapping(project_root, TOWERS_FILE),
+                            _read_mapping(project_root, SENSORS_FILE))
+    except LayoutError as error:
+        raise ConfigError(str(error)) from error
+
+
+def require_cameras(project_root: Path, names: Iterable[str], user: str) -> None:
+    """Refuse clearly when `user` (a script or scenario) needs cameras no tower carries."""
+    carried = load_layout(project_root).placed_cameras()
+    missing = [name for name in names if name not in carried]
+    if missing:
+        raise ConfigError(
+            f"{user} needs {', '.join(missing)}, but the towers in {TOWERS_FILE} carry "
+            f"{', '.join(carried)}. Add the camera to a tower or use a script that fits this layout.")
+
+
+def select_tower(layout: VehicleLayout, tower: str | None) -> TowerSpec:
+    """The named tower, or the layout's only tower when `tower` is None."""
+    if tower is None:
         try:
-            text = path.read_text(encoding="utf-8")
-        except FileNotFoundError as error:
-            raise ConfigError(f"Missing configuration file: {path}") from error
-        try:
-            document = yaml.safe_load(text)
-        except yaml.YAMLError as error:
-            raise ConfigError(f"{relative} is not valid YAML: {error}") from error
-        if not isinstance(document, Mapping):
-            raise ConfigError(f"{relative} must contain a YAML mapping at the top level.")
-        documents.append(document)
-    return tuple(documents)  # type: ignore[return-value]
+            return layout.only_tower()
+        except LayoutError as error:
+            raise ConfigError(str(error)) from error
+    for spec in layout.towers:
+        if spec.name == tower:
+            return spec
+    raise ConfigError(f"{TOWERS_FILE}: towers has no tower {tower!r}; "
+                      f"towers are {[spec.name for spec in layout.towers]}.")
+
+
+def load_documents(project_root: Path, tower: str | None = None) -> tuple[dict, dict, dict]:
+    """`(sensors, gimbal, simulation)` for one tower (the layout's only tower by
+    default), in the pre-layout document shapes the builders read
+    (`VehicleLayout.legacy_documents`)."""
+    layout = load_layout(project_root)
+    sensors, gimbal = layout.legacy_documents(select_tower(layout, tower))
+    return sensors, gimbal, dict(_read_mapping(project_root, SIMULATION_FILE))
 
 
 def build_config(sensors: Mapping[str, Any], gimbal: Mapping[str, Any],
@@ -399,17 +452,19 @@ def build_config(sensors: Mapping[str, Any], gimbal: Mapping[str, Any],
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ConfigError(f"{SIMULATION_FILE}: simulation.random_seed must be an integer.")
 
+    # The cameras one tower carries: one to three of the frozen names, in id order.
     camera_sections = require_key(sensors, "cameras", SENSORS_FILE)
-    if tuple(camera_sections) != dt.CAMERA_NAMES:
+    names = tuple(camera_sections)
+    if not names or names != tuple(name for name in dt.CAMERA_NAMES if name in camera_sections):
         raise ConfigError(
-            f"{SENSORS_FILE}: cameras must be exactly the frozen names {list(dt.CAMERA_NAMES)} "
-            f"in order, got {list(camera_sections)}."
+            f"{SENSORS_FILE}: cameras must be one to three of the frozen names {list(dt.CAMERA_NAMES)} "
+            f"in that order, got {list(camera_sections)}."
         )
     cameras = {
         name: _camera_config(name, require_key(camera_sections, name, SENSORS_FILE, "cameras"), step_ms)
-        for name in dt.CAMERA_NAMES
+        for name in names
     }
-    if cameras[dt.STREAM_CAM3].fov_commandable:
+    if dt.STREAM_CAM3 in cameras and cameras[dt.STREAM_CAM3].fov_commandable:
         raise ConfigError(
             f"{SENSORS_FILE}: cameras.{dt.STREAM_CAM3}.fov_commandable must be false; Camera 3 FOV "
             "is fixed during a run (docs/reference/requirements.md §2)."
@@ -453,7 +508,7 @@ def _check_timing_grid_mirror(config: AcquisitionConfig, simulation: Mapping[str
     mirrored = {
         "imu_period_ms": config.payload_imu.sampling_period_ms,
         "position_sensor_period_ms": config.joint_state.sampling_period_ms,
-        "camera_period_ms": config.cameras[dt.STREAM_CAM1].sampling_period_ms,
+        "camera_period_ms": config.camera_period_ms,
         "lrf_period_ms": config.lrf.sampling_period_ms,
     }
     for key, authoritative in mirrored.items():
@@ -484,7 +539,7 @@ def _assert_default_timing_matches_sources(
     """Keep the selectable default identical to the frozen source documents."""
     actual = {
         "basic_time_step_ms": config.basic_time_step_ms,
-        "camera_period_ms": config.cameras[dt.STREAM_CAM1].sampling_period_ms,
+        "camera_period_ms": config.camera_period_ms,
         "imu_period_ms": config.payload_imu.sampling_period_ms,
         "position_sensor_period_ms": config.joint_state.sampling_period_ms,
         "lrf_period_ms": config.lrf.sampling_period_ms,
@@ -526,7 +581,7 @@ def _apply_timing_profile(
 
 
 def load_acquisition_config(
-    project_root: Path, timing_profile_name: str | None = None
+    project_root: Path, timing_profile_name: str | None = None, tower: str | None = None
 ) -> AcquisitionConfig:
     """Read, profile, and validate the acquisition configuration from `config/`.
 
@@ -534,12 +589,16 @@ def load_acquisition_config(
     prevents the opt-in profile from masking an accidental edit to the frozen
     25 fps configuration.
     """
-    documents = load_documents(project_root)
-    baseline = build_config(*documents)
-    default_name, _ = load_timing_profiles(project_root)
-    default_profile = load_timing_profile(project_root, default_name)
-    _assert_default_timing_matches_sources(default_profile, baseline)
-    selected = load_timing_profile(project_root, timing_profile_name)
-    if selected.name == default_name:
-        return baseline
-    return build_config(*_apply_timing_profile(*documents, selected))
+    spec = select_tower(load_layout(project_root), tower)
+    documents = load_documents(project_root, spec.name)
+    try:
+        baseline = build_config(*documents)
+        default_name, _ = load_timing_profiles(project_root)
+        default_profile = load_timing_profile(project_root, default_name)
+        _assert_default_timing_matches_sources(default_profile, baseline)
+        selected = load_timing_profile(project_root, timing_profile_name)
+        if selected.name == default_name:
+            return baseline
+        return build_config(*_apply_timing_profile(*documents, selected))
+    except ConfigError as error:
+        raise ConfigError(translate_legacy_paths(str(error), spec)) from error

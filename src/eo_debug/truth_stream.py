@@ -193,7 +193,7 @@ def open_truth_stream(root: Any, layout: RowLayout, records: Sequence[dict[str, 
     network = load_network_config(root, acquisition.cameras)
     endpoint = network.telemetry.get(SCENE_TRUTH_CHANNEL)
     if endpoint is None:
-        raise RuntimeError(f"--truth-stream needs network.outbound.telemetry.{SCENE_TRUTH_CHANNEL} "
+        raise RuntimeError(f"--truth-stream needs network.outbound.telemetry.vehicle.{SCENE_TRUTH_CHANNEL} "
                            "in config/network.yaml")
     protocol = proto.load_telemetry_protocol(network.protocol)
     return TruthStreamSender(layout, target_descriptors(records), protocol, endpoint.host, endpoint.port,

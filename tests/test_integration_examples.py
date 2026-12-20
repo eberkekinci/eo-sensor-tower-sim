@@ -11,7 +11,7 @@ from client_common import FrameJoin, wire
 
 class FrameJoinTests(unittest.TestCase):
     def setUp(self):
-        self.camera = SimpleNamespace(camera_id=1, ssrc=0x0E051001)
+        self.camera = SimpleNamespace(camera_id=1, ssrc=0x0E051001, monochrome=False)
         self.join = FrameJoin([self.camera], capacity=2)
 
     def meta(self, stamp, **changes):

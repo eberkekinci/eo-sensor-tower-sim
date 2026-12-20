@@ -55,7 +55,7 @@ class MotorRateAdapter:
         if not motor_config.min_rate_rad_s <= rate_rad_s <= motor_config.max_rate_rad_s:
             raise AdapterError(
                 f"{axis} rate setpoint {rate_rad_s:.6f} rad/s is outside the configured "
-                f"config/gimbal.yaml rate_command_range "
+                f"rate_command_range (config/towers.yaml tower type) "
                 f"[{motor_config.min_rate_rad_s:.6f}, {motor_config.max_rate_rad_s:.6f}] rad/s. "
                 "This low-level adapter rejects rather than clamps; the safety layer owns clamping."
             )
@@ -86,7 +86,7 @@ class CameraFovAdapter:
 
     def __init__(self, cameras: dict[str, Any], config: AcquisitionConfig,
                  diagnostics: DiagnosticLog) -> None:
-        missing = [name for name in dt.CAMERA_NAMES if name not in cameras]
+        missing = [name for name in config.cameras if name not in cameras]
         if missing:
             raise AdapterError(f"CameraFovAdapter is missing camera device(s): {missing}.")
         self.cameras = cameras
@@ -110,7 +110,7 @@ class CameraFovAdapter:
             return self.config.cameras[camera_name]
         except KeyError:
             raise AdapterError(
-                f"{camera_name!r} is not a frozen camera; expected one of {list(dt.CAMERA_NAMES)}."
+                f"{camera_name!r} is not a camera on this tower; it carries {list(self.config.cameras)}."
             ) from None
 
     def apply(self, selection: FovSelection) -> None:

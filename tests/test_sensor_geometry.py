@@ -31,9 +31,9 @@ DOCUMENTED = {
     "pan": ("tower_base", (0, 0, 0.305), (0, 0, 1)),
     "tilt": ("pan", (0, 0, 0.05), (0, 1, 0)),
     "sensor_head": ("tilt", (0.10, 0, 0), None),
-    "cam1_rgb": ("sensor_head", (0.105, 0, 0.03), None),
-    "cam2_mono": ("sensor_head", (0.105, 0.04, 0), None),
-    "cam3_mono": ("sensor_head", (0.105, -0.04, 0), None),
+    "cam1": ("sensor_head", (0.105, 0, 0.03), None),
+    "cam2": ("sensor_head", (0.105, 0.04, 0), None),
+    "cam3": ("sensor_head", (0.105, -0.04, 0), None),
     "payload_imu": ("sensor_head", (0, 0, 0.04), None),
     "lrf_range": ("sensor_head", (0.105, 0, -0.03), None),
     "vehicle_imu": ("vehicle", (0, 0, 0.34), None),
@@ -45,7 +45,7 @@ def config_copy(test: unittest.TestCase) -> Path:
     directory = Path(tempfile.mkdtemp())
     test.addCleanup(shutil.rmtree, directory)
     (directory / "config").mkdir()
-    for name in ("gimbal.yaml", "sensors.yaml"):
+    for name in ("towers.yaml", "sensors.yaml"):
         shutil.copy(ROOT / "config" / name, directory / "config" / name)
     return directory
 
@@ -54,6 +54,19 @@ def edit_yaml(path: Path, change) -> None:
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
     change(document)
     path.write_text(yaml.safe_dump(document), encoding="utf-8")
+
+
+def proto_defaults(proto: str) -> dict[str, tuple[str, str]]:
+    """`field name -> (kind, default text)` of a shipped PROTO's interface."""
+    text = (ROOT / "protos" / f"{proto}.proto").read_text(encoding="utf-8")
+    interface = text[text.index("PROTO"):text.index("\n]")]
+    out = {}
+    for line in interface.splitlines():
+        match = re.match(r"\s*field\s+(\w+)\s+(\w+)\s+(.*)", line.split("#", 1)[0])
+        if match:
+            kind, name, value = match.groups()
+            out[name] = (kind, value.strip())
+    return out
 
 
 class GeometrySourceTests(unittest.TestCase):
@@ -73,66 +86,116 @@ class GeometrySourceTests(unittest.TestCase):
 
     def test_proto_defaults_equal_the_configuration(self):
         # A world opened directly runs the PROTO defaults; they must be the shipped config.
-        text = (ROOT / "protos/EoSensorTower.proto").read_text(encoding="utf-8")
-        for name, value in geo.tower_proto_fields(ROOT).items():
-            with self.subTest(field=name):
-                match = re.search(rf"field\s+SF(?:Vec3f|Rotation)\s+{name}\s+([-+0-9.eE ]+)", text)
-                self.assertIsNotNone(match)
-                default = tuple(float(v) for v in match.group(1).split())
-                expected = tuple(float(v) for v in value.split())
-                if geo._is_rotation(name):
-                    a = geo.quaternion_from_axis_angle(default[:3], default[3])
-                    b = geo.quaternion_from_axis_angle(expected[:3], expected[3])
-                    self.assertAlmostEqual(abs(sum(x * y for x, y in zip(a, b))), 1.0, places=12)
-                else:
-                    self.assertTrue(all(math.isclose(a, b, abs_tol=1e-12) for a, b in zip(default, expected)))
+        for proto, fields, kinds in (
+                ("EoSensorTower", geo.tower_proto_fields(ROOT)["tower_a"], geo.TOWER_FIELD_KINDS),
+                ("EoVehicleImu", geo.vehicle_imu_proto_fields(ROOT), geo.VEHICLE_IMU_FIELD_KINDS)):
+            defaults = proto_defaults(proto)
+            for name, value in fields.items():
+                with self.subTest(proto=proto, field=name):
+                    kind = kinds[name]
+                    self.assertEqual(defaults[name][0], kind)
+                    self.assertTrue(geo._same(kind, geo._parse(kind, value), geo._parse(kind, defaults[name][1])),
+                                    f"{name}: PROTO default {defaults[name][1]} != configured {value}")
 
     def test_version_changes_with_any_frame_and_mount_edits_reach_the_tree(self):
         root = config_copy(self)
         before = geo.load_tower_geometry(root)
         self.assertEqual(before.version, geo.load_tower_geometry(root).version)  # stable
-        edit_yaml(root / "config/sensors.yaml",
-                  lambda d: d["lrf"]["lrf_range"]["mount"].__setitem__("translation_m", [0.105, 0.2, -0.03]))
+        edit_yaml(root / "config/towers.yaml",
+                  lambda d: d["tower_types"]["standard"]["sensors"]["lrf_range"]["mount"].__setitem__(
+                      "translation_m", [0.105, 0.2, -0.03]))
         after = geo.load_tower_geometry(root)
         self.assertNotEqual(before.version, after.version)
         lrf = next(frame for frame in after.frames if frame.name == "lrf_range")
         self.assertEqual(lrf.translation_m, (0.105, 0.2, -0.03))
-        self.assertEqual(geo.tower_proto_fields(root)["lrfMountTranslation"], "0.105 0.2 -0.03")
+        self.assertEqual(geo.tower_proto_fields(root)["tower_a"]["lrfMountTranslation"], "0.105 0.2 -0.03")
 
-    def test_vehicle_imu_is_converted_into_the_rotated_tower_base(self):
+    def test_vehicle_imu_stays_in_the_vehicle_frame_when_the_tower_turns(self):
         root = config_copy(self)
-        edit_yaml(root / "config/gimbal.yaml", lambda d: d["gimbal"]["tower"].__setitem__(
-            "vehicle_to_tower_base_rotation_axis_angle", [0, 0, 1, math.pi / 2]))
-        fields = geo.tower_proto_fields(root)
-        local = tuple(float(v) for v in fields["vehicleImuMountTranslation"].split())
-        base = next(f for f in geo.load_tower_geometry(root).frames if f.name == "tower_base")
-        rotation = tuple(float(v) for v in fields["vehicleImuMountRotation"].split())
-        back = geo.compose((base.translation_m, base.rotation_xyzw),
-                           (local, geo.quaternion_from_axis_angle(rotation[:3], rotation[3])))
-        self.assertTrue(all(math.isclose(a, b, abs_tol=1e-12) for a, b in zip(back[0], (0, 0, 0.34))))
-        self.assertAlmostEqual(abs(back[1][3]), 1.0, places=12)  # identity in the vehicle frame
+        edit_yaml(root / "config/towers.yaml", lambda d: d["towers"]["tower_a"]["mount"].__setitem__(
+            "rotation_axis_angle", [0, 0, 1, math.pi / 2]))
+        self.assertEqual(geo.vehicle_imu_proto_fields(root), {"translation": "0 0 0.34", "rotation": "0 0 1 0"})
+        self.assertNotIn("vehicleImuMountTranslation", geo.tower_proto_fields(root)["tower_a"])
+
+    def test_a_tower_with_fewer_cameras(self):
+        for cameras in (["cam3"], ["cam1", "cam2"]):
+            with self.subTest(cameras=cameras):
+                root = config_copy(self)
+                edit_yaml(root / "config/towers.yaml",
+                          lambda d: d["towers"]["tower_a"].__setitem__("cameras", cameras))
+                names = [frame.name for frame in geo.load_tower_geometry(root).frames]
+                self.assertEqual(names, ["tower_base", "pan", "tilt", "sensor_head", *cameras,
+                                         "payload_imu", "lrf_range", "vehicle_imu"])
+                fields = geo.tower_proto_fields(root)["tower_a"]
+                for slot in (1, 2, 3):
+                    present = f"cam{slot}" in cameras
+                    self.assertEqual(fields[f"cam{slot}Present"], "TRUE" if present else "FALSE")
+                    self.assertEqual(f"cam{slot}Name" in fields, present)
+                if "cam3" in cameras:
+                    self.assertEqual(fields["cam3Name"], '"cam3"')
+                    self.assertEqual(fields["cam3DefaultFovRad"], repr(math.radians(8)))
+                    self.assertEqual(fields["cam3MountTranslation"], "0.105 -0.04 0")
+
+    def test_type_physics_and_overrides_reach_the_proto(self):
+        root = config_copy(self)
+        edit_yaml(root / "config/towers.yaml", lambda d: d["towers"]["tower_a"].__setitem__(
+            "overrides", {"motors": {"pan_motor": {"max_velocity_rad_s": 3.0}},
+                          "structure": {"pan_body": {"mass_kg": 1.75}}}))
+        fields = geo.tower_proto_fields(root)["tower_a"]
+        self.assertEqual(fields["panMotorMaxVelocityRadS"], "3.0")
+        self.assertEqual(fields["panBodyMassKg"], "1.75")
+        self.assertEqual(fields["tiltMotorMaxVelocityRadS"], "1.5708")
+        self.assertEqual(fields["panBodyInertiaMatrix"], "[ 0.008 0.008 0.01, 0.0 0.0 0.0 ]")
+        edit_yaml(root / "config/towers.yaml", lambda d: d["towers"]["tower_a"].__setitem__(
+            "overrides", {"structure": {"pan_body": {"mass_kg": -1.0}}}))
+        with self.assertRaisesRegex(geo.GeometryConfigError, r"tower 'tower_a' \(standard\): structure\.pan_body\.mass_kg"):
+            geo.tower_proto_fields(root)
+
+    def test_second_tower_gets_prefixed_frames_and_devices(self):
+        from unittest import mock
+        from eo_acquisition import layout as lay
+        root = config_copy(self)
+
+        def two(d):
+            d["towers"]["tower_a"]["cameras"] = ["cam1", "cam2"]
+            d["towers"]["tower_b"] = {"type": "standard", "cameras": ["cam3"], "port_block": 1,
+                                      "mount": {"parent": "vehicle", "translation_m": [-0.5, 0.0, 0.28],
+                                                "rotation_axis_angle": [0, 0, 1, 0.0]}}
+        edit_yaml(root / "config/towers.yaml", two)
+        with mock.patch.object(lay, "MAX_TOWERS", 2):
+            frames = {frame.name: frame for frame in geo.load_tower_geometry(root).frames}
+            fields = geo.tower_proto_fields(root)
+        self.assertEqual(frames["tower_b/tower_base"].translation_m, (-0.5, 0.0, 0.28))
+        self.assertEqual(frames["tower_b/cam3"].parent, "tower_b/sensor_head")
+        self.assertNotIn("cam3", frames)
+        self.assertEqual(fields["tower_b"]["devicePrefix"], '"tower_b/"')
+        self.assertEqual(fields["tower_b"]["translation"], "-0.5 0 0.28")
+        self.assertEqual((fields["tower_a"]["cam3Present"], fields["tower_b"]["cam3Present"]), ("FALSE", "TRUE"))
 
     def test_invalid_structure_is_refused_with_the_key_named(self):
         root = config_copy(self)
-        edit_yaml(root / "config/sensors.yaml", lambda d: d["cameras"]["cam2_mono"].__setitem__("frame", "pan"))
-        with self.assertRaisesRegex(geo.GeometryConfigError, "cameras.cam2_mono.frame"):
+        edit_yaml(root / "config/sensors.yaml", lambda d: d["cameras"]["cam2"].__setitem__("frame", "pan"))
+        with self.assertRaisesRegex(geo.GeometryConfigError, "cameras.cam2.frame"):
             geo.load_tower_geometry(root)
         root = config_copy(self)
-        edit_yaml(root / "config/gimbal.yaml", lambda d: d["gimbal"]["axes"].__setitem__("tilt_axis", [0, 0, 0]))
-        with self.assertRaisesRegex(geo.GeometryConfigError, "tilt_axis"):
+        edit_yaml(root / "config/towers.yaml",
+                  lambda d: d["tower_types"]["standard"]["axes"].__setitem__("tilt_axis", [0, 0, 0]))
+        with self.assertRaisesRegex(geo.GeometryConfigError,
+                                    r"config/towers\.yaml: tower_types\.standard\.axes\.tilt_axis"):
             geo.load_tower_geometry(root)
         root = config_copy(self)
-        edit_yaml(root / "config/gimbal.yaml", lambda d: d["gimbal"]["tower"]["anchors"].pop("pan_m"))
-        with self.assertRaisesRegex(geo.GeometryConfigError, "anchors.pan_m"):
+        edit_yaml(root / "config/towers.yaml",
+                  lambda d: d["tower_types"]["standard"]["structure"]["anchors"].pop("pan_m"))
+        with self.assertRaisesRegex(geo.GeometryConfigError, "tower_types.standard.structure.anchors.pan_m"):
             geo.load_tower_geometry(root)
 
 
 class WorldTests(unittest.TestCase):
-    def world(self, extra: str = "") -> Path:
+    def world(self, extra: str = "", text: str | None = None) -> Path:
         directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, directory)
         path = directory / "w.wbt"
-        text = (ROOT / "worlds/single_drone.wbt").read_text(encoding="utf-8")
+        text = text if text is not None else (ROOT / "worlds/single_drone.wbt").read_text(encoding="utf-8")
         path.write_text(text.replace("EoSensorTower {", "EoSensorTower {" + extra, 1), encoding="utf-8")
         return path
 
@@ -140,31 +203,87 @@ class WorldTests(unittest.TestCase):
         for world in sorted((ROOT / "worlds").glob("*.wbt")):
             if not world.name.startswith("."):
                 with self.subTest(world=world.name):
-                    geo.check_world_geometry(world)
+                    geo.check_world_geometry(world, ROOT)
 
     def test_launch_world_receives_every_configured_field(self):
         path = self.world()
-        geo.apply_tower_geometry(path, ROOT)
+        geo.apply_vehicle_layout(path, ROOT)
         text = path.read_text(encoding="utf-8")
         fields = geo.world_tower_fields(text, path)
-        self.assertTrue(set(geo.MANAGED_PROTO_FIELDS) <= fields)
+        self.assertEqual(set(geo.MANAGED_PROTO_FIELDS) & fields, set(geo.MANAGED_PROTO_FIELDS))
         self.assertIn("panMinStopRad", fields)                        # world's own fields kept
         self.assertIn("    lrfMountTranslation 0.105 0 -0.03", text)
+        self.assertIn("    panMotorMaxVelocityRadS 2.0944", text)
+        self.assertIn('EoVehicleImu {\n    translation 0 0 0.34\n    rotation 0 0 1 0 }', text)
 
-    def test_world_that_sets_geometry_is_refused(self):
-        path = self.world("\n    lrfMountTranslation 0.105 0.2 -0.03")
-        with self.assertRaisesRegex(geo.GeometryConfigError, "lrfMountTranslation.*config/gimbal.yaml"):
-            geo.apply_tower_geometry(path, ROOT)
+    def test_launch_world_with_one_camera(self):
+        root = config_copy(self)
+        edit_yaml(root / "config/towers.yaml", lambda d: d["towers"]["tower_a"].__setitem__("cameras", ["cam3"]))
+        path = self.world()
+        geo.apply_vehicle_layout(path, root)
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("    cam1Present FALSE\n    cam2Present FALSE\n    cam3Present TRUE", text)
+        self.assertNotIn("cam1Name", text)
+
+    def test_world_that_sets_managed_fields_is_refused(self):
+        for extra, field in (("\n    lrfMountTranslation 0.105 0.2 -0.03", "lrfMountTranslation"),
+                             ("\n    panBodyMassKg 3", "panBodyMassKg"),
+                             ("\n    cam2Present FALSE", "cam2Present"),
+                             ('\n    devicePrefix "x/"', "devicePrefix")):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(geo.GeometryConfigError, f"{field}.*config/towers.yaml"):
+                    geo.apply_vehicle_layout(self.world(extra), ROOT)
+        text = (ROOT / "worlds/single_drone.wbt").read_text(encoding="utf-8").replace(
+            "EoVehicleImu { }", "EoVehicleImu { translation 0 0 1 }")
+        with self.assertRaisesRegex(geo.GeometryConfigError, "EoVehicleImu.translation"):
+            geo.apply_vehicle_layout(self.world(text=text), ROOT)
+
+    def test_towers_are_matched_by_name(self):
+        shipped = (ROOT / "worlds/single_drone.wbt").read_text(encoding="utf-8")
+        renamed = shipped.replace('towerName "tower_a"', 'towerName "tower_b"')
+        with self.assertRaisesRegex(geo.GeometryConfigError,
+                                    r"names \['tower_a'\] but the world has no.*EoSensorTower \['tower_b'\]"):
+            geo.check_world_geometry(self.world(text=renamed), ROOT)
+        unnamed = shipped.replace('      towerName "tower_a"\n', "")
+        geo.check_world_geometry(self.world(text=unnamed), ROOT)          # omitted: tower_a
+        second = shipped.replace("DEF EO_SENSOR_TOWER EoSensorTower {",
+                                 'EoSensorTower { towerName "tower_c" }\n    DEF EO_SENSOR_TOWER EoSensorTower {')
+        with self.assertRaisesRegex(geo.GeometryConfigError, r"EoSensorTower \['tower_c'\] is not in"):
+            geo.check_world_geometry(self.world(text=second), ROOT)
+        twice = shipped.replace("DEF EO_SENSOR_TOWER EoSensorTower {", "EoSensorTower { }\n    EoSensorTower {")
+        twice = twice.replace('      towerName "tower_a"\n', "")
+        with self.assertRaisesRegex(geo.GeometryConfigError, "two EoSensorTower nodes are named 'tower_a'"):
+            geo.check_world_geometry(self.world(text=twice), ROOT)
+        no_imu = shipped.replace("DEF EO_VEHICLE_IMU EoVehicleImu { }", "")
+        with self.assertRaisesRegex(geo.GeometryConfigError, "exactly one EoVehicleImu node, found 0"):
+            geo.check_world_geometry(self.world(text=no_imu), ROOT)
 
     def test_scene_mismatch_is_reported_and_equivalent_rotations_match(self):
-        live = {name: tuple(float(v) for v in text.split()) for name, text in geo.tower_proto_fields(ROOT).items()}
-        self.assertEqual(geo.geometry_mismatches(ROOT, live.__getitem__), [])
-        live["cam1MountRotation"] = (1.0, 0.0, 0.0, 0.0)              # identity spelled differently
-        self.assertEqual(geo.geometry_mismatches(ROOT, live.__getitem__), [])
-        live["sensorHeadTranslation"] = (0.2, 0.0, 0.0)
-        problems = geo.geometry_mismatches(ROOT, live.__getitem__)
-        self.assertEqual(len(problems), 1)
-        self.assertIn("sensorHeadTranslation is 0.2 0 0 in the world but 0.1 0 0 in configuration", problems[0])
+        tower = {name: geo._parse(geo.TOWER_FIELD_KINDS[name], text)
+                 for name, text in geo.tower_proto_fields(ROOT)["tower_a"].items()}
+        imu = {name: geo._parse("SFVec3f", text) for name, text in geo.vehicle_imu_proto_fields(ROOT).items()}
+
+        def mismatches():
+            return geo.geometry_mismatches(ROOT, {"tower_a": lambda name, kind: tower[name]},
+                                           lambda name, kind: imu[name])
+
+        self.assertEqual(mismatches(), [])
+        tower["cam1MountRotation"] = (1.0, 0.0, 0.0, 0.0)             # identity spelled differently
+        self.assertEqual(mismatches(), [])
+        tower["sensorHeadTranslation"] = (0.2, 0.0, 0.0)
+        tower["cam2Present"] = False
+        tower["tiltAssemblyInertiaMatrix"] = [(0.01, 0.015, 0.018)]
+        imu["translation"] = (0.0, 0.0, 0.06)
+        problems = mismatches()
+        self.assertEqual(len(problems), 4, problems)
+        self.assertIn("tower_a.sensorHeadTranslation is 0.2 0 0 in the world but 0.1 0 0 in configuration",
+                      problems[0])
+        self.assertIn("tower_a.cam2Present is FALSE in the world but TRUE", problems[1])
+        self.assertIn("EoVehicleImu.translation is 0 0 0.06", problems[3])
+        missing = geo.geometry_mismatches(ROOT, {"tower_b": lambda name, kind: tower[name]}, None)
+        self.assertEqual(missing, ["tower 'tower_a' of config/towers.yaml is not in the scene",
+                                   "the scene's tower 'tower_b' is not in config/towers.yaml",
+                                   "the scene has no EO_VEHICLE_IMU node"])
 
 
 class WireAndCodecTests(unittest.TestCase):
@@ -212,8 +331,8 @@ class WireAndCodecTests(unittest.TestCase):
             proto.TelemetryRecord(proto.KIND_ENCODER, "pan_tilt_state", 7, 8_000_000, 720,
                                   proto.EncoderValues(0.5, -0.25)),
             proto.TelemetryRecord(proto.KIND_LRF, "lrf_range", 2, 80_000_000, 7200, proto.LrfValues(152.35, True)),
-            proto.TelemetryRecord(proto.KIND_CAMERA_METADATA, "cam2_mono", 4, 40_000_000, 3600,
-                                  proto.CameraMetadataValues(2, "cam2_mono", True, 640, 512, 0.7, 0x0E051002, 96)),
+            proto.TelemetryRecord(proto.KIND_CAMERA_METADATA, "cam2", 4, 40_000_000, 3600,
+                                  proto.CameraMetadataValues(2, "cam2", True, 640, 512, 0.7, 0x0E051002, 96)),
             proto.TelemetryRecord(proto.KIND_GIMBAL_STATE, "gimbal_state", 9, 8_000_000, 720,
                                   proto.GimbalStateValues(0.1, 0.2, 0.0, 0.0, None, 0.01, None, 1.2, 0.7,
                                                           "ok", "approach_max", "active", None, 3, 1)),
@@ -288,11 +407,11 @@ class SenderAndConfigTests(unittest.TestCase):
         config = load_network_config(ROOT, load_acquisition_config(ROOT).cameras)
         self.assertEqual((config.telemetry["sensor_geometry"].port, config.sensor_geometry_period_s), (5715, 1.0))
         with self.assertRaisesRegex(NetworkConfigError, "sensor_geometry"):
-            self.network(lambda d: d["network"]["outbound"]["telemetry"].pop("sensor_geometry"))
+            self.network(lambda d: d["network"]["outbound"]["telemetry"]["vehicle"].pop("sensor_geometry"))
         for bad in (0.0, 61.0, "1", True):
             with self.subTest(period=bad):
                 with self.assertRaisesRegex(NetworkConfigError, "period_s"):
-                    self.network(lambda d: d["network"]["outbound"]["telemetry"]["sensor_geometry"].__setitem__("period_s", bad))
+                    self.network(lambda d: d["network"]["outbound"]["telemetry"]["vehicle"]["sensor_geometry"].__setitem__("period_s", bad))
 
 
 if __name__ == "__main__":

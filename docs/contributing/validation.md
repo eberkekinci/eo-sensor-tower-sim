@@ -77,7 +77,7 @@ generated per-camera SDP files, for example (the receiver is
 `rtp4175_receiver.exe` on Windows):
 
 ```shell
-build/udp_rtp/rtp4175_receiver --sdp-in outputs/check_single/operator/cam1_rgb.sdp --socket-buffer 8388608 --count 200 --duration 35
+build/udp_rtp/rtp4175_receiver --sdp-in outputs/check_single/operator/cam1.sdp --socket-buffer 8388608 --count 200 --duration 35
 ```
 
 Use the corresponding Camera 2/3 SDP files in separate receivers and start all

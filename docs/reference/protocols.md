@@ -4,7 +4,8 @@ This page defines the network formats. [Frames and units](frames-and-units.md)
 defines spatial meaning; [tracking control](tracking-control.md) defines EOM2
 validation/control. All samples use **Webots simulation time**. Wall arrival is
 delivery evidence, never the sampling clock. Truth/diagnostics are local files,
-with no UDP truth/diagnostic protocol. All three cameras always stream.
+with no UDP truth/diagnostic protocol. Every camera the tower carries always
+streams; a catalog camera on no tower has no stream.
 
 ## Endpoints and clocks
 
@@ -14,9 +15,9 @@ own its endpoints. UDP sends have no acknowledgement of motor application.
 
 | Direction from rig | Stream | Port | Baseline cadence / format |
 |---|---|---:|---|
-| out | cam1_rgb video / metadata | 5600 / 5601 | 25 Hz / RTP and EOT1 type 6 |
-| out | cam2_mono video / metadata | 5602 / 5603 | 25 Hz / RTP and EOT1 type 6 |
-| out | cam3_mono video / metadata | 5604 / 5605 | 25 Hz / RTP and EOT1 type 6 |
+| out | cam1 video / metadata | 5600 / 5601 | 25 Hz / RTP and EOT1 type 6 |
+| out | cam2 video / metadata | 5602 / 5603 | 25 Hz / RTP and EOT1 type 6 |
+| out | cam3 video / metadata | 5604 / 5605 | 25 Hz / RTP and EOT1 type 6 |
 | out | payload_imu | 5710 | 125 Hz / EOT1 type 1 |
 | out | vehicle_imu | 5711 | 125 Hz / EOT1 type 2 |
 | out | lrf_range | 5712 | 25 Hz / EOT1 type 3 |
@@ -26,6 +27,14 @@ own its endpoints. UDP sends have no acknowledgement of motor application.
 | out (debug only) | scene_truth | 5716 | 125 Hz, only with `run_example.py --truth-stream` / EOT1 type 8 ([scene truth](#scene-truth-debug-only)) |
 | in | tracker input | 5820 | EOM2 measurements; EOT1 FOV requests only |
 | request/reply | manual | 5800 | OP1 requests and JSON status, loopback only |
+
+These are port block 0's ports, which the first tower uses. Each tower has its own
+payload_imu, lrf_range, pan_tilt_state, gimbal_state, tracker input and OP1 ports:
+tower k (its `port_block` in `config/towers.yaml`) adds k × `network.port_block_step`
+(1000) to each. vehicle_imu, sensor_geometry and scene_truth are one per vehicle. A
+camera keeps its video and metadata ports on whichever tower carries it; a camera
+on no tower has no stream. Every port must be distinct; preflight and the tower
+controller refuse a collision.
 
 Samples start at 8 ms (125 Hz) or 40 ms (25 Hz). Acquisition/metadata streams
 start at sequence 0; gimbal_state starts at 1. sensor_geometry starts at
@@ -54,8 +63,10 @@ The generated per-camera SDP files live in a run's `operator/` directory.
 Webots acquisition is BGRA8; the worker/native bridge converts it. Reconstructed
 memory is tightly packed **Y0 Cb Y1 Cr**, four bytes per two horizontal pixels,
 640 × 512 × 2 = 655,360 bytes/frame, row-major, top-left origin. This is YUYV,
-not RGB or BGRA. Camera 1 preserves color; Cameras 2/3 have grayscale luma and
-all chroma bytes 128. Luma is full-range BT.601 Q8:
+not RGB or BGRA. A camera whose catalog `output` is `rgb` (cam1 as shipped)
+preserves color, pixel_code 1; a `grayscale_app_level` camera (cam2 and cam3 as
+shipped) has grayscale luma and all chroma bytes 128, pixel_code 2. Decide color
+from pixel_code or the catalog, not from the camera ID. Luma is full-range BT.601 Q8:
 `Y=(77R+150G+29B)>>8`. Cb/Cr use clamped Q8 rows (-43,-85,128) and
 (128,-107,-21), bias 128, with chroma averaged across the pixel pair. SDP says
 `bt601_5`; consumers must also honor the implementation's full 0–255 range.
@@ -130,7 +141,7 @@ Stream identity and control validation are additional checks.
 ### Sensor geometry
 
 The tower's frame tree, so clients never hard-code mounts. It is built from
-config/gimbal.yaml and config/sensors.yaml, the same values the launcher writes
+config/towers.yaml and config/sensors.yaml, the same values the launcher writes
 into the world the simulator runs; change the structure there and every client
 that reads this stream follows. Payload (all big-endian):
 
@@ -145,7 +156,7 @@ that reads this stream follows. Payload (all big-endian):
 | per frame: axis | 3 × float64 | only when bit 0 is set: unit joint axis in the frame's axes |
 
 The shipped tree is tower_base ← vehicle, pan ← tower_base (joint +Z),
-tilt ← pan (joint +Y), sensor_head ← tilt, cam1_rgb/cam2_mono/cam3_mono/
+tilt ← pan (joint +Y), sensor_head ← tilt, cam1/cam2/cam3/
 payload_imu/lrf_range ← sensor_head and vehicle_imu ← vehicle. A frame's pose in
 its parent is translation then rotation, then for a joint a rotation about its
 axis by the angle of the same name on pan_tilt_state (`pan`, `tilt`). Compose
@@ -159,7 +170,7 @@ Simulator truth for the [oracle tracker](../../example_apps/oracle_tracker/READM
 The scene Supervisor sends it, never the tower, and the tower never receives or
 reads it. It is off unless the simulator is launched with
 `run_example.py --truth-stream` (which implies `--debug-tracking`). The
-`network.outbound.telemetry.scene_truth` entry gives only the port: `enabled`
+`network.outbound.telemetry.vehicle.scene_truth` entry gives only the port: `enabled`
 must stay false, and preflight refuses `enabled: true` without the flag. With the
 flag, preflight refuses a destination port on loopback that another process
 holds, and a telemetry protocol that transmits nothing for this record.
@@ -224,9 +235,9 @@ for derived rates, preserving joint signs. No modulo pan normalization is applie
 | uint32 | ssrc | configured RTP stream identity |
 | uint8 | payload_type | configured dynamic RTP PT, 96 by default |
 
-Source sequence and capture time live in the header. Camera 1 node FOV envelope
-is 50°–90° with presets 60/70/80°; Camera 2 is 25°–55° with 30/40/50° presets;
-Camera 3 is configurable 5°–10°, default 8°. Metadata is geometry, not a target.
+Source sequence and capture time live in the header. As shipped, camera 1's FOV
+envelope is 50°–90° with presets 60/70/80°; camera 2 is 25°–55° with 30/40/50°
+presets; camera 3 is fixed, configurable 5°–10°, default 8°. Metadata is geometry, not a target.
 
 ### Gimbal state fields, in order
 
@@ -243,7 +254,8 @@ Camera 3 is configurable 5°–10°, default 8°. Metadata is geometry, not a ta
 | 76 | int64 | last_accepted_seq; -1 means absent |
 | 84, 88 | uint32 | accepted_commands, rejected_commands |
 
-Absent optional doubles occupy zero bytes interpreted as numeric 0.0; consult
+An active_fov slot whose camera is not on this tower carries NaN (the wire keeps
+both slots). Absent optional doubles occupy zero bytes interpreted as numeric 0.0; consult
 the mask to distinguish absence from a measured zero. Python decoder returns
 None for absent values. Limit codes: 0 ok, 1 approach_min, 2 at_min,
 3 approach_max, 4 at_max. Safety: 0 startup_zero, 1 active, 2 timeout_decay,
@@ -269,10 +281,13 @@ safety layer directly, not this wire format.
 Payload order: uint8 opcode, uint8 camera_id, uint16 reserved (encoder writes
 zero; decoder ignores it), float64 pan_rate_rad_s, tilt_rate_rad_s, fov_rad.
 Unused fields are zero when encoded normally. Opcodes: 1 MOVE, 2 STOP, 3 CENTER
-(all refused from trackers), 4 FOV (camera 1/2 configured preset only).
+(all refused from trackers), 4 FOV (a carried, commandable camera's configured
+preset only).
 OP1 STOP independently stops tower and wheels and returns Manual.
 
-FOV must match an eligible preset within 1e-6 rad; Camera 3 requests are refused.
+FOV must match an eligible preset within 1e-6 rad. Requests for a fixed camera
+(camera 3 as shipped) are refused, and so are requests naming a camera that is not
+on this tower (`unknown_camera`, "is not on this tower").
 FOV is subject to Tracker authority, like measurements. EOT1 FOV and EOM2 share
 one monotonic tracker sequence space. Invalid packets do not consume it;
 valid-but-ignored Manual packets do. Prefer sequences below 2^63 to remain
@@ -319,6 +334,8 @@ cannot go backwards globally; valid tracking must strictly advance it. Valid
 frame sequences strictly increase per camera. Rejected packets do not refresh
 motion. The rig does not independently join EOM2 back to outbound frames or
 cross-check its FOV against a stored capture: the client owns truthful metadata.
+A measurement whose camera_id names a camera that is not on this tower is
+refused ("EOM2 camera_id N is not on this tower") and counted as rejected.
 
 See [projection and gyro semantics](tracking-control.md),
 [authority ordering](../concepts/authority-and-safety.md) and the separate

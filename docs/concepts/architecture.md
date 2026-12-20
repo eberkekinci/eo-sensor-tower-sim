@@ -2,8 +2,9 @@
 
 Shared Python code lives in `src/`. Webots starts the small entry points under
 `controllers/`, which load the checkout's editable `.venv`, set the project path
-and start `eo_runtime.controllers.{tower,scene}` (`network` is the tower's base
-class, not a standalone controller). You do not need to set
+and start `eo_runtime.controllers.{tower,scene}` (`network` is the tower's
+vehicle-level base class and `tower_runtime` one tower's runtime; neither is a
+standalone controller). You do not need to set
 PYTHONPATH. Keeping the implementation under eo_runtime also avoids name clashes
 with Webots controller files. Existing `eo_*` imports, codec module strings and
 Webots controller names and arguments still work.
@@ -35,7 +36,13 @@ Both [example apps](../../example_apps/README.md) are separate external clients.
 The appearance tracker sends captured-frame EOM2 measurements to shared tower
 control, which turns them into rates; trackers never command motor rates.
 The console sends OP1 requests. Neither app accesses Webots devices or truth.
-The tower composes core modules; the scene Supervisor owns scripted target poses
+The vehicle layout (`config/towers.yaml` tower types and towers, plus the camera
+catalog in `config/sensors.yaml`) is loaded once into one validated layout. The
+tower controller composes one runtime per tower (devices, safety, operator and
+track control, outputs) plus the vehicle-level parts (pacing, pipeline, vehicle
+IMU, sensor geometry). Clients, the run checker and the tracking debugger take
+the camera set and each camera's colour from that layout or from the
+`sensor_geometry` stream; the scene Supervisor owns scripted target poses
 and graphics animation. New scenes share these implementations.
 
 Worlds, PROTOs, templates, native sources and common configuration each have a

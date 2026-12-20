@@ -25,10 +25,11 @@ worlds in both a clone and a Git-free source archive. Passing them does not
 add the world to the distribution: [contribution review](../../CONTRIBUTING.md)
 is a separate deliberate operation. Repeating scaffold must refuse overwrite.
 
-The world uses common `eo_tower_controller`, `eo_scene_supervisor`, `target_idle`
-and `EoSensorTower`; retain their names. `--example=my_example` belongs to the
+The world uses common `eo_tower_controller`, `eo_scene_supervisor`, `target_idle`,
+`EoSensorTower` and `EoVehicleImu`; retain their names. The tower's `towerName`
+must match a tower in config/towers.yaml (`tower_a` by default). `--example=my_example` belongs to the
 vehicle and `--scenario=my_example` to the Supervisor. Both carry the same timing
-profile. Do not rename the fixed `PIONEER_3AT`, `EO_SENSOR_TOWER`, `SUPERVISOR`
+profile. Do not rename the fixed `PIONEER_3AT`, `EO_SENSOR_TOWER`, `EO_VEHICLE_IMU`, `SUPERVISOR`
 DEFs or any tower device. The scaffold target DEF is `TARGET_MY_EXAMPLE`.
 
 ## Edit the target path
@@ -97,7 +98,7 @@ Falling, a climb/dive, a diagonal or orbit, reversed pass direction, frozen
 blades, a detached tower or camera 1 pointing at the sky at zero indicates a
 setup problem.
 
-Inspect the main view and the vehicle's cam1_rgb device overlay (select the
+Inspect the main view and the vehicle's cam1 device overlay (select the
 vehicle; enable the camera device view if hidden). Use Webots simulation time,
 not your wall stopwatch. The finite run closes at 12 s. If you miss it, choose
 new `_02` output paths and repeat the launch; do not resume a completed run.

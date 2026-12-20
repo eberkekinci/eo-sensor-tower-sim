@@ -17,6 +17,7 @@ docs/                  product and agent guides, interface and validation
 external/udp_rtp/       project-authored transport library, apps and tests
 native/eo_net_bridge/   frame-level Python bridge
 protos/EoSensorTower.proto
+protos/EoVehicleImu.proto
 scripts/
 src/                   installed shared packages and command implementations
 example_apps/          external manual-control and optional tracker clients

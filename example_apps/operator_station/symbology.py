@@ -26,8 +26,8 @@ LASER = (255, 80, 255)          # BGR magenta: distinct from every other mark
 
 
 def to_bgr(frame: Any) -> np.ndarray:
-    """Camera 1 is YUYV colour; cameras 2 and 3 carry luma only."""
-    if frame.camera_id == 1:
+    """A colour camera is YUYV colour; a monochrome camera carries luma only."""
+    if not frame.monochrome:
         return cv2.cvtColor(frame.yuyv, cv2.COLOR_YUV2BGR_YUY2)
     return cv2.cvtColor(frame.yuyv[:, :, 0], cv2.COLOR_GRAY2BGR)
 
