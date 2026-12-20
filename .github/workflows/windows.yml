@@ -1,7 +1,7 @@
-# Windows build and test. Ubuntu is verified on the maintainer workstation, and
-# Webots is not installed here yet (a nightly Webots job will follow), so this
-# covers everything that does not need the simulator: MSVC native build and
-# CTest suites, the Python unit tests and the release-source check.
+# Windows build and test. Ubuntu is verified on the maintainer workstation.
+# This job covers everything that does not need the simulator: MSVC native build
+# and CTest suites, the Python unit tests and the release-source check. Installing
+# Webots and running the project's setup on it is webots-windows.yml.
 name: windows
 
 on:
