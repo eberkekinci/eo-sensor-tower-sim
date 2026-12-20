@@ -153,7 +153,8 @@ for scored long runs and restore prior settings afterward.
 
 ## Recorded local evidence
 
-On selected Webots commit `177f893596c338bec88095ecf6c513e3847b19f1`,
+On Webots R2025a commit `177f893596c338bec88095ecf6c513e3847b19f1` (before the
+R2027a switch; R2027a re-measurement pending),
 the complete ten-car/six-pedestrian city scene passed these baseline gates:
 
 | Duration | RTF | Max lateness | Step p99 jitter | Minimum 125 Hz kernel arrival | Misses / invalidations / emitter drops | Stacked pairs |
@@ -186,8 +187,8 @@ environment, installation, configure, build and test commands. Build from empty
 directories and run all examples. Check real packets/control, ignored outputs,
 and a clean tracked tree afterward. Do not rely on a development environment,
 copied build artifacts or user-defined environment variables. This checks source
-reproducibility on the recorded actual simulator. Setup eligibility follows the
-minimum-commit policy; timing measurements remain specific to each tested build.
+reproducibility on the recorded actual simulator. Setup accepts the configured
+Webots release; timing measurements remain specific to each tested build.
 
 The [source packaging](source-packaging.md) workflow creates a separate review artifact;
 it is not a prerequisite for normal source validation.

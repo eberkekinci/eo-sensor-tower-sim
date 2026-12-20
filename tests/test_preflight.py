@@ -125,21 +125,21 @@ class PreflightTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "Webots keeps preferences in the registry on Windows")
     def test_controller_python_preference_is_checked_before_scene(self):
         with tempfile.TemporaryDirectory() as directory:
-            pref = Path(directory) / "Cyberbotics/Webots-R2025a.conf"
+            pref = Path(directory) / "Cyberbotics/Webots-R2027a.conf"
             pref.parent.mkdir(); pref.write_text("[%General]\npythonCommand=pythonWrong\n", encoding="utf-8")
             with patch.dict(os.environ, {"XDG_CONFIG_HOME":directory}), \
                     patch.object(preflight.subprocess, "run", return_value=subprocess.CompletedProcess([],0,"2.7\n","")) as command:
                 with self.assertRaisesRegex(ValueError, "matching Python minor"):
-                    preflight.check_controller_python()
+                    preflight.check_controller_python("R2027a")
                 self.assertEqual(command.call_args.args[0][0], "pythonWrong")
 
     def test_windows_controller_python_preference_comes_from_the_registry(self):
-        values = {r"Software\Cyberbotics\Webots-R2025a\General": r"C:\Program Files\Python312\python.exe"}
+        values = {r"Software\Cyberbotics\Webots-R2027a\General": r"C:\Program Files\Python312\python.exe"}
         with patch.object(host, "_windows_registry_value", side_effect=lambda key, name: values.get(key)):
-            command, argv = host.webots_python_command("win32")
+            command, argv = host.webots_python_command("R2027a", "win32")
         self.assertEqual(argv, [r"C:\Program Files\Python312\python.exe"])  # spaces kept, never POSIX-split
         with patch.object(host, "_windows_registry_value", return_value=None):
-            self.assertEqual(host.webots_python_command("win32"), ("python", ["python"]))
+            self.assertEqual(host.webots_python_command("R2027a", "win32"), ("python", ["python"]))
 
     def test_windows_build_tools_need_only_cmake_and_a_visual_studio_toolset(self):
         found = {"cmake": "cmake.exe", "ctest": "ctest.exe"}

@@ -69,8 +69,10 @@ Keep the supported 8 ms / 25 fps default, simultaneous cameras, physics-driven
 gimbal, approved authority/safety behavior and existing GUI approvals. The
 50 fps profile remains EXPERIMENTAL. Ground-truth tracking-error reporting is the
 offline analyser (`scripts/analyze_tracking.py`, [debug tracking](../how-to/debug-tracking.md)).
-Runtime eligibility uses the inclusive R2025a minimum commit in current
-configuration, superseding the old workspace's exact nightly pin. The paced
+The runtime is the official Webots R2027a release (2026-12-20; it replaced the
+R2025a minimum-commit policy, which needed nightlies). Setup checks the release
+name, not a commit; timing evidence quoted in the docs is still from R2025a
+until the R2027a re-measurement. The paced
 emitter and final sender spacing are active in the baseline.
 
 The migration restored declared world-asset checking at startup and retained

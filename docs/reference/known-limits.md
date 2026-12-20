@@ -14,14 +14,12 @@ baseline's paced-output evidence does not establish high-rate timing support.
 
 ## Runtime and platforms
 
-The compatibility floor is Webots R2025a commit
-`177f893596c338bec88095ecf6c513e3847b19f1`, inclusive of descendants. An
-exact historical installer is not required. First-time ancestry verification of
-a later build needs public upstream metadata or a local source checkout; cached
-checks and launches are offline. See [runtime setup](../getting-started/runtime-compatibility.md).
+The runtime is the official Webots R2027a release; setup and launches need no
+network. See [runtime setup](../getting-started/runtime-compatibility.md). The
+timing, pacing and tracking measurements quoted in these docs were made on
+Webots R2025a (minimum commit `177f893`); their R2027a re-measurement is pending.
 
-The measured reference platform is Ubuntu 24.04 x86-64 / Python 3.12 and the
-recorded validated build. Newer eligible builds are expected to work, but those
+The measured reference platform is Ubuntu 24.04 x86-64 / Python 3.12. Those
 measurements are not results for every binary/GPU/workstation. Run affected local
 checks after changing installations. Loopback results do not certify an external
 network's spacing or an external tracker. Use embedded timestamps and sequences.

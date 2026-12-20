@@ -12,9 +12,9 @@ Supported platforms:
 Both need Python 3.12, CMake 3.20+, a C++20 compiler (GCC on Ubuntu, MSVC on
 Windows) and desktop OpenGL support. Every script is Python, so each command
 below is identical on both systems once the environment is activated.
-Webots and its stock assets are separate dependencies. Use an official R2025a
-build containing the inclusive minimum commit in [runtime compatibility](runtime-compatibility.md).
-That page explains acquisition, checksums, ancestry verification and offline setup.
+Webots and its stock assets are separate dependencies. Use the official Webots
+R2027a release; [runtime setup](runtime-compatibility.md) explains acquisition,
+checksums and setup.
 Do not replace an existing simulator just to follow this guide.
 
 ## Obtain the source
@@ -108,17 +108,14 @@ python scripts/configure.py --webots-home /usr/local/webots
 python scripts/configure.py --check
 ```
 
-Expected: `Configuration OK`, the actual installed commit, its compatibility
-floor and `8 ms baseline`. On Ubuntu, the system `webots` command must resolve to
+Expected: `Configuration OK: system Webots R2027a (official release); 8 ms baseline.` On Ubuntu, the system `webots` command must resolve to
 that home. On Windows, the installer does not put Webots on `PATH`, so the
 verified `webots.exe` is recorded by absolute path and launched from there.
-Configuration saves ignored `.local/runtime.json` with identity, file fingerprints
-and ancestry evidence, and generates `protos/generated/AnimatedMavic.proto`.
+Configuration saves ignored `.local/runtime.json` with the release and file
+fingerprints, and generates `protos/generated/AnimatedMavic.proto`.
 It checks the expected asset checksum before generation. The asset may come
 from this workstation's Webots cache; otherwise first setup needs network access.
-Later compatible commits need upstream comparison metadata or a local Webots
-source checkout via `--webots-source`, as described in [runtime setup](runtime-compatibility.md).
-Offline checks never infer ancestry from a release date.
+See [runtime setup](runtime-compatibility.md).
 
 Rerun configure after changing Webots, the minimum or an old receipt without
 fingerprints. Do not copy or edit the receipt to bypass verification.

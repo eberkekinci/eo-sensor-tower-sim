@@ -316,19 +316,22 @@ def _windows_registry_value(path: str, name: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def webots_python_command(platform: str | None = None,
+def webots_python_command(release: str, platform: str | None = None,
                           environ: Mapping[str, str] | None = None) -> tuple[str, list[str]]:
-    """Webots' Preferences > General > Python command, as (text, argv)."""
+    """Webots' Preferences > General > Python command, as (text, argv).
+
+    Webots keeps its preferences per release (`Webots-<release>`).
+    """
     environ = os.environ if environ is None else environ
     if is_windows(platform):
         # Qt stores the same preference in the registry on Windows (unverified).
-        key = r"Software\Cyberbotics\Webots-R2025a"
+        key = rf"Software\Cyberbotics\Webots-{release}"
         command = (_windows_registry_value(key + r"\General", "pythonCommand")
                    or _windows_registry_value(key, "pythonCommand") or "python")
         # One program path that may contain spaces; never POSIX-split it.
         return command, [command.strip().strip('"')] if command.strip() else []
     settings = (Path(environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
-                / "Cyberbotics/Webots-R2025a.conf")
+                / f"Cyberbotics/Webots-{release}.conf")
     config = configparser.ConfigParser(interpolation=None)
     config.read(settings, encoding="utf-8")
     command = config.get("%General", "pythonCommand", fallback="python3")

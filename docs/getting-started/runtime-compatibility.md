@@ -1,56 +1,44 @@
 # Runtime setup
 
-Use an official **Webots R2025a build containing commit
-`177f893596c338bec88095ecf6c513e3847b19f1` or a later descendant**. This is
-an inclusive minimum revision, not an exact build pin. A newer date or a
-lexicographically larger hash does not establish Git ancestry. Nightly and
-release builds are both eligible within R2025a.
+Use the official **Webots R2027a** release. Setup accepts an installation when
+`webots --version` reports R2027a and its `resources/version.txt` says the same.
+No commit check and no network access are needed.
 
 The reference platform is Ubuntu 24.04 x86-64 with Python 3.12; only it can
 certify timing. Windows 10/11 x64 is supported with the same commands. Its
 build and tests are CI-verified, but the Webots launch paths below are not yet
 verified on a Windows installation, and its timing evidence is non-certifying
-(see [known issues](../reference/known-limits.md)). The recorded validated reference is the
-minimum commit itself. Later compatible builds are expected to work; timing
-results describe the actual binary/workstation tested, so run the local checks
-after changing an installation.
+(see [known issues](../reference/known-limits.md)). Timing results describe the
+actual binary and workstation tested, so run the local checks after changing an
+installation.
 
-## Acquire a compatible build
+## Acquire the release
 
-Choose an R2025a package from the official [Webots releases](https://github.com/cyberbotics/webots/releases).
-Older stable packages can predate the minimum; setup checks the commit rather
-than trusting the release name alone. The simulator is a separate dependency
-and is not included in the source archive.
-
-For example, `nightly_10_11_2026`, commit
-`f51cb7e4a624a5950289931ae917580488bdeac7`, was available and its ancestry
-was verified during release review. This is one compatible download example,
-not a new required pin. For Ubuntu, obtain its R2025a package and verify the
-SHA-256 published by the upstream release metadata:
+Download R2027a from the official
+[Webots releases](https://github.com/cyberbotics/webots/releases/tag/R2027a) and
+check its SHA-256 against the digest the release page lists for each asset.
+The simulator is a separate dependency and is not included in the source archive.
 
 On Ubuntu:
 
 ```shell
-curl -fL --output /tmp/webots_2025a_amd64.deb \
-  https://github.com/cyberbotics/webots/releases/download/nightly_10_11_2026/webots_2025a_amd64.deb
+curl -fL --output /tmp/webots_2027a_amd64.deb \
+  https://github.com/cyberbotics/webots/releases/download/R2027a/webots_2027a_amd64.deb
 sha256sum --check <<'SHA256'
-35844547bce28f58f4a71efa93dc0a3433cf24f3f736a9043f17c46783d5659f  /tmp/webots_2025a_amd64.deb
+aeffbd9924152f5c18554027d131ba3b7a424e04892adffe8eac29cb1a3646cf  /tmp/webots_2027a_amd64.deb
 SHA256
-sudo apt install /tmp/webots_2025a_amd64.deb
+sudo apt install /tmp/webots_2027a_amd64.deb
 ```
 
-On Windows, download the matching `webots-R2025a_setup.exe` asset of the same
-release (for example in a browser), compare its SHA-256 with the upstream
-release metadata, and run the installer:
+On Windows, download `webots-R2027a_setup.exe` from the same release (for
+example in a browser), check it and run the installer:
 
 ```powershell
-Get-FileHash .\webots-R2025a_setup.exe -Algorithm SHA256
+Get-FileHash .\webots-R2027a_setup.exe -Algorithm SHA256
+# expect 439AA7D95462597835356A1204DFED34885A9ADFDCE478F52FD24A507C59C72F
 ```
 
 On Ubuntu, install `curl` if needed, or download the same package through your browser.
-Nightly assets can expire; use a later eligible R2025a build if this example is
-no longer available. Check the checksum metadata for the package actually
-downloaded. Setup still verifies its installed identity and ancestry.
 
 ## Configure and check
 
@@ -60,8 +48,7 @@ Windows `C:\Program Files\Webots` (all users) or
 also finds it through `WEBOTS_HOME` or those standard folders. On Ubuntu the
 system `webots` command must resolve to the installation. On Windows the
 installer does not add Webots to `PATH`, so setup records the verified
-`msys64\ucrt64\bin\webots.exe` (`msys64\mingw64\bin` in older builds) by
-absolute path and launches it from there.
+`msys64\ucrt64\bin\webots.exe` by absolute path and launches it from there.
 From the source root after the [editable installation](installation.md):
 
 ```shell
@@ -69,40 +56,26 @@ python scripts/configure.py --webots-home /usr/local/webots
 python scripts/configure.py --check
 ```
 
-Setup checks the installed commit file against version output when the latter
-includes a commit, and requires the R2025a family. The minimum itself needs no
-network check. For a later commit, setup asks the official upstream GitHub
-comparison API to confirm the minimum is its ancestor and caches that evidence
-in ignored `.local/runtime.json`. Setup also records SHA-256 fingerprints of
-the installed launcher and `bin/webots-bin` (on Windows, `webots.exe` and `webots-bin.exe`); ordinary checks compare these
-offline and require fresh setup if the files change. No authentication token is needed for this
-public repository. If metadata is unavailable or rate-limited, setup fails with
-an actionable retry/offline instruction instead of guessing from dates.
+Setup checks that the version output and `resources/version.txt` both name the
+configured release (`simulation.simulator_build.release_family`) and records
+SHA-256 fingerprints of the installed launcher and `bin/webots-bin` (on Windows,
+`webots.exe` and `webots-bin.exe`) in ignored `.local/runtime.json`. `--check`
+and example launches compare these offline. Replacing or updating Webots changes
+the fingerprints; rerun configure. No environment-variable setup is needed.
 
-After setup, `--check` and example launches use the cached evidence offline.
-Replacing Webots, using an older receipt without file fingerprints, or changing the minimum invalidates the applicable local
-receipt; rerun configure. Ordinary users do not edit tracked configuration for
-each newer compatible installation, and no environment-variable setup is needed.
-
-For offline first-time ancestry verification, supply a local Webots Git checkout
-containing both commits:
-
-```shell
-python scripts/configure.py --webots-home /usr/local/webots --webots-source /path/to/webots-source-checkout
-```
+Webots keeps its preferences per release. Preflight reads the controller Python
+command from the R2027a preferences (Preferences > General > Python command), so
+set it there if you changed it for an earlier release.
 
 Configuration also verifies the separately pinned R2025a Mavic asset source and
 generates `protos/generated/AnimatedMavic.proto`. The source can come from the
-normal Webots asset cache; otherwise asset retrieval needs network access.
-Runtime compatibility does not change these asset/geometry references. See
+normal Webots asset cache; otherwise asset retrieval needs network access. See
 [asset provenance](../reference/asset-provenance.md).
 
 ## Record the actual build
 
-Each run records its actual commit, version, release family and compatibility
-receipt in `run.json`. The console displays the actual installed commit rather
-than the compatibility floor. Scorers accept eligible builds and retain their
-actual identities; a newer build is not mislabeled as the reference build.
+Each run records the Webots release and version text in `run.json`. Scorers
+accept runs made on the configured release only.
 
 Run the checks in [validation](../contributing/validation.md) after changing installations.
 The default is 25 fps; the high-rate profile is experimental.

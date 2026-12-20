@@ -99,7 +99,7 @@ or publish a release.
 Before the first public push, inspect the archive inventory, clean-checkout
 results, examples, packet customization coverage, Apache-2.0 license and external
 asset notices, supported platform and known limits. In particular, disclose the
-minimum-commit compatibility policy, actual tested build and experimental high-rate profile.
+required Webots release, actual tested build and experimental high-rate profile.
 
 Before publishing, agree on the account, repository URL, visibility and exact
 operation with the maintainer. For the first publication, use a reviewed source

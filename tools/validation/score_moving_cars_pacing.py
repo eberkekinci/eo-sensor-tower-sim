@@ -107,7 +107,7 @@ def score(directory: Path) -> dict:
     require(identity.get("example") == "moving_cars", "wrong example")
     require(identity.get("timing_profile") == "baseline_25fps", "wrong timing profile")
     require(identity.get("paced") is True, "run was not paced")
-    require(compatible_run(identity, policy), "Webots build is below or unverified against the minimum commit")
+    require(compatible_run(identity, policy), f"run did not use the configured Webots release {policy.release_family}")
     require(is_webots_command(identity.get("command", [None])[0]), "system webots command was not used")
     require(len(identity.get("pedestrians", [])) == 6, "six pedestrians were not configured")
     require(identity.get("sumo", {}).get("settings") == traffic,
@@ -188,7 +188,7 @@ def score(directory: Path) -> dict:
     require(not re.search(r"(?im)\b(?:warning|error):", (directory / "webots.log").read_text(encoding="utf-8", errors="replace")),
             "Webots warning or error")
     return {"status": "PASS" if not failures else "FAIL", "directory": str(directory),
-            "webots_commit": identity.get("webots_commit"), "duration_s": duration,
+            "webots_release_family": identity.get("webots_release_family"), "duration_s": duration,
             "metrics": metrics, "failures": failures,
             "note": "Paced emitter release and kernel-stamped wire arrival spacing are enforced."}
 

@@ -18,14 +18,14 @@ from tools.validation.score_moving_cars_pacing import score  # noqa: E402
 
 class PacingScoreTests(unittest.TestCase):
     def test_approved_grid_and_late_release(self) -> None:
-        commit = yaml.safe_load((ROOT / "config/simulation.yaml").read_text(encoding="utf-8"))["simulation"]["simulator_build"]["minimum_commit"]
+        release = yaml.safe_load((ROOT / "config/simulation.yaml").read_text(encoding="utf-8"))["simulation"]["simulator_build"]["release_family"]
         with tempfile.TemporaryDirectory() as temporary:
             run = Path(temporary)
             operator = run / "operator"
             operator.mkdir()
             (run / "run.json").write_text(json.dumps({
                 "example": "moving_cars", "timing_profile": "baseline_25fps", "paced": True,
-                "webots_commit": commit, "command": ["webots"], "duration_s": 120.0,
+                "webots_release_family": release, "command": ["webots"], "duration_s": 120.0,
                 "pedestrians": [{}] * 6, "sumo": {"settings": yaml.safe_load(
                     (ROOT / "config/scenarios/moving_cars.yaml").read_text(encoding="utf-8"))["traffic"]},
             }), encoding="utf-8")
@@ -81,19 +81,12 @@ class PacingScoreTests(unittest.TestCase):
                 "timestamp_source": "Linux SO_TIMESTAMPNS", "streams": wire_streams}), encoding="utf-8")
             write_pacing(0.0)
             self.assertEqual(score(run)["status"], "PASS")
-            # A compatible descendant is eligible without changing the policy.
-            from eo_runtime.build_policy import ancestry_receipt, load_build_policy
+            # A run on another Webots release is not eligible.
             identity_path = run / "run.json"
             original_identity = json.loads(identity_path.read_text(encoding="utf-8"))
-            later = "f51cb7e4a624a5950289931ae917580488bdeac7"
-            newer_identity = {**original_identity, "webots_commit": later,
-                              "webots_release_family": "R2025a",
-                              "webots_compatibility": ancestry_receipt(load_build_policy(ROOT), later, "github_compare")}
-            identity_path.write_text(json.dumps(newer_identity), encoding="utf-8")
-            self.assertEqual(score(run)["status"], "PASS")
-            newer_identity.pop("webots_compatibility")
-            identity_path.write_text(json.dumps(newer_identity), encoding="utf-8")
-            self.assertEqual(score(run)["status"], "FAIL")
+            identity_path.write_text(json.dumps({**original_identity, "webots_release_family": "R2025a"}),
+                                     encoding="utf-8")
+            self.assertIn("run did not use the configured Webots release " + release, score(run)["failures"])
             identity_path.write_text(json.dumps(original_identity), encoding="utf-8")
             arrival_path.unlink()
             self.assertTrue(any(f.startswith("kernel wire arrival score is missing") for f in score(run)["failures"]))

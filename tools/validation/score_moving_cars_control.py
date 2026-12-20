@@ -73,7 +73,7 @@ def score(run_dir: Path, probe_dir: Path) -> dict:
     return {
         "status": "PASS" if all(checks.values()) else "FAIL",
         "checks": checks,
-        "webots_commit": identity["webots_commit"],
+        "webots_release_family": identity.get("webots_release_family"),
         "metrics": {
             "commands_polled": polled,
             "tracker_applied": applied,

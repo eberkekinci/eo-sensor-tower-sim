@@ -14,8 +14,8 @@ from eo_runtime.paths import set_project_root
 set_project_root(ROOT)
 from tools.validation.score_moving_cars_control import score  # noqa: E402
 
-COMMIT = yaml.safe_load((ROOT / "config/simulation.yaml").read_text(encoding="utf-8"))[
-    "simulation"]["simulator_build"]["minimum_commit"]
+RELEASE = yaml.safe_load((ROOT / "config/simulation.yaml").read_text(encoding="utf-8"))[
+    "simulation"]["simulator_build"]["release_family"]
 
 #: 75 measurements + 1 FOV request are valid; 1 unsupported bearing is refused.
 PROBE = {
@@ -44,7 +44,7 @@ class ControlScoreTests(unittest.TestCase):
             probe_dir.mkdir()
             (run / "run.json").write_text(json.dumps(identity or {
                 "example": "moving_cars", "command": ["webots", "--mode=fast"],
-                "webots_commit": COMMIT}), encoding="utf-8")
+                "webots_release_family": RELEASE}), encoding="utf-8")
             (probe_dir / "control_probe.json").write_text(json.dumps(probe or PROBE), encoding="utf-8")
             (run / "operator/operator_summary.json").write_text(
                 json.dumps(operator or OPERATOR), encoding="utf-8")

@@ -21,9 +21,9 @@ class ScenarioRunCheckTests(unittest.TestCase):
         data["air_targets"]["fleet"][0]["motion"]["position_m"] = [18,0,3]
         self.scenario.write_text(yaml.safe_dump({"air_targets":data["air_targets"]}), encoding="utf-8")
         self.run = self.root / "run"; (self.run / "operator").mkdir(parents=True)
-        commit = yaml.safe_load((self.root / "config/simulation.yaml").read_text(encoding="utf-8"))["simulation"]["simulator_build"]["minimum_commit"]
+        release = yaml.safe_load((self.root / "config/simulation.yaml").read_text(encoding="utf-8"))["simulation"]["simulator_build"]["release_family"]
         (self.run / "run.json").write_text(json.dumps(dict(example="checker",duration_s=.04,
-            timing_profile="baseline_25fps",paced=True,command=["webots","--mode=fast"],webots_commit=commit)), encoding="utf-8")
+            timing_profile="baseline_25fps",paced=True,command=["webots","--mode=fast"],webots_release_family=release)), encoding="utf-8")
         fields = ["sim_time_s", "target_x_m", "target_y_m", "target_z_m"]
         for label in ("vehicle","sensor_head"):
             fields += [f"{label}_{axis}_m" for axis in "xyz"]

@@ -6,6 +6,17 @@ Changes are collected here while the project is in development. The package
 version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
 SHA-256 to identify the exact snapshot you ran.
 
+- **Breaking: Webots R2027a.** The simulator is now the official Webots R2027a
+  release instead of an R2025a build at or after a minimum commit (which needed
+  nightlies). Setup checks that `webots --version` and `resources/version.txt`
+  both report R2027a; the commit check, its upstream comparison and
+  `--webots-source` are gone. `config/simulation.yaml` `simulator_build` keeps
+  `policy: release`, `channel` and `release_family`; `minimum_commit`,
+  `validated_commit` and `repository` are removed. `run.json` records the
+  release and version text instead of a commit, and scorers accept runs on the
+  configured release only. Preflight reads the controller Python command from
+  the R2027a preferences. Rerun `python scripts/configure.py` after installing.
+
 - **Configurable towers, milestone 2: tower copies, per-tower debug tools,
   stacked and riding towers.** A layout
   can carry up to three towers, each a full copy of its type with its own
