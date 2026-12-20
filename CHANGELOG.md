@@ -328,7 +328,7 @@ SHA-256 to identify the exact snapshot you ran.
   runs on measurements and covers the same properties. The internal
   motion-command and safety layer, OP1 manual control and authority are
   unchanged, and measurement-mode behaviour is unchanged. Older results produced
-  in rate mode (for example the Session 11 integrated comparison) need a commit
+  in rate mode (for example the integrated comparison runs) need a commit
   before this change, such as `02b5289`, to reproduce.
 - Added the sensor_geometry telemetry stream (EOT1 type 7, port 5715, every
   1 s from the first step): the tower's frame tree with joint axes, so clients

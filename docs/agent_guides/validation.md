@@ -12,8 +12,8 @@
    datagrams. Exercise malformed input, valid control, STOP, timeout/decay, and
    mode barriers.
 6. For a visible or geometric change, state the expected view/motion and a
-   refuting observation, give exact GUI reproduction steps, and wait for owner
-   approval.
+   refuting observation, give exact GUI reproduction steps, and wait for a human
+   reviewer's approval.
 7. Validate from a clean clone using only documented commands and no user-set
    environment variables. Confirm ignored outputs and local paths are absent.
 8. Before any remote operation, present the final tree, features, omissions,

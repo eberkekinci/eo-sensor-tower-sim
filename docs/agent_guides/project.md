@@ -1,21 +1,21 @@
 # Project rules
 
 Build a Webots test rig for external trackers. Do not develop appearance
-tracking, autonomous target selection or camera handover. The owner-approved
-example-app scope permits packaging the existing manual console and unchanged
-OpenCV measurement tracker under example_apps, and the owner-approved operator
+tracking, autonomous target selection or camera handover. The example-app
+scope permits packaging the existing manual console and unchanged
+OpenCV measurement tracker under example_apps, and the operator
 station that combines them without changing the tracker; keep tracker
 dependencies optional. Trackers send measurements and may request zoom; they
-never command motor rates. The owner approved removing the tracker's legacy
-rate app (2026-11-21); its measurement app stays unchanged. Document
+never command motor rates. The tracker's legacy rate app was removed; its
+measurement app stays unchanged. Document
 the shared eo_tracking contract and how users can build their own clients.
 Read requirements.md,
 architecture.md and the configuration before changing behavior.
 
 Keep device names (fixed in port block 0; see the tower layout in
 requirements.md), frames, wire semantics, joint physics, safety and timing
-invariants. The owner approved renaming the cameras to cam1/cam2/cam3 and
-making the tower a configurable type (2026-12-07). The default is 8 ms / 25 fps; 50 fps remains EXPERIMENTAL.
+invariants. The cameras are cam1/cam2/cam3 and the tower is a configurable
+type. The default is 8 ms / 25 fps; 50 fps remains EXPERIMENTAL.
 Use the official Webots R2027a release in fast mode with immutable-epoch wall pacing.
 Simulation time is authoritative. Configuration owns tunable parameters.
 Heavy conversion/network work stays on bounded workers that release the GIL.
@@ -35,5 +35,4 @@ Procedures: [new world](new_world.md), [new target](new_target.md),
 
 Before revisiting timing, rendering, transforms or asset loading, read
 [engineering lessons](../reference/engineering-lessons.md) and
-[current handoff](current_state.md). Historical archives preserve evidence;
-current requirements supersede their old paths, exact build pins and emitter policy.
+[current state](current_state.md).

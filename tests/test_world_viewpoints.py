@@ -113,7 +113,7 @@ class ViewpointTest(unittest.TestCase):
 
 
 class ConventionTest(unittest.TestCase):
-    'Pin the convention itself against a viewpoint the owner has confirmed.'
+    'Pin the convention itself against a viewpoint confirmed in the GUI.'
 
     KNOWN_GOOD = (0.25011570391868265, 0.5117484141638073, -0.8219219520453813,
                   1.0729262046664012)

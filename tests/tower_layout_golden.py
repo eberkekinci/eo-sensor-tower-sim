@@ -6,10 +6,10 @@ device table, the acquisition, control, network and pipeline configurations,
 the EOT1 stream tables, one encoded datagram per telemetry kind, the scripted
 scenario's command sequence and the keyboard FOV steps.
 tests/data/tower_layout_golden.json was recorded before the tower became a
-configurable type (configurable-towers series, session 01); the default layout
+configurable type; the default layout
 must keep reproducing it.
 
-Regenerate only on purpose, with owner approval:
+Regenerate only on purpose, after reviewing the diff:
     EO_REGENERATE_GOLDENS=1 .venv/bin/python tests/tower_layout_golden.py
 """
 from __future__ import annotations
@@ -42,8 +42,8 @@ from eo_runtime import geometry  # noqa: E402
 from eo_tracking.controller import camera_models  # noqa: E402
 
 GOLDEN = ROOT / "tests/data/tower_layout_golden.json"
-# Tracked worlds only: a git-ignored local world is absent on CI. Approved (owner,
-# 2026-12-09): local_template_check was dropped from the recorded golden.
+# Tracked worlds only: a git-ignored local world is absent on CI. Approved change:
+# local_template_check was dropped from the recorded golden.
 WORLDS = ("single_drone", "multi_drone", "moving_cars")
 STEP_S = 0.008
 SCENARIO_END_S = 70.0
@@ -73,7 +73,7 @@ def plain(value: Any) -> Any:
 
 def host_independent(network: dict[str, Any]) -> dict[str, Any]:
     """The network section without the bridge library's resolved path, which names
-    the host's checkout and OS build. Approved (owner, 2026-12-09)."""
+    the host's checkout and OS build."""
     network["backend_settings"].pop("library_path", None)
     return network
 

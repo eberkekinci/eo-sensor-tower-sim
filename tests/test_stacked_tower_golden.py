@@ -1,7 +1,4 @@
-"""The stacked-tower example reproduces its recorded golden (tests/stacked_tower_golden.py).
-
-Recorded in configurable-towers session 07b; approved by the owner (2026-12-10).
-"""
+"""The stacked-tower example reproduces its recorded golden (tests/stacked_tower_golden.py)."""
 from __future__ import annotations
 
 import json

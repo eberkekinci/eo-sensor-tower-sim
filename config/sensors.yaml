@@ -18,7 +18,7 @@ cameras:
       max: 90                         # 1.5708 rad
     fov_commandable: true             # runtime FOV presets allowed
     mount:
-      translation_m: [0.105, 0.0, 0.03]  # owner GUI-reviewed
+      translation_m: [0.105, 0.0, 0.03]  # GUI-reviewed
       rotation_axis_angle: [0, 0, 1, 0.0]  # HUMAN-REVIEW: boresight along sensor_head +X
 
   cam2:
@@ -35,7 +35,7 @@ cameras:
       max: 55                         # 0.9599 rad
     fov_commandable: true
     mount:
-      translation_m: [0.105, 0.04, 0.0]  # owner GUI-reviewed
+      translation_m: [0.105, 0.04, 0.0]  # GUI-reviewed
       rotation_axis_angle: [0, 0, 1, 0.0]
 
   cam3:
@@ -52,7 +52,7 @@ cameras:
       max: 10                         # 0.1745 rad
     fov_commandable: true             # gimbal state reports its active FOV (EOT1 v2)
     mount:
-      translation_m: [0.105, -0.04, 0.0]  # owner GUI-reviewed
+      translation_m: [0.105, -0.04, 0.0]  # GUI-reviewed
       rotation_axis_angle: [0, 0, 1, 0.0]
 
 imus:
@@ -64,5 +64,5 @@ imus:
       vehicle_imu_gyro:     { node_type: "Gyro",          units: "rad/s" }
       vehicle_imu_accel:    { node_type: "Accelerometer", units: "m/s^2" }
     mount:
-      translation_m: [0.0, 0.0, 0.34]  # owner GUI-reviewed; rigid vehicle-frame mount
+      translation_m: [0.0, 0.0, 0.34]  # GUI-reviewed; rigid vehicle-frame mount
       rotation_axis_angle: [0, 0, 1, 0.0]

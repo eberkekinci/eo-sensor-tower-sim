@@ -89,7 +89,7 @@ tower_types:
           payload_imu_gyro:     { node_type: "Gyro",          units: "rad/s" }
           payload_imu_accel:    { node_type: "Accelerometer", units: "m/s^2" }
         mount:
-          translation_m: [0.0, 0.0, 0.04]  # owner GUI-reviewed
+          translation_m: [0.0, 0.0, 0.04]  # GUI-reviewed
           rotation_axis_angle: [0, 0, 1, 0.0]
 
       lrf_range:
@@ -104,7 +104,7 @@ tower_types:
           enabled: false                  # off by default until approved & characterized
           gaussian_std_m: 0.0             # PROVISIONAL placeholder
         mount:
-          translation_m: [0.105, 0.0, -0.03]  # owner GUI-reviewed: boresight sensor_head +X
+          translation_m: [0.105, 0.0, -0.03]  # GUI-reviewed: boresight sensor_head +X
           rotation_axis_angle: [0, 0, 1, 0.0]  # Webots laser boresight is sensor_head +X at identity
 
       pan_position_sensor:

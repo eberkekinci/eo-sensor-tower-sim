@@ -25,14 +25,14 @@ from eo_runtime import geometry
 EXACT = sys.platform.startswith("linux")
 FLOAT_TOLERANCE = (1e-12, 1e-9)   # (absolute, relative)
 
-#: Approved renames since the golden was recorded (owner, 2026-12-07). Applied to
+#: Approved renames since the golden was recorded. Applied to
 #: every string and key of the recorded golden; the frame-tree version and the
 #: geometry datagrams, which encode names, are then recomputed from the renamed
 #: recorded frames with the project's own encoders. Nothing else may differ.
 RENAMES = {"cam1_rgb": "cam1", "cam2_mono": "cam2", "cam3_mono": "cam3"}
 
 
-#: Approved (owner, 2026-12-08): the device table's configuration pointers follow
+#: Approved change: the device table's configuration pointers follow
 #: the payload IMU, LRF, position sensors and motors into the tower type.
 DEVICE_CONFIG_MOVES = {
     ("imus.payload_imu", "config/sensors.yaml"): ("tower_types.<type>.sensors.payload_imu", "config/towers.yaml"),
@@ -46,7 +46,7 @@ DEVICE_CONFIG_MOVES = {
 }
 
 
-#: Approved (owner, 2026-12-08, session 03): the tower PROTO became a template with named
+#: Approved change: the tower PROTO became a template with named
 #: towers, so the vehicle IMU moved to its own EoVehicleImu node (mount now in the
 #: vehicle frame) and the launcher also writes these fields. Every value equals the
 #: EoSensorTower default that ran before (tests/test_sensor_geometry.py checks the
@@ -68,10 +68,10 @@ ADDED_TOWER_FIELDS = {
     "tiltMotorMaxTorqueNm": "20.0", "tiltMotorMaxVelocityRadS": "1.5708",
     "devicePrefix": '""',
 }
-#: Approved (owner, 2026-12-08, session 04): the network configuration gains the port
+#: Approved change: the network configuration gains the port
 #: offset between tower port blocks. Block 0 keeps every recorded port.
 ADDED_NETWORK_FIELDS = {"port_block_step": 1000}
-#: Approved (owner, 2026-12-14, fix session 12): EOT1 version 2. Every datagram's
+#: Approved change: EOT1 version 2. Every datagram's
 #: header carries version 2, and gimbal state gains camera 3's active FOV after
 #: camera 2's (payload offset 72). Camera 3 zooms through presets 6/8/10 deg from
 #: its recorded 8 deg. The recorded datagrams are re-framed with only those changes;
