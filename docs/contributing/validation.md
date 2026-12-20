@@ -154,7 +154,8 @@ for scored long runs and restore prior settings afterward.
 ## Recorded local evidence
 
 On Webots R2025a commit `177f893596c338bec88095ecf6c513e3847b19f1` (before the
-R2027a switch; R2027a re-measurement pending),
+R2027a switch; on R2027a, 60-second paced runs stayed within this pacing and the
+240-second capacity was RTF 1.517, but the long gates were not repeated),
 the complete ten-car/six-pedestrian city scene passed these baseline gates:
 
 | Duration | RTF | Max lateness | Step p99 jitter | Minimum 125 Hz kernel arrival | Misses / invalidations / emitter drops | Stacked pairs |

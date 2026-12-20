@@ -15,9 +15,14 @@ baseline's paced-output evidence does not establish high-rate timing support.
 ## Runtime and platforms
 
 The runtime is the official Webots R2027a release; setup and launches need no
-network. See [runtime setup](../getting-started/runtime-compatibility.md). The
+network. See [runtime setup](../getting-started/runtime-compatibility.md). Most
 timing, pacing and tracking measurements quoted in these docs were made on
-Webots R2025a (minimum commit `177f893`); their R2027a re-measurement is pending.
+Webots R2025a (minimum commit `177f893`). A comparison on R2027a (2026-12-20)
+found bit-identical physics and control traces, pacing within the R2025a
+run-to-run spread and slightly higher city capacity (1.52× against 1.49×); the
+30-minute city gates were not repeated. Camera images are darker on R2027a: its
+PBR lighting fix makes lit surfaces 11–19 % darker (the sky is unchanged), so
+pixel values and image statistics differ from R2025a recordings.
 
 The measured reference platform is Ubuntu 24.04 x86-64 / Python 3.12. Those
 measurements are not results for every binary/GPU/workstation. Run affected local
@@ -29,8 +34,9 @@ network's spacing or an external tracker. Use embedded timestamps and sequences.
 Windows 10/11 x64 is supported with the same Python commands as Ubuntu; there
 are no per-platform scripts. Its current limits:
 
-- **Webots runtime partly verified.** The native build (MSVC), CTest suites and
-  Python tests run in Windows CI. On a workstation with an installed R2025a
+- **Webots runtime partly verified, and not yet on R2027a.** The native build
+  (MSVC), CTest suites and Python tests run in Windows CI. The checks below were
+  made on R2025a; R2027a has not been run on Windows yet. On a workstation with an installed R2025a
   nightly (per-user install, UCRT64 layout `msys64\ucrt64\bin\webots.exe`),
   setup, preflight and paced 120-second `single_drone` and `multi_drone` runs
   (`--quit`) passed: controllers started and stopped cleanly, the run log was

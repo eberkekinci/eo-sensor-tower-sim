@@ -67,6 +67,11 @@ Webots keeps its preferences per release. Preflight reads the controller Python
 command from the R2027a preferences (Preferences > General > Python command), so
 set it there if you changed it for an earlier release.
 
+The worlds and PROTOs keep their `#VRML_SIM R2025a` headers and their pinned
+stock-asset URLs: R2027a opens them without warnings, and those assets are
+unchanged in R2027a apart from their headers. Camera images are darker than on
+R2025a, because R2027a fixed how PBR lighting scales with light intensity.
+
 Configuration also verifies the separately pinned R2025a Mavic asset source and
 generates `protos/generated/AnimatedMavic.proto`. The source can come from the
 normal Webots asset cache; otherwise asset retrieval needs network access. See

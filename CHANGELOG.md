@@ -16,6 +16,10 @@ SHA-256 to identify the exact snapshot you ran.
   release and version text instead of a commit, and scorers accept runs on the
   configured release only. Preflight reads the controller Python command from
   the R2027a preferences. Rerun `python scripts/configure.py` after installing.
+  On R2027a, physics and control traces are bit-identical to R2025a and pacing
+  is unchanged, but camera images are darker (Webots fixed PBR lighting: lit
+  surfaces about 11–19 % darker, sky unchanged). Worlds keep their R2025a headers
+  and pinned stock-asset URLs.
 
 - **Configurable towers, milestone 2: tower copies, per-tower debug tools,
   stacked and riding towers.** A layout
