@@ -51,7 +51,7 @@ are explicit without repeating them hundreds of times.
 | TP | src/eo_acquisition/timing_profiles.py → acquisition private overlay, world_generation.generate_world, pacer/emitter overrides and tracker config; restart rig/apps | test_timing_profiles/test_preflight; only baseline_25fps and experimental camera_50fps exposed by launcher |
 | ASSET | src/eo_runtime/assets.py at run preflight or standalone check | Restart the check/launcher; finite HTTP timeout only, no simulation timing or Webots mirror; test_world_assets |
 | ASSET | src/eo_runtime/assets.py, startup preflight and standalone check | reread at each check/launch; no simulation-loop work; test_world_assets covers cache/HTTP/failure paths |
-| B | src/eo_runtime/build_policy.py + eo_cli/configure.py verify installed identity/ancestry, local receipt; rerun configure + affected runtime tests | test_build_identity/test_preflight; runtime.md owns compatibility; simulator display label is separate |
+| B | src/eo_runtime/build_policy.py + eo_cli/configure.py verify the installed release and file fingerprints, local receipt; rerun configure + affected runtime tests | test_build_identity/test_preflight; runtime.md owns compatibility; simulator display label is separate |
 | W | src/eo_runtime/wall_pacer.py load_pacer_config → scene.SceneSupervisor; restart rig | test_wall_pacer, recorded actual pacing, capacity and full 120/600/1800 s gate after timing changes |
 | S | tools/validation/score_moving_cars_pacing.py and eo_cli/eo_net_monitor.py read scoring policy | restart scorer/monitor after edit; does not control physics; keep the acceptance limits unchanged |
 | L | src/eo_runtime/csv_log.py CsvLog creates bounded async writers; startup rig | queue capacity int≥1; join (0,30] s; full truth grid and close() detects dropped log rows |
@@ -622,13 +622,10 @@ having both is an error.
 
 | Key | Type; default | Units / valid domain | Application | Webots mirror |
 |---|---|---|---|---|
-| `simulation.simulator` | string; `"Webots R2025a"` | string label used by tower status; eligibility comes from simulator_build | D | — |
-| `simulation.simulator_build.policy` | string; `"minimum_commit"` | string; official/minimum_commit/R2025a fixed, repository owner/name, commits 40 lowercase hex; ancestry not hash/date order | B | actual installed build; separate .local receipt |
-| `simulation.simulator_build.channel` | string; `"official"` | string; official/minimum_commit/R2025a fixed, repository owner/name, commits 40 lowercase hex; ancestry not hash/date order | B | actual installed build; separate .local receipt |
-| `simulation.simulator_build.release_family` | string; `"R2025a"` | string; official/minimum_commit/R2025a fixed, repository owner/name, commits 40 lowercase hex; ancestry not hash/date order | B | actual installed build; separate .local receipt |
-| `simulation.simulator_build.repository` | string; `"cyberbotics/webots"` | string; official/minimum_commit/R2025a fixed, repository owner/name, commits 40 lowercase hex; ancestry not hash/date order | B | actual installed build; separate .local receipt |
-| `simulation.simulator_build.minimum_commit` | string; `"177f893596c338bec88095ecf6c513e3847b19f1"` | string; official/minimum_commit/R2025a fixed, repository owner/name, commits 40 lowercase hex; ancestry not hash/date order | B | actual installed build; separate .local receipt |
-| `simulation.simulator_build.validated_commit` | string; `"177f893596c338bec88095ecf6c513e3847b19f1"` | string; official/minimum_commit/R2025a fixed, repository owner/name, commits 40 lowercase hex; ancestry not hash/date order | B | actual installed build; separate .local receipt |
+| `simulation.simulator` | string; `"Webots R2027a"` | string label used by tower status when WEBOTS_HOME is unset; eligibility comes from simulator_build | D | — |
+| `simulation.simulator_build.policy` | string; `"release"` | string; official/release fixed; release name R + year + letter (for example R2027a) | B | installed resources/version.txt and webots --version; separate .local receipt |
+| `simulation.simulator_build.channel` | string; `"official"` | string; official/release fixed; release name R + year + letter (for example R2027a) | B | installed resources/version.txt and webots --version; separate .local receipt |
+| `simulation.simulator_build.release_family` | string; `"R2027a"` | string; official/release fixed; release name R + year + letter (for example R2027a) | B | installed resources/version.txt and webots --version; separate .local receipt |
 | `simulation.coordinate_system` | string; `"ENU"` | string ENU/FLU declaration; frozen conventions, unchecked | D | WorldInfo.coordinateSystem ENU and actual node parents/rotations |
 | `simulation.robot_frame` | string; `"FLU"` | string ENU/FLU declaration; frozen conventions, unchecked | D | WorldInfo.coordinateSystem ENU and actual node parents/rotations |
 | `simulation.basic_time_step_ms` | number; `8` | ms positive integer; baseline 8, must match default profile and WorldInfo | A | temporary WorldInfo.basicTimeStep via selected profile |

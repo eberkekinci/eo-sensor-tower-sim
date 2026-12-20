@@ -2,20 +2,15 @@
 
 ## Runtime and scope
 
-Use official Webots R2025a builds in fast mode with project-owned absolute-deadline
-wall pacing. The runtime compatibility floor is commit
-`177f893596c338bec88095ecf6c513e3847b19f1`, inclusive: any build containing
-that commit or descending from it is eligible. This minimum-commit policy
-replaces the earlier exact build pin. It accepts official nightlies or releases
-within R2025a; a later date or a larger-looking hash alone does not prove ancestry.
+Use the official Webots R2027a release in fast mode with project-owned
+absolute-deadline wall pacing. This replaces the earlier R2025a minimum-commit
+policy, which needed nightly builds.
 
-`config/simulation.yaml` owns the minimum, upstream repository and separately
-recorded validated reference build. Setup verifies installed identity and commit
-ancestry once, saving local compatibility evidence for offline launches. Run
-metadata and console identity report the actual installed build. A compatible
-later build is expected to work; published timing measurements remain tied to
-the recorded tested build and must not be presented as measurements of another
-binary. Repeat affected local validation after changing installations. See
+`config/simulation.yaml` names the release. Setup checks that the installed
+version file and `webots --version` both report it, and saves file fingerprints
+for offline launches. Run metadata and console identity report the installed
+release. Published timing measurements remain tied to the build they were measured
+on and must not be presented as measurements of another binary. Repeat affected local validation after changing installations. See
 [runtime setup](../getting-started/runtime-compatibility.md).
 
 The product is a test rig for external trackers. Developing or improving

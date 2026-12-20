@@ -69,8 +69,13 @@ Keep the supported 8 ms / 25 fps default, simultaneous cameras, physics-driven
 gimbal, approved authority/safety behavior and existing GUI approvals. The
 50 fps profile remains EXPERIMENTAL. Ground-truth tracking-error reporting is the
 offline analyser (`scripts/analyze_tracking.py`, [debug tracking](../how-to/debug-tracking.md)).
-Runtime eligibility uses the inclusive R2025a minimum commit in current
-configuration, superseding the old workspace's exact nightly pin. The paced
+The runtime is the official Webots R2027a release (2026-12-20; it replaced the
+R2025a minimum-commit policy, which needed nightlies). Setup checks the release
+name, not a commit. A trial on R2027a gave bit-identical physics and control
+traces and the same pacing; camera images are darker (Webots PBR lighting fix),
+accepted by the owner. Worlds keep their `#VRML_SIM R2025a` headers and pinned
+stock-asset URLs on purpose: R2027a opens them without warnings and the assets
+are identical. The paced
 emitter and final sender spacing are active in the baseline.
 
 The migration restored declared world-asset checking at startup and retained

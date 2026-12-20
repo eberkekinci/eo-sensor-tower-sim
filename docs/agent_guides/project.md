@@ -16,7 +16,7 @@ Keep device names (fixed in port block 0; see the tower layout in
 requirements.md), frames, wire semantics, joint physics, safety and timing
 invariants. The owner approved renaming the cameras to cam1/cam2/cam3 and
 making the tower a configurable type (2026-12-07). The default is 8 ms / 25 fps; 50 fps remains EXPERIMENTAL.
-Use a minimum-commit-compatible R2025a simulator in fast mode with immutable-epoch wall pacing.
+Use the official Webots R2027a release in fast mode with immutable-epoch wall pacing.
 Simulation time is authoritative. Configuration owns tunable parameters.
 Heavy conversion/network work stays on bounded workers that release the GIL.
 

@@ -14,6 +14,7 @@ import sys
 
 from eo_runtime import host
 from eo_runtime.assets import require_world_assets
+from eo_runtime.build_policy import load_build_policy
 
 
 def require_free_endpoints(endpoints: list[tuple[str, int]], kind: int = socket.SOCK_DGRAM) -> None:
@@ -66,10 +67,10 @@ def check_build_tools() -> None:
         raise ValueError(f"A working C++20 compiler/standard library is required: {probe.stderr.strip()}")
 
 
-def check_controller_python() -> None:
-    # Webots R2025a uses its General/pythonCommand preference (python3 default
-    # on Linux, python on Windows).
-    command, argv = host.webots_python_command()
+def check_controller_python(release: str) -> None:
+    # Webots runs controllers with its General/pythonCommand preference
+    # (python3 default on Linux, python on Windows).
+    command, argv = host.webots_python_command(release)
     if not argv:
         raise ValueError("Webots Python command is empty; set Preferences > General > Python command "
                          "to your Python 3.12+ interpreter.")
@@ -157,7 +158,7 @@ def check_run(root: Path, example: str, timing_profile: str = "baseline_25fps", 
         raise ValueError(f"Missing example world {world}.")
     scenario = scenario_path(root, example)
     local = read_local()
-    check_controller_python()
+    check_controller_python(load_build_policy(root).release_family)  # read_local matched it to the install
     if not (root / "protos/generated/AnimatedMavic.proto").is_file():
         raise ValueError(f"Generated Mavic asset is missing; run {host.venv_python_hint()} scripts/configure.py without --check.")
     # Every tower's acquisition and policy configuration; the first tower's also

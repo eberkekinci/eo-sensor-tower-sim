@@ -21,7 +21,7 @@ from eo_operator.protocol import load_operator_codec
 
 from eo_tracking.config import controller_from_environment, load_tracking_config
 from eo_tracking.measurement import load_measurement_codec
-from eo_runtime.build_policy import installed_commit
+from eo_runtime.build_policy import installed_release
 from eo_debug.tower import tracking_debug_enabled
 
 
@@ -83,13 +83,13 @@ class TowerController(SensorNetworkController):
         simulation = yaml.safe_load((ROOT / "config/simulation.yaml").read_text(encoding="utf-8"))[
             "simulation"]
         home = os.environ.get("WEBOTS_HOME")
-        actual_commit = installed_commit(Path(home)) if home else "unknown"
+        installed = f"Webots {installed_release(Path(home))}" if home else simulation["simulator"]
         camera_rates = {round(1000 / camera.sampling_period_ms, 6) for camera in self.cameras.values()}
         rate = next(iter(camera_rates)) if len(camera_rates) == 1 else "mixed"
         rate_text = f"{rate:g}" if isinstance(rate, float) else rate
         return {
             "world": f"worlds/{self.example_name}.wbt",
-            "build": f"{simulation['simulator']} {actual_commit[:12]}",
+            "build": installed,
             "profile": f"{self.timing_profile.name}: {self.time_step_ms} ms / {rate_text} fps",
             "run": str(RESULTS_DIR),
         }

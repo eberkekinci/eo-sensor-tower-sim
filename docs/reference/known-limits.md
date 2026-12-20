@@ -14,14 +14,17 @@ baseline's paced-output evidence does not establish high-rate timing support.
 
 ## Runtime and platforms
 
-The compatibility floor is Webots R2025a commit
-`177f893596c338bec88095ecf6c513e3847b19f1`, inclusive of descendants. An
-exact historical installer is not required. First-time ancestry verification of
-a later build needs public upstream metadata or a local source checkout; cached
-checks and launches are offline. See [runtime setup](../getting-started/runtime-compatibility.md).
+The runtime is the official Webots R2027a release; setup and launches need no
+network. See [runtime setup](../getting-started/runtime-compatibility.md). Most
+timing, pacing and tracking measurements quoted in these docs were made on
+Webots R2025a (minimum commit `177f893`). A comparison on R2027a (2026-12-20)
+found bit-identical physics and control traces, pacing within the R2025a
+run-to-run spread and slightly higher city capacity (1.52× against 1.49×); the
+30-minute city gates were not repeated. Camera images are darker on R2027a: its
+PBR lighting fix makes lit surfaces 11–19 % darker (the sky is unchanged), so
+pixel values and image statistics differ from R2025a recordings.
 
-The measured reference platform is Ubuntu 24.04 x86-64 / Python 3.12 and the
-recorded validated build. Newer eligible builds are expected to work, but those
+The measured reference platform is Ubuntu 24.04 x86-64 / Python 3.12. Those
 measurements are not results for every binary/GPU/workstation. Run affected local
 checks after changing installations. Loopback results do not certify an external
 network's spacing or an external tracker. Use embedded timestamps and sequences.
@@ -32,7 +35,12 @@ Windows 10/11 x64 is supported with the same Python commands as Ubuntu; there
 are no per-platform scripts. Its current limits:
 
 - **Webots runtime partly verified.** The native build (MSVC), CTest suites and
-  Python tests run in Windows CI. On a workstation with an installed R2025a
+  Python tests run in Windows CI. A second CI workflow (`webots-windows.yml`)
+  installs the R2027a release silently (all users, `C:\Program Files\Webots`)
+  and passes setup, the offline `--check` and the world-asset check; it runs when
+  setup-related files change or by hand. No world has been launched on Windows
+  with R2027a (the CI runners have no GPU). The checks below were made on R2025a.
+  On a workstation with an installed R2025a
   nightly (per-user install, UCRT64 layout `msys64\ucrt64\bin\webots.exe`),
   setup, preflight and paced 120-second `single_drone` and `multi_drone` runs
   (`--quit`) passed: controllers started and stopped cleanly, the run log was

@@ -1,13 +1,22 @@
-# Windows build and test. Ubuntu is verified on the maintainer workstation, and
-# Webots is not installed here yet (a nightly Webots job will follow), so this
-# covers everything that does not need the simulator: MSVC native build and
-# CTest suites, the Python unit tests and the release-source check.
+# Windows build and test. Ubuntu is verified on the maintainer workstation.
+# This job covers everything that does not need the simulator: MSVC native build
+# and CTest suites, the Python unit tests and the release-source check. Installing
+# Webots and running the project's setup on it is webots-windows.yml.
 name: windows
 
+# Changes that touch only documentation do not run it (docs tests run locally).
+# A docs-only push to a pull request that also changes code still runs, because
+# GitHub filters pull requests on their whole diff; such commits carry [skip ci].
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
 
 permissions:

@@ -41,7 +41,7 @@ The 50 fps profile is still EXPERIMENTAL after its failed long-run timing test.
 
 Arrange access to a separate machine with working graphics before starting the
 walkthrough. Record how the source was obtained and its digest, the new .venv and
-build, Webots version and file hashes, ancestry check, OS, CPU, GPU, driver,
+build, Webots version and file hashes, OS, CPU, GPU, driver,
 display, SUMO version and any reused assets or caches. Extracting another copy on
 the development workstation checks reproducibility but does not meet this
 separate-machine requirement. Leave existing installations and caches intact.

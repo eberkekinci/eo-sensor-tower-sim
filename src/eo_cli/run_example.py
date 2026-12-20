@@ -212,10 +212,8 @@ def main():
                                           else 'config/tracking_control.json')},
             'webots_command':local['webots_command'],
             'webots_resolved_executable':str(Path(local['webots_command']).resolve()),
-            'webots_commit':local['commit'],
             'webots_release_family':local['release_family'],
-            'webots_version':local['version'],
-            'webots_compatibility':local['compatibility'],'command':command}
+            'webots_version':local['version'],'command':command}
         if sumo is not None:
             identity['sumo'] = {**sumo, 'settings': traffic}
             identity['pedestrians'] = pedestrians

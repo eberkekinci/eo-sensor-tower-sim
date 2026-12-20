@@ -47,20 +47,16 @@ needed even for the existing headless-seconds smoke. Do not run another tracker/
 video, metadata or payload-IMU ports.
 
 
-**Wrong or missing Webots build.** Use an official R2025a build containing the
-configured minimum commit or a descendant. On Ubuntu the system command must
-resolve to the selected home; on Windows the home must contain
-`msys64\ucrt64\bin\webots.exe` (`msys64\mingw64\bin` in older builds). Its installed identity must match the version
-output. Rerun `python scripts/configure.py --webots-home HOME` (for example
+**Wrong or missing Webots build.** Use the official Webots R2027a release. On
+Ubuntu the system command must resolve to the selected home; on Windows the home
+must contain `msys64\ucrt64\bin\webots.exe`. Its `resources/version.txt` must
+match the version output. Rerun `python scripts/configure.py --webots-home HOME` (for example
 `/usr/local/webots` or `C:\Program Files\Webots`) after changing an
 installation. See [runtime setup](../getting-started/runtime-compatibility.md).
 
-**Ancestry metadata unavailable or stale.** First-time verification of a later
-build needs upstream metadata or `--webots-source /path/to/webots-source-checkout`
-containing both commits. Retry setup after a network/rate-limit error. Once
-configured, runtime-identity checks are offline; scene assets must also be
-cached for an offline launch. A changed binary or minimum needs
-fresh setup; a newer date alone is not proof of compatibility.
+**"Installed Webots changed since setup".** Updating or reinstalling Webots
+changes its file fingerprints. Rerun `python scripts/configure.py`. Setup and
+identity checks are offline; scene assets must also be cached for an offline launch.
 
 **Generated Mavic missing.** Run `python scripts/configure.py`. On the first
 installation it may need network access to fetch the checksum-pinned Webots

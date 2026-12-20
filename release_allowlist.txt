@@ -3,6 +3,7 @@
 
 # Project files.
 .gitattributes
+.github/workflows/webots-windows.yml
 .github/workflows/windows.yml
 .gitignore
 AGENTS.md

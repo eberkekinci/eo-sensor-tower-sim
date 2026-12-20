@@ -1,13 +1,10 @@
 
 simulation:
-  simulator: "Webots R2025a"          # frozen baseline
+  simulator: "Webots R2027a"
   simulator_build:
-    policy: "minimum_commit"
+    policy: "release"                 # the official release named below; setup checks webots --version
     channel: "official"
-    release_family: "R2025a"
-    repository: "cyberbotics/webots"
-    minimum_commit: "177f893596c338bec88095ecf6c513e3847b19f1"
-    validated_commit: "177f893596c338bec88095ecf6c513e3847b19f1"
+    release_family: "R2027a"
   coordinate_system: "ENU"            # X-East, Y-North, Z-Up; gravity -Z (Webots default)
   robot_frame: "FLU"                  # X-Forward, Y-Left, Z-Up (vehicle body)
 

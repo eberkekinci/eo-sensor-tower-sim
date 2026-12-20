@@ -17,7 +17,7 @@ failed 30-minute pacing gate. See [compatibility and limits](docs/reference/know
    Use one checkout-local editable `.venv`; the tracker extra is optional.
    Platforms: Ubuntu 24.04 x86-64 (reference, timing-certified) and Windows 10/11
    x64 (supported; Webots runtime unverified, timing non-certifying), Python 3.12.
-   Official Webots R2025a must meet the [inclusive minimum-commit policy](docs/getting-started/runtime-compatibility.md).
+   Use the official Webots R2027a release ([runtime setup](docs/getting-started/runtime-compatibility.md)).
    Commands assume the checkout's `.venv` is activated.
 2. [Run, operate and safely stop an example](docs/getting-started/first-run.md).
    After installation/configuration/build, use two terminals at the source root:

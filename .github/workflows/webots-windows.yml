@@ -1,0 +1,108 @@
+# Install the official Webots release on Windows and run the project's setup on
+# it: configure.py (installed release, file fingerprints, generated Mavic asset),
+# the offline --check, and the world-asset check. No world is launched (the
+# runner has no GPU). It runs only when setup-related files change, or by hand,
+# because the installer is about 280 MB and Windows minutes count double.
+name: webots-windows
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/webots-windows.yml
+      - config/simulation.yaml
+      - config/assets.json
+      - src/eo_cli/configure.py
+      - src/eo_runtime/build_policy.py
+      - src/eo_runtime/host.py
+      - src/eo_runtime/assets.py
+      - src/eo_scenarios/animated_mavic.py
+      - worlds/**
+      - protos/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/webots-windows.yml
+      - config/simulation.yaml
+      - config/assets.json
+      - src/eo_cli/configure.py
+      - src/eo_runtime/build_policy.py
+      - src/eo_runtime/host.py
+      - src/eo_runtime/assets.py
+      - src/eo_scenarios/animated_mavic.py
+      - worlds/**
+      - protos/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      WEBOTS_RELEASE: R2027a
+      # SHA-256 of webots-R2027a_setup.exe as listed on the R2027a release page.
+      WEBOTS_SETUP_SHA256: 439aa7d95462597835356a1204dfed34885a9adfdce478f52fd24a507c59c72f
+      WEBOTS_HOME_DIR: C:\Program Files\Webots
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Create the checkout-local environment
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --upgrade pip
+          .venv\Scripts\python -m pip install -e .
+
+      - name: Cache the Webots installer
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}\webots-installer
+          key: webots-setup-${{ env.WEBOTS_RELEASE }}-${{ env.WEBOTS_SETUP_SHA256 }}
+
+      - name: Download and verify the Webots installer
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "webots-installer"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $file = Join-Path $dir "webots-$env:WEBOTS_RELEASE`_setup.exe"
+          if (-not (Test-Path $file)) {
+            $url = "https://github.com/cyberbotics/webots/releases/download/$env:WEBOTS_RELEASE/webots-$env:WEBOTS_RELEASE`_setup.exe"
+            Invoke-WebRequest -Uri $url -OutFile $file
+          }
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:WEBOTS_SETUP_SHA256) {
+            Remove-Item $file
+            throw "Installer SHA-256 $hash does not match the release digest $env:WEBOTS_SETUP_SHA256"
+          }
+          "WEBOTS_SETUP=$file" >> $env:GITHUB_ENV
+
+      - name: Install Webots silently (all users)
+        run: |
+          $arguments = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/ALLUSERS', "/DIR=`"$env:WEBOTS_HOME_DIR`""
+          $process = Start-Process -FilePath $env:WEBOTS_SETUP -ArgumentList $arguments -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Webots installer exited with $($process.ExitCode)" }
+          $exe = Join-Path $env:WEBOTS_HOME_DIR "msys64\ucrt64\bin\webots.exe"
+          if (-not (Test-Path $exe)) { throw "$exe was not installed" }
+          Get-Content (Join-Path $env:WEBOTS_HOME_DIR "resources\version.txt")
+
+      - name: Project setup on the installed release
+        run: .venv\Scripts\python scripts/configure.py --webots-home "$env:WEBOTS_HOME_DIR"
+
+      - name: Offline setup check
+        run: .venv\Scripts\python scripts/configure.py --check
+
+      - name: World assets reachable
+        run: .venv\Scripts\python scripts/check_world_assets.py --webots-home "$env:WEBOTS_HOME_DIR"
