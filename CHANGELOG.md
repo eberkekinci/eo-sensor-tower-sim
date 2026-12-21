@@ -2,9 +2,17 @@
 
 ## Unreleased
 
-Changes are collected here while the project is in development. The package
-version is in [pyproject.toml](pyproject.toml). Use a commit or source archive
-SHA-256 to identify the exact snapshot you ran.
+Changes since 0.1.0 are collected here. The package version is in
+[pyproject.toml](pyproject.toml).
+
+## 0.1.0 - 2026-12-21
+
+First release. The entries below record development before it; "Breaking"
+marks a change relative to earlier development snapshots, not to a release.
+Requires the official Webots R2027a release. Ubuntu is the timing-certified
+platform. On Windows, setup is CI-verified on R2027a; worlds have run there
+only on R2025a (see [known limits](docs/reference/known-limits.md)). The 50 fps
+profile is EXPERIMENTAL.
 
 - **Breaking: Webots R2027a.** The simulator is now the official Webots R2027a
   release instead of an R2025a build at or after a minimum commit (which needed

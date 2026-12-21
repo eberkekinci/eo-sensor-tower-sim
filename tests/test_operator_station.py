@@ -1,6 +1,7 @@
 """Operator station: key map, measurement session, station state, display and launcher."""
 from __future__ import annotations
 
+import importlib.util
 import io
 import math
 import os
@@ -672,6 +673,7 @@ class LauncherTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("finite and nonnegative", result.stderr)
 
+    @unittest.skipIf(importlib.util.find_spec("cv2") is None, "Optional tracker extra is not installed")
     def test_headless_preflight_needs_no_display(self):
         config = ROOT / "example_apps/tracker/config/tracker.yaml"
         without_display = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
