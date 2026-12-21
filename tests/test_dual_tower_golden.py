@@ -1,7 +1,4 @@
-"""The dual-tower example reproduces its recorded golden (tests/dual_tower_golden.py).
-
-Recorded in configurable-towers session 06; approved by the owner (2026-12-09).
-"""
+"""The dual-tower example reproduces its recorded golden (tests/dual_tower_golden.py)."""
 from __future__ import annotations
 
 import json

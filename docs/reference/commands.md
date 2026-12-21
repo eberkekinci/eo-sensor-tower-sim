@@ -10,7 +10,7 @@ owns units, ports and application semantics. A successful send is not an ACK.
 
 | Entry point | Arguments / defaults | Result |
 |---|---|---|
-| scripts/configure.py | --webots-home PATH; --webots-source PATH for offline ancestry; --check for offline receipt validation | Verify actual eligible runtime; setup writes .local/runtime.json and generated aircraft. Omitted home reuses an existing local receipt; first setup requires --webots-home. [Runtime](../getting-started/runtime-compatibility.md) |
+| scripts/configure.py | --webots-home PATH; --check for offline receipt validation | Verify the installed Webots release; setup writes .local/runtime.json and generated aircraft. Omitted home reuses an existing local receipt; first setup requires --webots-home. [Runtime](../getting-started/runtime-compatibility.md) |
 | scripts/preflight.py | setup, build, check, run NAME, manual, tracker, station; --config PATH only for tracker and station; --timing-profile baseline_25fps or camera_50fps | Operation-specific prerequisites, no scene launch. NAME only belongs to run. Port checks are snapshots |
 | scripts/check_world_assets.py | WORLD... (all non-hidden checkout worlds if omitted); --no-network; --cache-dir PATH; --webots-home PATH; --timeout seconds; --write-json NEW_FILE | Declared local/remote PROTO availability, no cache writes; exits 0 OK, 1 unavailable, 2 invalid request. [Asset check](../how-to/check-world-assets.md) |
 | scripts/build.py | --jobs N (4, positive); --config Release (default), Debug or RelWithDebInfo; --skip-tests | Builds build/udp_rtp and build/eo_net_bridge with GCC (Ubuntu) or MSVC (Windows); the bridge is libeo_net_bridge.so or eo_net_bridge.dll; runs both native CTest suites |

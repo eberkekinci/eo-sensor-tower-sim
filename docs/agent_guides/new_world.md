@@ -9,4 +9,4 @@ common scenario loader. Validate configuration, tests, a compatible-build headle
 cadence, real sockets, queues, safety, and clean shutdown. Before any spatial
 claim, give exact GUI steps and a falsifiable prediction covering target pose,
 motion, camera view, boresight, tower assembly, joint signs, and zeros, then wait
-for owner approval.
+for a human reviewer's approval.

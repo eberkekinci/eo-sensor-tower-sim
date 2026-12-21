@@ -2,9 +2,9 @@
 
 The dual golden's record (tests/dual_tower_golden.py) for the stacked example,
 plus the bracket the launcher draws under the stacked tower in every shipped
-world. Recorded in configurable-towers session 07b.
+world.
 
-Regenerate only on purpose, with owner approval:
+Regenerate only on purpose, after reviewing the diff:
     EO_REGENERATE_GOLDENS=1 .venv/bin/python tests/stacked_tower_golden.py
 """
 from __future__ import annotations

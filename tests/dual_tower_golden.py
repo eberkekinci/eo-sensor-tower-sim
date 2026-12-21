@@ -3,9 +3,9 @@
 Records what the example turns into: the frame tree and its wire encoding,
 the managed EoSensorTower fields of both towers, the tower nodes the launcher
 writes into the shipped worlds, every tower's ports, each tower's stream keys
-and the placement envelopes. Recorded in configurable-towers session 06.
+and the placement envelopes.
 
-Regenerate only on purpose, with owner approval:
+Regenerate only on purpose, after reviewing the diff:
     EO_REGENERATE_GOLDENS=1 .venv/bin/python tests/dual_tower_golden.py
 """
 from __future__ import annotations

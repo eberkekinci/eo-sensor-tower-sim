@@ -2,9 +2,9 @@
 
 The dual golden's record (tests/dual_tower_golden.py) for the riding example:
 the upper tower node nested in the lower one's headSlot, with its spacer, in
-every shipped world. Recorded in configurable-towers session 07b.
+every shipped world.
 
-Regenerate only on purpose, with owner approval:
+Regenerate only on purpose, after reviewing the diff:
     EO_REGENERATE_GOLDENS=1 .venv/bin/python tests/riding_tower_golden.py
 """
 from __future__ import annotations
