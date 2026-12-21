@@ -20,7 +20,6 @@ ctypes pointer must never be retained. Producers here consume the `bytes` copy.
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 from typing import Final
 

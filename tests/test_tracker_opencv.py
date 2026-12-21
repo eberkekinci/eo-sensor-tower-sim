@@ -1,6 +1,5 @@
 from __future__ import annotations
-import sys, unittest
-from pathlib import Path
+import unittest
 import numpy as np
 try:
  import cv2

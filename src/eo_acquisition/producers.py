@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import zlib
-from typing import Any, Callable, Final, Sequence
+from typing import Any, Final, Sequence
 
 from . import device_table as dt
 from .config_loader import AcquisitionConfig

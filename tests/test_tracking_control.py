@@ -1,6 +1,5 @@
 'M2 geometry, feedforward, freshness and actual EO safety integration.'
 import math
-import sys
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -195,7 +194,7 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(m.feedforward_valid)
         self.assertAlmostEqual(m.speed_feedforward_x,math.degrees(.1))
     def test_measurement_profile_rejects_legacy_motion(self):
-        from eo_tracking.source import MeasurementProtocol,TrackingCommandSource
+        from eo_tracking.source import MeasurementProtocol
         from eo_network.protocols.eot1 import Eot1CommandProtocol
         from eo_network.command_source import encode_command_datagram
         from eo_network import wire

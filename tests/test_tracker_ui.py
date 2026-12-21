@@ -1,7 +1,5 @@
 from __future__ import annotations
 import unittest
-from pathlib import Path
-import sys
 try:
  import cv2
 except ModuleNotFoundError:

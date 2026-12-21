@@ -1,6 +1,5 @@
 """Exercise explicit resource context, scenario compatibility and public entries."""
 from pathlib import Path
-import json
 import os
 import subprocess
 import sys

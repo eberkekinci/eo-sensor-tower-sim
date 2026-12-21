@@ -20,8 +20,7 @@ from eo_cli.configure import ROOT
 from eo_runtime import host
 from eo_runtime.geometry import apply_vehicle_layout
 from eo_runtime.world_generation import generate_world
-from eo_scenarios.paths import scenario_path
-from eo_scenarios.moving_cars import apply_pedestrians, load_pedestrians
+from eo_scenarios.moving_cars import apply_pedestrians
 
 #: Windows: how long to keep copying piped simulator output after Webots exits.
 LOG_DRAIN_TIMEOUT_S = 10.0

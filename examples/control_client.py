@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 import json
-import math
 from pathlib import Path
 import socket
 import time

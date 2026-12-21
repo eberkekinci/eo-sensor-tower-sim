@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import math
 import re
-import sys
 import unittest
 from world_fixtures import BUILTIN_WORLD_NAMES
 from pathlib import Path
