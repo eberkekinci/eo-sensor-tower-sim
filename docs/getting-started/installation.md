@@ -19,15 +19,17 @@ Do not replace an existing simulator just to follow this guide.
 
 ## Obtain the source
 
-For a clone, use the repository URL supplied with your source distribution:
+Clone the repository:
 
 ```shell
-git clone /path/to/source-repository eo-sensor-tower-sim
+git clone https://github.com/eberkekinci/eo-sensor-tower-sim.git
 cd eo-sensor-tower-sim
 ```
 
-A remote repository URL can replace the local path. For a source archive
-(`tar` ships with both Ubuntu and Windows 10/11):
+To install a specific release, add `--branch v0.1.0` (or another tag from the
+[releases page](https://github.com/eberkekinci/eo-sensor-tower-sim/releases)).
+Or download the source archive from that page (`tar` ships with both Ubuntu and
+Windows 10/11):
 
 ```shell
 mkdir eo-source-review
