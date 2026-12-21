@@ -1,6 +1,7 @@
 """Every consumer follows the configured camera set: 1-3 cameras, colour and presets."""
 from __future__ import annotations
 
+import importlib.util
 import math
 import shutil
 import sys
@@ -245,6 +246,7 @@ class StationTests(unittest.TestCase):
         self.assertEqual(console.requests[-1], ("ZOOM", "3", "1"))
 
 
+@unittest.skipIf(importlib.util.find_spec("cv2") is None, "Optional tracker extra is not installed")
 class DecodeTests(unittest.TestCase):
     def test_colour_follows_the_frame_not_the_camera_id(self):
         from operator_station.symbology import to_bgr
